@@ -36,6 +36,11 @@ www-apps/rpi-audio-web
 
 # OpenRC base: DHCP, NTP (writes the RTC too), syslog
 net-misc/dhcpcd
+sys-apps/iproute2
+# Wi-Fi, off until set in the control panel: the Pi 4's firmware, WPA, regulatory data
+sys-firmware/raspberrypi-wifi-ucode
+net-wireless/wpa_supplicant
+net-wireless/wireless-regdb
 net-misc/chrony
 app-admin/sysklogd
 # RAM boot: static busybox for the initramfs

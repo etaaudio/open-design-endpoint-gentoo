@@ -4,6 +4,7 @@
     svcctl enable|disable|restart <endpoint-id>
     svcctl set <endpoint-id>        settings as a JSON object on stdin
     svcctl save                     write changed settings to the SD card now
+    svcctl network                  hostname, Ethernet and Wi-Fi as a JSON object on stdin
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ETA_DATA partition (in the background, so the page doesn't wait).
@@ -18,14 +19,17 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (root-owned, next to this file)
+import netsettings  # noqa: E402
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
 ACTIONS = ("enable", "disable", "restart", "set")
 PERSIST = "/usr/sbin/rpi-persist"
+BANNERS = "/usr/share/rpi-audio/make-banners.sh"   # /etc/issue and /etc/motd name the host
 # run before a service starts or restarts: ETA detects its port and DAC each time and
 # applies the panel's settings to /etc/eta-rx.conf (fixed paths, never from the caller)
 PREPARE = {"eta-rx": "/usr/lib/rpi-audio/eta-config"}
@@ -47,6 +51,47 @@ def prepare(svc):
         run(PREPARE[svc])
 
 
+def network():
+    """Check and write the network settings, then apply them a moment later in the
+    background, so the page gets its answer before the network restarts."""
+    try:
+        data = json.loads(sys.stdin.read(8192) or "{}")
+        if not isinstance(data, dict):
+            raise netsettings.NetError("expected a JSON object")
+        clean, password = netsettings.validate(data)
+    except (ValueError, netsettings.NetError) as e:
+        sys.exit(str(e))
+    changed = netsettings.write(clean, password)
+    persist()
+    parts = [k for k, v in changed.items() if v]
+    if parts:
+        subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "network-apply", *parts],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    print(json.dumps(changed))
+
+
+def network_apply(parts):
+    """Runs detached, as root. Reads what to apply from the files just written."""
+    time.sleep(2)
+    settings = netsettings.read_settings()
+    if "hostname" in parts:
+        run("hostname", settings["hostname"])
+        if os.path.exists(BANNERS):
+            run(BANNERS)
+        if is_started("avahi-daemon"):   # announce the new .local name
+            run("rc-service", "avahi-daemon", "restart")
+    if "wifi" in parts:
+        if settings["wifi"]:
+            run("rc-update", "add", "rpi-wifi", RUNLEVEL)
+            run("rc-service", "rpi-wifi", "restart")
+        else:
+            run("rc-service", "rpi-wifi", "stop")
+            run("rc-update", "del", "rpi-wifi", RUNLEVEL)
+    if "ethernet" in parts or "wifi" in parts:
+        run("rc-service", "dhcpcd", "restart")
+
+
 def is_started(svc):
     return subprocess.run(["rc-service", svc, "status"], capture_output=True).returncode == 0
 
@@ -57,6 +102,10 @@ def main():
     if sys.argv[1:] == ["save"]:
         persist()
         return
+    if sys.argv[1:] == ["network"]:
+        return network()
+    if sys.argv[1:2] == ["network-apply"] and set(sys.argv[2:]) <= {"hostname", "ethernet", "wifi"}:
+        return network_apply(sys.argv[2:])
     if len(sys.argv) != 3 or sys.argv[1] not in ACTIONS or sys.argv[2] not in endpoints:
         sys.exit("usage: svcctl save | svcctl %s <%s>" % ("|".join(ACTIONS), "|".join(endpoints)))
     action, endpoint = sys.argv[1], endpoints[sys.argv[2]]

@@ -254,6 +254,179 @@ function buildSystem() {
   row.classList.add("system");
   panels.set("system", { row, tab, panel });
   panel.querySelector("#password-form").addEventListener("submit", changePassword);
+  buildNetwork(panel);
+  loadNetwork();
+}
+
+// ------------------------------------------------------------------ System: network
+const NET_FIELDS = [
+  { group: "Name" },
+  { key: "hostname", type: "text", label: "Hostname", wide: true,
+    help: "The Pi's name on the network: endpoints announce it, and this panel is at http://<name>.local/." },
+  { group: "Ethernet" },
+  { key: "eth_mode", type: "select", label: "Address", options: [["dhcp", "Automatic (DHCP)"], ["static", "Fixed address"]] },
+  { key: "address", type: "text", label: "IP address", placeholder: "192.168.1.50", static: true },
+  { key: "prefix", type: "select", label: "Subnet mask", static: true, options: [] },
+  { key: "gateway", type: "text", label: "Router", placeholder: "192.168.1.1", static: true },
+  { key: "dns", type: "text", label: "DNS servers", placeholder: "the router", static: true,
+    help: "Up to 3, separated by spaces, e.g. 1.1.1.1 9.9.9.9" },
+  { group: "Wi-Fi" },
+  { key: "wifi", type: "bool", label: "Wi-Fi", help: "Off keeps the radio quiet. Ethernet is best for audio." },
+  { key: "ssid", type: "text", label: "Network name", wifi: true },
+  { key: "password", type: "password", label: "Password", wifi: true },
+  { key: "country", type: "select", label: "Country", wifi: true, options: [["", "Choose…"]],
+    help: "Sets the channels Wi-Fi may use." },
+];
+let net = null;   // last /api/network answer
+
+function maskOf(prefix) {
+  const m = prefix ? (0xffffffff << (32 - prefix)) >>> 0 : 0;
+  return [24, 16, 8, 0].map((s) => (m >>> s) & 255).join(".");
+}
+
+function buildNetwork(panel) {
+  const form = panel.querySelector("#network-form");
+  const fields = panel.querySelector("#net-fields");
+  for (const s of NET_FIELDS) {
+    if (s.group) { fields.append(el("h3", { className: "group", textContent: s.group })); continue; }
+    if (s.key === "prefix") s.options = Array.from({ length: 23 }, (_, i) => 30 - i)
+      .map((p) => [String(p), `${maskOf(p)}  (/${p})`]);
+    let node;
+    if (s.type === "password") {
+      const input = el("input", { type: "password", name: s.key, autocomplete: "new-password", maxLength: 64 });
+      node = el("label", { className: "field" }, el("span", { className: "field-label", textContent: s.label }), input,
+        el("small", { className: "pw-help" }));
+    } else {
+      node = field(s);
+    }
+    if (s.wide) node.classList.add("wide");
+    if (s.static) node.dataset.static = "1";
+    if (s.wifi) node.dataset.wifi = "1";
+    fields.append(node);
+  }
+  fields.append(el("p", { className: "field-warn", id: "net-warn", hidden: true }));
+  form.elements.hostname.maxLength = 63;
+  form.addEventListener("input", netEdited);
+  form.addEventListener("change", netEdited);
+  form.addEventListener("submit", (ev) => { ev.preventDefault(); saveNetwork(); });
+  $("net-revert").addEventListener("click", () => { setNetValues(net.settings); netEdited(); $("net-msg").textContent = ""; });
+}
+
+function netValues() {
+  const f = $("network-form").elements;
+  const out = {};
+  for (const s of NET_FIELDS) {
+    if (!s.key) continue;
+    out[s.key] = s.type === "bool" ? f[s.key].checked : f[s.key].value.trim();
+  }
+  out.prefix = Number(out.prefix);
+  if (!out.password) delete out.password;
+  return out;
+}
+
+function setNetValues(v) {
+  const f = $("network-form").elements;
+  for (const s of NET_FIELDS) {
+    if (!s.key || s.key === "password") continue;
+    if (s.type === "bool") f[s.key].checked = !!v[s.key];
+    else f[s.key].value = String(v[s.key] ?? "");
+  }
+  f.password.value = "";
+  $("network-form").dataset.saved = JSON.stringify(netValues());
+}
+
+function netEdited() {
+  const form = $("network-form");
+  const v = netValues();
+  for (const n of form.querySelectorAll("[data-static]")) n.hidden = v.eth_mode !== "static";
+  for (const n of form.querySelectorAll("[data-wifi]")) n.hidden = !v.wifi;
+  const keySet = net && net.settings.wifi_key && v.ssid === net.settings.ssid;
+  form.querySelector(".pw-help").textContent = keySet
+    ? "Saved. Leave empty to keep it." : "8 to 63 characters. Empty for an open network.";
+  form.elements.password.placeholder = keySet ? "••••••••  (unchanged)" : "";
+  // say what saving will do to this page's connection
+  const old = net ? net.settings : {};
+  const warn = [];
+  if (v.hostname && v.hostname !== old.hostname) warn.push(`This panel moves to http://${v.hostname}.local/.`);
+  if (v.eth_mode !== old.eth_mode || (v.eth_mode === "static" && v.address !== old.address))
+    warn.push(v.eth_mode === "static"
+      ? `Ethernet moves to ${v.address || "the new address"}; check it is free on your network first.`
+      : "Ethernet will ask the router for an address again; it may change.");
+  $("net-warn").textContent = warn.join(" ");
+  $("net-warn").hidden = !warn.length;
+  const dirty = form.dataset.saved !== JSON.stringify(v);
+  $("net-save").disabled = !dirty;
+  $("net-revert").disabled = !dirty;
+  panels.get("system").tab.classList.toggle("dirty", dirty);
+}
+
+function renderNetStatus(st) {
+  const cards = st.ports.map((p) => {
+    const rows = [
+      ["Address", p.ipv4 || (p.link ? "waiting for one…" : "—")],
+      p.kind === "wifi" ? ["Signal", p.signal ? `${p.signal} dBm` : (p.state === "up" ? "connected" : "not connected")]
+        : ["Link", p.link ? (p.speed ? `${p.speed >= 1000 ? p.speed / 1000 + " Gb/s" : p.speed + " Mb/s"}` : "connected") : "no cable"],
+      ["MAC", p.mac || "—"],
+    ];
+    return el("div", { className: "netcard" + (p.ipv4 ? " up" : "") },
+      el("h4", {}, el("span", { className: "dot" }),
+        `${p.kind === "wifi" ? "Wi-Fi" : "Ethernet"} (${p.name})`),
+      ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+  });
+  $("net-ports").replaceChildren(...(cards.length ? cards : [el("p", { className: "muted", textContent: "No network ports found." })]));
+  const route = [];
+  if (st.gateway) route.push(`Router ${st.gateway}${st.gatewayPort ? " via " + st.gatewayPort : ""}`);
+  if (st.dns.length) route.push(`DNS ${st.dns.join(", ")}`);
+  $("net-route").textContent = route.join(" · ");
+}
+
+async function loadNetwork() {
+  try {
+    const data = await api("/api/network");
+    const first = !net;
+    net = data;
+    if (first) {
+      const sel = $("network-form").elements.country;
+      for (const [code, name] of data.countries) sel.append(el("option", { value: code, textContent: name }));
+    }
+    renderNetStatus(data.status);
+    // don't overwrite what the user is typing
+    if (first || $("net-save").disabled) setNetValues(data.settings);
+    netEdited();
+  } catch (e) {
+    if (e.status === 401) return showLogin();
+    $("net-route").textContent = `Could not read the network: ${e.message}`;
+  }
+}
+
+async function saveNetwork() {
+  const v = netValues();
+  const old = net.settings;
+  $("net-save").disabled = true;
+  $("net-msg").textContent = "Saving…";
+  try {
+    const data = await api("/api/network", v);
+    net = data;
+    setNetValues(data.settings);
+    netEdited();
+    const c = data.changed || {};
+    const moves = [];
+    if (c.hostname && location.hostname.endsWith(".local")) moves.push(`${data.settings.hostname}.local`);
+    else if (c.ethernet && v.eth_mode === "static" && location.hostname === old.address) moves.push(v.address);
+    if (!(c.hostname || c.ethernet || c.wifi)) {
+      $("net-msg").textContent = "Saved. Nothing to change.";
+    } else if (moves.length) {
+      $("net-msg").textContent = `Saved. Moving to http://${moves[0]}/ in a few seconds…`;
+      setTimeout(() => { location.href = `${location.protocol}//${moves[0]}${location.port ? ":" + location.port : ""}/#system`; }, 8000);
+    } else {
+      $("net-msg").textContent = "Saved. The network restarts in a moment; this page may pause.";
+      setTimeout(loadNetwork, 8000);
+    }
+  } catch (e) {
+    $("net-msg").textContent = e.message;
+    $("net-save").disabled = false;
+    if (e.status === 401) showLogin();
+  }
 }
 
 // ------------------------------------------------------------------ actions
@@ -262,6 +435,7 @@ async function refresh() {
     const data = await api("/api/endpoints");
     devices = data.devices;
     render(data.endpoints);
+    if (net) loadNetwork();
     if (errorFromRefresh) showError(""); // only clear our own error, not a failed switch
   } catch (e) {
     if (e.status === 401) return showLogin();

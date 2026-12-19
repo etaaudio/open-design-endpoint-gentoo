@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+# Wi-Fi on wlan0, as set in the control panel's System tab. wpa_supplicant joins
+# the network in /etc/wpa_supplicant/wpa_supplicant.conf; dhcpcd then gives wlan0
+# its address. Off by default: the control panel adds this service when Wi-Fi is on.
+
+description="Wi-Fi (wpa_supplicant on wlan0)"
+command=/usr/sbin/wpa_supplicant
+command_args="-i wlan0 -c /etc/wpa_supplicant/wpa_supplicant.conf -D nl80211,wext -s"
+supervisor=supervise-daemon
+respawn_delay=5
+
+depend() {
+	need localmount
+	after modules udev-settle
+	before dhcpcd net
+	use logger
+}
+
+start_pre() {
+	checkpath -f -m 0600 /etc/wpa_supplicant/wpa_supplicant.conf
+	if [ ! -e /sys/class/net/wlan0 ]; then
+		eerror "no wlan0: this Pi has no Wi-Fi, or its firmware is missing"
+		return 1
+	fi
+	ip link set wlan0 up 2>/dev/null || true
+}
+
+stop_post() {
+	ip link set wlan0 down 2>/dev/null || true
+}

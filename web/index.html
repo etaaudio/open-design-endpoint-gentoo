@@ -73,11 +73,28 @@
     <header class="panel-head">
       <div class="head-text">
         <h2>System</h2>
-        <p class="desc">This control panel and the Pi</p>
+        <p class="desc">Network, and this control panel</p>
       </div>
     </header>
+    <div class="sys-body">
     <p class="info">The Pi runs entirely from RAM. Settings you change here are saved to the SD card straight away.
       Over SSH, <code>rpi-persist status</code> shows when they were last saved.</p>
+
+    <section class="netnow" aria-label="Network now">
+      <h3 class="group">Network now</h3>
+      <div class="netcards" id="net-ports"></div>
+      <p class="muted netroute" id="net-route"></p>
+    </section>
+
+    <form class="options" id="network-form" novalidate>
+      <div class="fields" id="net-fields"></div>
+      <footer class="savebar">
+        <span class="saved-msg muted" id="net-msg"></span>
+        <button type="button" class="secondary revert" id="net-revert" disabled>Undo changes</button>
+        <button type="submit" class="save" id="net-save" disabled>Save network settings</button>
+      </footer>
+    </form>
+
     <form class="options" id="password-form">
       <div class="fields">
         <h3 class="group">Control panel password</h3>
@@ -92,6 +109,7 @@
         <button type="submit">Change password</button>
       </footer>
     </form>
+    </div>
   </article>
 </template>
 </body>

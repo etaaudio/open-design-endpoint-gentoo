@@ -93,7 +93,6 @@ rc-update add sysklogd default
 # RTC: hwclock reads the DS3231 at boot and writes it back at shutdown (conf.d/hwclock)
 rc-update del swclock boot 2>/dev/null || true
 rc-update add hwclock boot
-# grow the root partition on first boot
 rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ETA_DATA
 
 # ETA: the package wrote /etc/eta-rx.conf for this build machine (its port and sound
@@ -113,6 +112,12 @@ done
 # the control panel's settings too (upmpdcli takes UPMPD_* from the environment)
 grep -q /etc/rpi-audio/upmpdcli.conf /etc/conf.d/upmpdcli 2>/dev/null ||
 	printf '%s\n' '[ -r /etc/rpi-audio/upmpdcli.conf ] && . /etc/rpi-audio/upmpdcli.conf' >> /etc/conf.d/upmpdcli
+
+# Network: dhcpcd gives eth0 (and wlan0) addresses; the System tab can set a fixed
+# address for eth0 (a marked block in /etc/dhcpcd.conf) and turn on Wi-Fi (rpi-wifi).
+# The hostname file is the one the panel edits; conf.d/hostname follows it.
+printf '# set at build time; the control panel rewrites it\nhostname="%s"\n' "$IMAGE_HOSTNAME" > /etc/conf.d/hostname
+install -d -m 0755 /etc/wpa_supplicant
 
 # web control panel on port 80; its password is flagged as a default until changed
 rc-update add rpi-audio-web default

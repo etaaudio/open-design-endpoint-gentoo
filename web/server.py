@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (installed next to this file)
+import netsettings  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -199,6 +200,11 @@ def change(endpoint_id: str, action: str, stdin: str = ""):
     return result.returncode == 0, (result.stderr or result.stdout).strip()
 
 
+def network_view():
+    return {"settings": netsettings.read_settings(), "status": netsettings.status(),
+            "countries": netsettings.COUNTRIES}
+
+
 # ------------------------------------------------------------------ HTTP
 def client_allowed(ip: str) -> bool:
     try:
@@ -306,6 +312,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                                  "devices": audiosettings.output_devices()})
             except (OSError, subprocess.SubprocessError) as e:
                 return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
+        if path == "/api/network":
+            if not self.authed():
+                return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+            return self.send(HTTPStatus.OK, network_view())
         self.error(HTTPStatus.NOT_FOUND, "not found")
 
     do_HEAD = do_GET
@@ -360,6 +370,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             SESSIONS.drop()  # log every other browser out
             cookie = f"{COOKIE}={SESSIONS.create()}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
             return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": cookie})
+
+        if path == "/api/network":
+            try:
+                netsettings.validate(data)  # early, friendly check; svcctl checks again
+                result = subprocess.run([*SVCCTL[:-1], SVCCTL[-1], "network"], input=json.dumps(data),
+                                        capture_output=True, text=True, timeout=30)
+            except netsettings.NetError as e:
+                return self.error(HTTPStatus.BAD_REQUEST, str(e))
+            except (OSError, subprocess.SubprocessError) as e:
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, str(e))
+            if result.returncode:
+                return self.error(HTTPStatus.BAD_REQUEST, (result.stderr or result.stdout).strip() or "saving failed")
+            try:
+                changed = json.loads(result.stdout or "{}")
+            except ValueError:
+                changed = {}
+            return self.send(HTTPStatus.OK, {**network_view(), "changed": changed})
 
         m = SETTINGS_PATH.match(path)
         if m:

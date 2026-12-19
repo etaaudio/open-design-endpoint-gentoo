@@ -59,6 +59,13 @@ What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and libre
 
 Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. A sidebar on the left lists every endpoint with its status and its own on/off switch, plus System at the bottom. Selecting one opens all of its options in one panel on the right, with its status, Restart, and a Save / Undo bar. A gold dot next to a name means unsaved changes. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
 
+The **System** tab shows the network as it is now (each port's address, link speed or Wi-Fi signal, MAC, the router and DNS) and lets you change:
+
+- **Hostname**: the `.local` name the panel and every endpoint use. The page follows it to the new name.
+- **Ethernet**: automatic (DHCP, the default) or a fixed address with subnet mask, router and DNS servers. Written as a marked block in `/etc/dhcpcd.conf`. Pick an address that is free on your network: if you get it wrong, the panel is only reachable over Wi-Fi (if on) until you fix it.
+- **Wi-Fi**: off by default. Network name, password and country; `rpi-wifi` (wpa_supplicant) joins it and dhcpcd gives `wlan0` an address. The password is stored only as its WPA hash, in `/etc/wpa_supplicant/wpa_supplicant.conf` (root only), and never sent back to the page.
+- The control panel password.
+
 - **Login:** the password is `WEB_PASSWORD` from the build, or `ADMIN_PASSWORD` if that isn't set, so `audio` by default. A banner asks you to change it, which you can do at the bottom of the page or over SSH with `sudo rpi-audio-web-passwd`. Five wrong tries lock that address out for a minute.
 - **Local network only:** it answers only clients on private, link-local or loopback addresses, and only requests whose host name is an IP address, a `.local` name or the Pi's own name.
 - **Privileges:** the server is `www-apps/rpi-audio-web`. It starts as root only to bind port 80, then drops to the unprivileged user `rpi-audio-web`. It reads service state from OpenRC without privileges. To switch an endpoint or save its settings it calls `sudo /usr/lib/rpi-audio-web/svcctl enable|disable|set <endpoint>`, a root-owned helper that only runs `rc-update`/`rc-service` on the services listed for that endpoint in `/usr/share/rpi-audio-web/endpoints.json`.

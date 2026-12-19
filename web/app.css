@@ -131,6 +131,27 @@ h1 { font-size: 19px; font-weight: 600; color: var(--lavender); letter-spacing: 
 }
 .saved-msg { margin-right: auto; font-size: 13px; }
 
+/* System: one scrolling page of sections */
+.sys-body { flex: 1; min-height: 0; overflow-y: auto; }
+.sys-body > .info { margin: 18px 28px 0; font-size: 13px; }
+.sys-body .fields { flex: none; overflow: visible; }
+.sys-body .savebar { position: sticky; bottom: 0; z-index: 1; }
+.sys-body .options + .options { border-top: 1px solid var(--card-edge); }
+.netnow { padding: 24px 28px 4px; }
+.netnow .group { font-size: 15px; color: var(--lavender); margin-bottom: 14px; }
+.netcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.netcard {
+  background: var(--card-2); border: 1px solid var(--card-edge); border-radius: 12px; padding: 14px 16px;
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px;
+}
+.netcard h4 { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.netcard.up .dot { background: var(--on); box-shadow: 0 0 0 3px rgba(76, 195, 138, .15); }
+.netcard dt { color: var(--muted); }
+.netcard dd { color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.netroute { margin-top: 12px; font-size: 13px; }
+.field[hidden] { display: none; }
+.field-warn { grid-column: 1 / -1; color: var(--gold); font-size: 13px; }
+
 input[type=password], input[type=text], input[type=number], select {
   width: 100%; background: var(--field); color: var(--text);
   border: 1px solid var(--card-edge); border-radius: 9px; padding: 10px 12px; font: inherit;

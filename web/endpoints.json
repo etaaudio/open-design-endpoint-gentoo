@@ -67,7 +67,7 @@
    ]},
 
   {"id": "eta", "name": "ETA", "desc": "ETA receiver", "services": ["eta-rx"],
-   "info": "Ready from the first boot: each time ETA starts it finds the Ethernet port and your USB DAC or DAC HAT by itself. Pick them here only to override that.",
+   "info": "Ready from the first boot: each time ETA starts it finds the Ethernet port and your USB DAC or DAC HAT by itself. Pick them here only to override that. DSD (auto, native or DoP) is chosen on the sender: ETA Player → Settings → DSD. This receiver tells the sender which native DSD rates your DAC takes.",
    "settings": [
      {"key": "name", "var": "ETA_NAME", "type": "text", "label": "Receiver name", "placeholder": "hostname",
       "help": "The name ETA senders show for this receiver."},
