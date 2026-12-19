@@ -57,7 +57,7 @@ What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and libre
 
 ## Control panel
 
-Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. It shows one card per endpoint with an on/off switch. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
+Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. There is one tab per endpoint, plus System. A tab opens one full-screen panel: on the left the on/off switch, status and Restart; on the right every option for that endpoint, with Save and Undo. A gold dot on a tab means unsaved changes. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
 
 - **Login:** the password is `WEB_PASSWORD` from the build, or `ADMIN_PASSWORD` if that isn't set, so `audio` by default. A banner asks you to change it, which you can do at the bottom of the page or over SSH with `sudo rpi-audio-web-passwd`. Five wrong tries lock that address out for a minute.
 - **Local network only:** it answers only clients on private, link-local or loopback addresses, and only requests whose host name is an IP address, a `.local` name or the Pi's own name.

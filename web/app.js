@@ -1,5 +1,8 @@
 "use strict";
 
+// ETA Audio control panel: one tab per endpoint, plus System. The selected tab
+// shows everything about that endpoint in one panel: on/off, status, options.
+
 const $ = (id) => document.getElementById(id);
 const STATE_TEXT = {
   active: "Running",
@@ -11,8 +14,10 @@ const STATE_TEXT = {
 };
 let pollTimer = null;
 let defaultPassword = false;
-const busy = new Set();
 let devices = [];
+let current = null;            // selected tab id
+const panels = new Map();      // id -> { tab, panel, ep, onEdit }
+const busy = new Set();
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {
@@ -31,7 +36,6 @@ async function api(path, body) {
 }
 
 let errorFromRefresh = false;
-
 function showError(message, fromRefresh = false) {
   errorFromRefresh = fromRefresh;
   $("error").textContent = message || "";
@@ -40,17 +44,60 @@ function showError(message, fromRefresh = false) {
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((c) => c !== null && c !== undefined));
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== ""));
   return node;
 }
 
-// One form field per setting in the endpoint's schema (endpoints.json)
+// ------------------------------------------------------------------ tabs
+function addTab(id, label, panel) {
+  const tab = el("button", { type: "button", className: "tab", id: `tab-${id}`, tabIndex: -1 },
+    el("span", { className: "dot" }), el("span", { className: "tab-label", textContent: label }));
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", "false");
+  tab.setAttribute("aria-controls", `panel-${id}`);
+  tab.addEventListener("click", () => select(id, true));
+  $("tabs").append(tab);
+  panel.id = `panel-${id}`;
+  panel.setAttribute("aria-labelledby", tab.id);
+  panel.hidden = true;
+  $("stage").append(panel);
+  return tab;
+}
+
+function select(id, focus = false) {
+  if (!panels.has(id)) id = panels.keys().next().value;
+  current = id;
+  for (const [key, { tab, panel }] of panels) {
+    const on = key === id;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    panel.hidden = !on;
+  }
+  const { tab } = panels.get(id);
+  tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (focus) tab.focus();
+  history.replaceState(null, "", `#${id}`);
+}
+
+// arrow keys move between tabs, as in any tab list
+$("tabs").addEventListener("keydown", (ev) => {
+  const ids = [...panels.keys()];
+  const i = ids.indexOf(current);
+  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[ev.key];
+  if (next === undefined) return;
+  ev.preventDefault();
+  select(ids[(next + ids.length) % ids.length], true);
+});
+
+// ------------------------------------------------------------------ option fields
 function field(s) {
+  const help = s.help ? el("small", { textContent: s.help }) : null;
   let input;
   if (s.type === "bool") {
     input = el("input", { type: "checkbox", name: s.key });
-    return el("label", { className: "check" }, input, el("span", { textContent: s.label }),
-      s.help ? el("small", { textContent: s.help }) : null);
+    return el("label", { className: "field check" },
+      el("span", { className: "switch" }, input, el("span")),
+      el("span", { className: "check-text" }, el("span", { textContent: s.label }), help));
   }
   if (s.type === "select" || s.type === "device") {
     input = el("select", { name: s.key });
@@ -58,33 +105,22 @@ function field(s) {
   } else {
     input = el("input", {
       name: s.key, type: s.type === "number" ? "number" : "text",
-      placeholder: s.placeholder || "", autocomplete: "off",
+      placeholder: s.placeholder || "", autocomplete: "off", spellcheck: false,
     });
     if (s.type === "number") Object.assign(input, { min: s.min ?? 0, max: s.max ?? 999999, step: 1 });
     else input.maxLength = 40;
   }
-  input.dataset.type = s.type;
-  return el("label", {}, s.label, input, s.help ? el("small", { textContent: s.help }) : null);
+  return el("label", { className: "field" + (s.type === "device" ? " wide" : "") },
+    el("span", { className: "field-label", textContent: s.label }), input, help);
 }
 
-function fillDeviceOptions(select, current) {
-  const keep = current ?? select.value;
+function fillDevices(select, value) {
   select.replaceChildren(el("option", { value: "", textContent: "System default (card 0)" }));
   for (const d of devices) select.append(el("option", { value: d.value, textContent: d.label, title: d.value }));
-  if (keep && !devices.some((d) => d.value === keep)) {
-    select.append(el("option", { value: keep, textContent: `${keep} (not connected)` }));
+  if (value && !devices.some((d) => d.value === value)) {
+    select.append(el("option", { value, textContent: `${value} (not connected)` }));
   }
-  select.value = keep;
-}
-
-function setValues(form, settings) {
-  for (const s of settings) {
-    const input = form.elements[s.key];
-    if (s.type === "bool") input.checked = s.value === "1";
-    else if (s.type === "device") fillDeviceOptions(input, s.value);
-    else input.value = s.value;
-  }
-  form.dataset.saved = JSON.stringify(formValues(form, settings));
+  select.value = value;
 }
 
 function formValues(form, settings) {
@@ -96,78 +132,112 @@ function formValues(form, settings) {
   return out;
 }
 
-function buildOptions(card, ep) {
-  const box = card.querySelector(".opts");
-  if (!ep.settings.length && !ep.info) { box.remove(); return; }
-  const body = box.querySelector(".opts-body");
-  if (ep.info) body.append(el("p", { className: "info", textContent: ep.info }));
-  if (!ep.settings.length) { box.querySelector("summary").textContent = "Where to set it up"; return; }
-  const form = el("form", { className: "opts-form" });
-  for (const s of ep.settings) form.append(field(s));
-  const msg = el("span", { className: "muted saved-msg" });
-  const save = el("button", { type: "submit", textContent: "Save" });
-  form.append(el("div", { className: "row" }, save, msg));
-  form.addEventListener("input", () => {
-    msg.textContent = form.dataset.saved === JSON.stringify(formValues(form, ep.settings)) ? "" : "Not saved yet";
-  });
-  form.addEventListener("submit", (ev) => { ev.preventDefault(); saveSettings(ep, card, form, msg, save); });
-  body.append(form);
+function setValues(form, settings) {
+  for (const s of settings) {
+    const input = form.elements[s.key];
+    if (s.type === "bool") input.checked = s.value === "1";
+    else if (s.type === "device") fillDevices(input, s.value);
+    else input.value = s.value;
+  }
+  form.dataset.saved = JSON.stringify(formValues(form, settings));
+}
+
+function isDirty(form, settings) {
+  return form.dataset.saved !== JSON.stringify(formValues(form, settings));
+}
+
+// ------------------------------------------------------------------ endpoint panels
+function buildEndpoint(ep) {
+  const panel = $("endpoint-panel").content.firstElementChild.cloneNode(true);
+  panel.querySelector(".name").textContent = ep.name;
+  panel.querySelector(".desc").textContent = ep.desc;
+  panel.querySelector(".note").textContent = ep.note || "";
+
+  const box = panel.querySelector(".power input");
+  box.setAttribute("aria-label", `${ep.name}: on at boot and running`);
+  box.addEventListener("change", () => toggle(ep.id, box.checked));
+  panel.querySelector(".restart").addEventListener("click", () => restart(ep.id));
+
+  const form = panel.querySelector(".options");
+  const fields = form.querySelector(".fields");
+  if (ep.settings.length) {
+    for (const s of ep.settings) fields.append(field(s));
+    panel.querySelector(".info").textContent = ep.info || "";
+  } else {
+    // nothing to set here: the options panel says where it is set up instead
+    const none = form.querySelector(".no-options");
+    none.hidden = false;
+    if (ep.info) none.textContent = ep.info;
+    form.querySelector(".savebar").hidden = true;
+  }
+  const msg = form.querySelector(".saved-msg");
+  const save = form.querySelector(".save");
+  const revert = form.querySelector(".revert");
+  const onEdit = () => {
+    const dirty = ep.settings.length > 0 && isDirty(form, panels.get(ep.id).ep.settings);
+    save.disabled = revert.disabled = !dirty;
+    if (dirty) msg.textContent = "Unsaved changes";
+    else if (msg.textContent === "Unsaved changes") msg.textContent = "";
+    panels.get(ep.id).tab.classList.toggle("dirty", dirty);
+  };
+  form.addEventListener("input", onEdit);
+  form.addEventListener("change", onEdit);
+  revert.addEventListener("click", () => { setValues(form, panels.get(ep.id).ep.settings); onEdit(); });
+  form.addEventListener("submit", (ev) => { ev.preventDefault(); saveSettings(ep.id); });
+
+  const tab = addTab(ep.id, ep.name, panel);
+  panels.set(ep.id, { tab, panel, ep, onEdit });
   setValues(form, ep.settings);
 }
 
-async function saveSettings(ep, card, form, msg, button) {
-  button.disabled = true;
-  msg.textContent = "Saving…";
-  try {
-    const updated = await api(`/api/endpoints/${ep.id}/settings`, formValues(form, ep.settings));
-    ep.settings = updated.settings;
-    setValues(form, updated.settings);
-    msg.textContent = updated.state === "active" ? "Saved and restarted." : "Saved. Used next time it starts.";
-    render([updated]);
-  } catch (e) {
-    msg.textContent = "";
-    showError(`${ep.name}: ${e.message}`);
-    if (e.status === 401) showLogin();
-  } finally {
-    button.disabled = false;
+function updateEndpoint(ep) {
+  const entry = panels.get(ep.id);
+  if (!entry) return;
+  entry.ep = ep;
+  const { tab, panel } = entry;
+  const cls = `state-${ep.state}` + (ep.installed ? "" : " missing") + (ep.enabled ? " enabled" : "");
+  tab.className = `tab ${cls}` + (tab.classList.contains("dirty") ? " dirty" : "");
+  panel.className = `panel ${cls}` + (busy.has(ep.id) ? " busy" : "");
+
+  // keep device lists current (a DAC plugged in later) without touching unsaved edits
+  const form = panel.querySelector(".options");
+  if (ep.settings.length && !isDirty(form, ep.settings) && !form.contains(document.activeElement)) {
+    setValues(form, ep.settings);
   }
+  if (busy.has(ep.id)) return;
+
+  const box = panel.querySelector(".power input");
+  box.checked = ep.enabled;
+  box.disabled = !ep.installed;
+  panel.querySelector(".power-label").textContent = ep.installed ? (ep.enabled ? "On" : "Off") : "Not installed";
+  panel.querySelector(".restart").disabled = ep.state !== "active" && ep.state !== "failed";
+  let text = STATE_TEXT[ep.state] || ep.state;
+  if (ep.state === "active" && !ep.enabled) text += " (off at next boot)";
+  if (ep.state === "inactive" && ep.enabled) text = "On at boot, not running";
+  panel.querySelector(".state").textContent = text;
 }
 
 function render(endpoints) {
-  const grid = $("grid");
-  const tpl = $("card");
+  const first = panels.size === 0;
   for (const ep of endpoints) {
-    let card = grid.querySelector(`[data-id="${ep.id}"]`);
-    if (!card) {
-      card = tpl.content.firstElementChild.cloneNode(true);
-      card.dataset.id = ep.id;
-      card.querySelector(".name").textContent = ep.name;
-      card.querySelector(".desc").textContent = ep.desc;
-      card.querySelector(".note").textContent = ep.note || "";
-      const box = card.querySelector("input");
-      box.setAttribute("aria-label", `${ep.name}: on at boot`);
-      box.addEventListener("change", () => toggle(ep.id, box));
-      grid.appendChild(card);
-      buildOptions(card, ep);
-    }
-    // keep the device lists current (a DAC plugged in later), without touching unsaved edits
-    const form = card.querySelector(".opts-form");
-    if (form && form.dataset.saved === JSON.stringify(formValues(form, ep.settings))
-        && !form.contains(document.activeElement)) {
-      setValues(form, ep.settings);
-    }
-    if (busy.has(ep.id)) continue;
-    const box = card.querySelector("input");
-    box.checked = ep.enabled;
-    box.disabled = !ep.installed;
-    card.className = `card state-${ep.state}` + (ep.installed ? "" : " missing");
-    let text = STATE_TEXT[ep.state] || ep.state;
-    if (ep.state === "active" && !ep.enabled) text += " (off at next boot)";
-    if (ep.state === "inactive" && ep.enabled) text = "On at boot, not running";
-    card.querySelector(".state").textContent = text;
+    if (!panels.has(ep.id)) buildEndpoint(ep);
+    updateEndpoint(ep);
+  }
+  if (first) {
+    buildSystem();
+    select(location.hash.slice(1) || endpoints[0].id);
   }
 }
 
+function buildSystem() {
+  const panel = $("system-panel").content.firstElementChild.cloneNode(true);
+  const tab = addTab("system", "System", panel);
+  tab.classList.add("system");
+  panels.set("system", { tab, panel });
+  panel.querySelector("#password-form").addEventListener("submit", changePassword);
+}
+
+// ------------------------------------------------------------------ actions
 async function refresh() {
   try {
     const data = await api("/api/endpoints");
@@ -180,30 +250,68 @@ async function refresh() {
   }
 }
 
-async function toggle(id, box) {
-  const card = box.closest(".card");
-  const want = box.checked;
+async function act(id, body, busyText) {
+  const { panel, ep } = panels.get(id);
+  const box = panel.querySelector(".power input");
   busy.add(id);
   box.disabled = true;
-  card.classList.add("busy");
-  card.querySelector(".state").textContent = want ? "Starting…" : "Stopping…";
+  panel.classList.add("busy");
+  panel.querySelector(".state").textContent = busyText;
   try {
-    const ep = await api(`/api/endpoints/${id}`, { enabled: want });
+    const updated = await api(`/api/endpoints/${id}`, body);
     busy.delete(id);
-    render([ep]);
+    updateEndpoint(updated);
     showError("");
   } catch (e) {
     busy.delete(id);
-    box.checked = !want;
-    showError(`${card.querySelector(".name").textContent}: ${e.message}`);
+    showError(`${ep.name}: ${e.message}`);
     if (e.status === 401) return showLogin();
     refresh();
   } finally {
-    box.disabled = false;
-    card.classList.remove("busy");
+    panel.classList.remove("busy");
   }
 }
 
+const toggle = (id, on) => act(id, { enabled: on }, on ? "Starting…" : "Stopping…");
+const restart = (id) => act(id, { action: "restart" }, "Restarting…");
+
+async function saveSettings(id) {
+  const entry = panels.get(id);
+  const form = entry.panel.querySelector(".options");
+  const msg = form.querySelector(".saved-msg");
+  const save = form.querySelector(".save");
+  save.disabled = true;
+  msg.textContent = "Saving…";
+  try {
+    const updated = await api(`/api/endpoints/${id}/settings`, formValues(form, entry.ep.settings));
+    entry.ep = updated;
+    setValues(form, updated.settings);
+    msg.textContent = updated.state === "active" ? "Saved and restarted." : "Saved. Used next time it starts.";
+    entry.onEdit();
+    updateEndpoint(updated);
+  } catch (e) {
+    msg.textContent = "";
+    save.disabled = false;
+    showError(`${entry.ep.name}: ${e.message}`);
+    if (e.status === 401) showLogin();
+  }
+}
+
+async function changePassword(ev) {
+  ev.preventDefault();
+  $("pw-msg").textContent = "";
+  try {
+    await api("/api/password", { current: $("pw-current").value, new: $("pw-new").value });
+    $("pw-current").value = $("pw-new").value = "";
+    $("pw-msg").textContent = "Password changed. Other browsers were logged out.";
+    defaultPassword = false;
+    $("default-banner").hidden = true;
+  } catch (e) {
+    $("pw-msg").textContent = e.message;
+  }
+}
+
+// ------------------------------------------------------------------ session
 function showLogin(message) {
   clearInterval(pollTimer);
   $("app").hidden = true;
@@ -254,18 +362,13 @@ $("logout").addEventListener("click", async () => {
   showLogin();
 });
 
-$("settings").addEventListener("submit", async (ev) => {
+$("default-link").addEventListener("click", (ev) => {
   ev.preventDefault();
-  $("pw-msg").textContent = "";
-  try {
-    await api("/api/password", { current: $("pw-current").value, new: $("pw-new").value });
-    $("pw-current").value = $("pw-new").value = "";
-    $("pw-msg").textContent = "Password changed. Other browsers were logged out.";
-    defaultPassword = false;
-    $("default-banner").hidden = true;
-  } catch (e) {
-    $("pw-msg").textContent = e.message;
-  }
+  select("system", true);
+});
+
+window.addEventListener("beforeunload", (ev) => {
+  for (const { tab } of panels.values()) if (tab.classList.contains("dirty")) ev.preventDefault();
 });
 
 document.addEventListener("visibilitychange", () => {

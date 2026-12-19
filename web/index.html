@@ -21,53 +21,84 @@
   <button class="link" id="logout" hidden>Log out</button>
 </header>
 
-<main>
+<div class="banners">
   <div class="banner" id="default-banner" hidden>
-    This panel still uses the factory password. <a href="#settings">Change it</a>.
+    This panel still uses the factory password. <a href="#system" id="default-link">Change it</a>.
   </div>
   <div class="banner error" id="error" hidden></div>
+</div>
 
-  <section id="login" hidden>
-    <form id="login-form" class="panel">
-      <h2>Log in</h2>
-      <label>Password <input type="password" id="login-password" autocomplete="current-password" required autofocus></label>
-      <button type="submit">Log in</button>
-      <p class="muted" id="login-msg"></p>
-    </form>
-  </section>
+<section id="login" hidden>
+  <form id="login-form" class="login">
+    <h2>Log in</h2>
+    <label>Password <input type="password" id="login-password" autocomplete="current-password" required autofocus></label>
+    <button type="submit">Log in</button>
+    <p class="muted" id="login-msg"></p>
+  </form>
+</section>
 
-  <section id="app" hidden>
-    <p class="muted">Turn on the endpoints you use, and open Settings on a card to name it or pick its DAC. Only one endpoint can play to the DAC at a time.</p>
-    <div class="grid" id="grid"></div>
+<section id="app" hidden>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Endpoints"></nav>
+  <main class="stage" id="stage"></main>
+</section>
 
-    <form id="settings" class="panel">
-      <h2>Control panel password</h2>
-      <label>Current <input type="password" id="pw-current" autocomplete="current-password" required></label>
-      <label>New (8+ characters) <input type="password" id="pw-new" autocomplete="new-password" minlength="8" required></label>
-      <button type="submit">Change password</button>
-      <p class="muted" id="pw-msg"></p>
-    </form>
-  </section>
-</main>
-
-<template id="card">
-  <article class="card">
-    <div class="top">
+<!-- one panel per endpoint, filled from endpoints.json -->
+<template id="endpoint-panel">
+  <article class="panel" role="tabpanel">
+    <aside class="side">
       <div>
-        <h3 class="name"></h3>
+        <h2 class="name"></h2>
         <p class="desc"></p>
       </div>
-      <label class="switch" title="Start at boot and run now">
-        <input type="checkbox">
-        <span></span>
+      <label class="power">
+        <span class="switch big"><input type="checkbox"><span></span></span>
+        <span class="power-text">
+          <strong class="power-label">Off</strong>
+          <small>On: starts at boot and runs now</small>
+        </span>
       </label>
-    </div>
-    <p class="status"><span class="dot"></span><span class="state"></span></p>
-    <p class="note"></p>
-    <details class="opts">
-      <summary>Settings</summary>
-      <div class="opts-body"></div>
-    </details>
+      <p class="status"><span class="dot"></span><span class="state"></span></p>
+      <button type="button" class="secondary restart">Restart</button>
+      <p class="note"></p>
+      <p class="info"></p>
+    </aside>
+    <form class="options" novalidate>
+      <div class="fields"></div>
+      <div class="no-options muted" hidden>This endpoint has no options here.</div>
+      <footer class="savebar">
+        <span class="saved-msg muted"></span>
+        <button type="button" class="secondary revert" disabled>Undo changes</button>
+        <button type="submit" class="save" disabled>Save</button>
+      </footer>
+    </form>
+  </article>
+</template>
+
+<!-- the System tab -->
+<template id="system-panel">
+  <article class="panel" role="tabpanel">
+    <aside class="side">
+      <div>
+        <h2>System</h2>
+        <p class="desc">This control panel and the Pi</p>
+      </div>
+      <p class="info">The Pi runs entirely from RAM. Settings you change here are saved to the SD card straight away.</p>
+      <p class="info">Over SSH: <code>rpi-persist status</code> shows when settings were last saved.</p>
+    </aside>
+    <form class="options" id="password-form">
+      <div class="fields">
+        <h3 class="group">Control panel password</h3>
+        <label class="field"><span class="field-label">Current password</span>
+          <input type="password" id="pw-current" autocomplete="current-password" required></label>
+        <label class="field"><span class="field-label">New password</span>
+          <input type="password" id="pw-new" autocomplete="new-password" minlength="8" required>
+          <small>8 or more characters. Other browsers are logged out.</small></label>
+      </div>
+      <footer class="savebar">
+        <span class="saved-msg muted" id="pw-msg"></span>
+        <button type="submit">Change password</button>
+      </footer>
+    </form>
   </article>
 </template>
 </body>
