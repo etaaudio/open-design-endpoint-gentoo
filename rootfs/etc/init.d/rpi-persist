@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+# The system runs from RAM; this keeps settings on the ETA_DATA partition.
+# Saves when something changed (checked every few minutes) and at shutdown.
+# It is in the boot runlevel, so it stops after every endpoint has stopped.
+
+description="Save settings from RAM to the SD card"
+supervisor=supervise-daemon
+command=/bin/sh
+command_args="-c 'sleep 120; while :; do /usr/sbin/rpi-persist save; sleep ${RPI_PERSIST_INTERVAL:-600}; done'"
+output_logger="logger -t rpi-persist -p daemon.info"
+error_logger="logger -t rpi-persist -p daemon.err"
+
+depend() {
+	need localmount
+	after bootmisc hwclock
+}
+
+start_pre() {
+	/usr/sbin/rpi-persist grow || ewarn "could not grow the data partition"
+}
+
+stop_post() {
+	ebegin "Saving settings to the SD card"
+	/usr/sbin/rpi-persist save
+	eend $?
+}

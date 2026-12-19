@@ -94,7 +94,9 @@ rc-update add sysklogd default
 rc-update del swclock boot 2>/dev/null || true
 rc-update add hwclock boot
 # grow the root partition on first boot
-rc-update add rpi-growroot boot
+rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ETA_DATA
+# logs live in RAM too: keep at most 4 x 1 MB of /var/log/messages
+sed -i 's/-r 10M:10/-r 1M:3/' /etc/conf.d/sysklogd
 
 # Audio endpoints are installed but off: turn on the ones you use in the control
 # panel. ENABLED_ENDPOINTS (OpenRC service names) pre-enables some, e.g. "roonbridge".
@@ -119,3 +121,7 @@ rm -f /etc/machine-id /var/lib/dbus/machine-id   # regenerated per device at fir
 if [ "$KEEP_PORTAGE_TREE" != 1 ]; then
 	rm -rf /var/db/repos/gentoo
 fi
+
+# ---------------------------------------------------------------- RAM boot
+log "Assembling the initramfs"
+/usr/share/rpi-audio/mkinitramfs-tree.sh /var/tmp/initramfs

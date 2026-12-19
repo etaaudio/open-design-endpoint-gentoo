@@ -3,3 +3,5 @@ net-dns/avahi dbus mdnsresponder-compat -gtk -qt5 -python
 
 # MPD as the player behind upmpdcli (UPnP/DLNA + OpenHome)
 media-sound/mpd alsa curl flac id3tag libsamplerate libsoxr mpg123 opus vorbis zeroconf -pipewire
+# the RAM-boot initramfs runs a static busybox
+sys-apps/busybox static -pam

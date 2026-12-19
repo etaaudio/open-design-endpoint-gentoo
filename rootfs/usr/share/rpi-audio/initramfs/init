@@ -1,0 +1,118 @@
+#!/bin/sh
+# ETA Audio initramfs: copy the whole system into RAM and boot it from there.
+#
+#   ETA_SYSTEM partition  root.sqfs (the read-only system) + root.sqfs.sha256
+#   ETA_DATA   partition  persist.tar (saved settings: /etc, /var/lib, /home ...)
+#
+# 1. copy root.sqfs into a tmpfs and check its checksum, then let go of the card
+# 2. unpack the saved settings into the RAM overlay's upper layer
+# 3. root = overlay(lower: squashfs in RAM, upper: tmpfs) -> switch_root
+#
+# Kernel command line: eta.system=LABEL=... eta.data=LABEL=... (defaults below),
+# eta.mode=ram|disk (disk: run the squashfs from the card, still with a RAM
+# overlay), eta.shell (stop in a shell before switching root).
+PATH=/bin
+export PATH
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sys /sys
+busybox mount -t devtmpfs dev /dev
+busybox --install -s /bin
+
+msg() { echo "eta-ram: $*"; }
+rescue() {
+	msg "$*"
+	msg "dropping to a shell; fix it, then 'exit' to retry or power off"
+	setsid cttyhack sh
+	exec /init
+}
+
+SYSTEM=LABEL=ETA_SYSTEM DATA=LABEL=ETA_DATA MODE=ram SHELL_STOP=
+for arg in $(cat /proc/cmdline); do
+	case $arg in
+	eta.system=*) SYSTEM=${arg#eta.system=} ;;
+	eta.data=*) DATA=${arg#eta.data=} ;;
+	eta.mode=*) MODE=${arg#eta.mode=} ;;
+	eta.shell) SHELL_STOP=1 ;;
+	esac
+done
+
+# modules the RPi kernel builds as modules (squashfs, overlay...), in dependency order
+[ -f /lib/modules/order ] && while read -r m; do insmod "/lib/modules/$m" 2>/dev/null; done < /lib/modules/order
+
+waitfor() { # $1: LABEL=... -> prints the device once it shows up (10 s)
+	i=0
+	while [ $i -lt 100 ]; do
+		dev=$(findfs "$1" 2>/dev/null) && [ -b "$dev" ] && { echo "$dev"; return 0; }
+		sleep 0.1; i=$((i + 1))
+	done
+	return 1
+}
+
+sysdev=$(waitfor "$SYSTEM") || rescue "no system partition ($SYSTEM)"
+mkdir -p /ram /system /lower /newroot /data
+mount -t ext4 -o ro,noatime "$sysdev" /system || rescue "cannot mount $sysdev"
+[ -f /system/root.sqfs ] || rescue "root.sqfs is missing on $sysdev"
+
+size_kb=$(( $(stat -c %s /system/root.sqfs) / 1024 ))
+avail_kb=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
+# keep at least 256 MB, or a third of the RAM, free for the system itself
+reserve_kb=$(( avail_kb / 3 )); [ $reserve_kb -lt 262144 ] && reserve_kb=262144
+if [ "$MODE" = ram ] && [ $(( size_kb + reserve_kb )) -gt "$avail_kb" ]; then
+	msg "only $((avail_kb / 1024)) MB of RAM for a $((size_kb / 1024)) MB system: running it from the card"
+	MODE=disk
+fi
+
+mount -t tmpfs -o mode=0755 rpi-ram /ram   # holds root.sqfs and the overlay's upper layer
+if [ "$MODE" = ram ]; then
+	msg "loading the system into RAM ($((size_kb / 1024)) MB)"
+	cp /system/root.sqfs /ram/root.sqfs || rescue "copy into RAM failed"
+	if [ -f /system/root.sqfs.sha256 ]; then
+		want=$(cut -d' ' -f1 /system/root.sqfs.sha256)
+		have=$(sha256sum /ram/root.sqfs | cut -d' ' -f1)
+		[ "$want" = "$have" ] || rescue "root.sqfs checksum mismatch: the SD card may be damaged"
+	fi
+	umount /system   # from here on the card is not read
+	SQFS=/ram/root.sqfs
+else
+	SQFS=/system/root.sqfs
+fi
+echo "$MODE" > /ram/mode
+mount -t squashfs -o loop,ro "$SQFS" /lower || rescue "cannot mount the squashfs"
+mkdir -p /ram/upper /ram/work
+
+# saved settings -> upper layer (GNU tar from the system, for overlayfs xattrs)
+if datadev=$(waitfor "$DATA"); then
+	if mount -t ext4 -o ro,noatime "$datadev" /data; then
+		for f in persist.tar persist.tar.old; do
+			[ -s "/data/$f" ] || continue
+			mount --bind /ram/upper /lower/mnt
+			if chroot /lower tar --xattrs --xattrs-include='trusted.overlay.*' --numeric-owner \
+					-xpf - -C /mnt < "/data/$f"; then
+				umount /lower/mnt
+				msg "restored settings from $f"
+				sha256sum "/data/$f" | cut -d' ' -f1 > /ram/persist.sha
+				break
+			fi
+			umount /lower/mnt
+			msg "$f is unreadable, trying the previous copy"
+			rm -rf /ram/upper; mkdir -p /ram/upper
+		done
+		umount /data
+	fi
+else
+	msg "no data partition ($DATA): settings will not be kept"
+fi
+
+mount -t overlay overlay -o lowerdir=/lower,upperdir=/ram/upper,workdir=/ram/work /newroot ||
+	rescue "cannot mount the overlay"
+mkdir -p /newroot/mnt/rpi-ram
+mount --move /ram /newroot/mnt/rpi-ram          # rpi-persist saves from .../upper
+if [ "$MODE" = disk ]; then
+	mkdir -p /newroot/mnt/rpi-ram/system
+	mount --move /system /newroot/mnt/rpi-ram/system
+fi
+[ -n "$SHELL_STOP" ] && rescue "eta.shell: stopped before switch_root (/newroot is ready)"
+
+umount /proc /sys
+mount --move /dev /newroot/dev
+exec switch_root /newroot /sbin/init

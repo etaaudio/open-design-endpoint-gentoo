@@ -16,7 +16,8 @@
 #   SSH_AUTHORIZED_KEY   an SSH public key for ADMIN_USER
 #   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "roonbridge shairport-sync" (default: none)
 #   WEB_PASSWORD         control panel password, flagged as a default to change (default: ADMIN_PASSWORD)
-#   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image (default: 1)
+#   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image; it then sits in RAM too (default: 0)
+#   DATA_MB              initial size of the ETA_DATA settings partition; it grows on first boot (default: 64)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
 set -euo pipefail
 
@@ -31,7 +32,8 @@ ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
 WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
 ENABLED_ENDPOINTS=${ENABLED_ENDPOINTS:-}
 SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
-KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-1}
+KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-0}
+DATA_MB=${DATA_MB:-64}
 MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
 ETA_VERSION=${ETA_VERSION:-0.4.5}
 BOOT_MB=256
@@ -40,7 +42,7 @@ log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || die "run as root (the chroot and file ownership need it)"
-for t in curl gpg xz tar git sfdisk mkfs.vfat mkfs.ext4 mcopy truncate od; do
+for t in curl gpg xz tar git sfdisk mkfs.vfat mkfs.ext4 mcopy truncate od mksquashfs cpio gzip; do
 	command -v "$t" >/dev/null || die "missing host tool: $t"
 done
 if [ "$(uname -m)" != aarch64 ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
@@ -123,51 +125,70 @@ chroot "$ROOT" /usr/bin/env -i \
 cleanup; MOUNTS=()
 rm -f "$ROOT/root/chroot-build.sh"
 
-# ---------------------------------------------------------------- 4. boot files, fstab
+# ---------------------------------------------------------------- 4. boot files, initramfs
 log "Writing boot configuration"
 DISKID=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
 for f in kernel8.img start4.elf fixup4.dat bcm2711-rpi-4-b.dtb overlays/i2c-rtc.dtbo; do
 	[ -e "$ROOT/boot/$f" ] || die "missing /boot/$f: the kernel or firmware package did not install it"
 done
 install -m 0644 "$HERE/boot/config.txt" "$ROOT/boot/config.txt"
-sed "s/@DISKID@/$DISKID/g" "$HERE/boot/cmdline.txt" > "$ROOT/boot/cmdline.txt"
+install -m 0644 "$HERE/boot/cmdline.txt" "$ROOT/boot/cmdline.txt"
+
+# the system runs from RAM (see the initramfs); nothing is mounted from the card.
+# /boot can be mounted by hand to change config.txt.
 cat > "$ROOT/etc/fstab" <<EOF
-# <fs>                   <mountpoint>  <type>  <opts>                   <dump> <pass>
-PARTUUID=$DISKID-01      /boot         vfat    defaults,noatime,umask=0077  0 2
-PARTUUID=$DISKID-02      /             ext4    defaults,noatime             0 1
+# The system runs from RAM: the initramfs copies ETA_SYSTEM/root.sqfs into RAM and
+# rpi-persist keeps settings on ETA_DATA. Nothing here is mounted at boot.
+# <fs>          <mountpoint>  <type>  <opts>                              <dump> <pass>
+LABEL=BOOT      /boot         vfat    noauto,noatime,umask=0077            0 0
 EOF
 rm -f "$ROOT/etc/resolv.conf"   # dhcpcd writes it at boot
 
-# ---------------------------------------------------------------- 5. disk image
-log "Assembling the SD card image"
-IMG_DIR=$WORK/img; rm -rf "$IMG_DIR"; mkdir -p "$IMG_DIR"
+[ -x "$ROOT/var/tmp/initramfs/init" ] || die "the chroot did not assemble the initramfs"
+( cd "$ROOT/var/tmp/initramfs" &&
+	find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -9 ) > "$ROOT/boot/initramfs8"
 
-# boot partition (FAT32) from /boot
+# ---------------------------------------------------------------- 5. disk image
+# p1 BOOT (FAT32): firmware, kernel, initramfs
+# p2 ETA_SYSTEM (ext4): root.sqfs, the whole system, copied into RAM at boot
+# p3 ETA_DATA (ext4): saved settings (persist.tar); grows to fill the card on first boot
+log "Assembling the SD card image"
+IMG_DIR=$WORK/img
+rm -rf "$IMG_DIR"
+mkdir -p "$IMG_DIR/system" "$IMG_DIR/data"
+
 mkfs.vfat -F 32 -n BOOT -C "$IMG_DIR/boot.img" $((BOOT_MB * 1024)) >/dev/null
 mcopy -s -i "$IMG_DIR/boot.img" "$ROOT"/boot/* ::/
 
-# root partition (ext4) from everything but /boot and build leftovers
-mv "$ROOT/boot" "$IMG_DIR/boot.hold"; mkdir -m 0755 "$ROOT/boot"
-rm -f "$ROOT/.stage3-openrc-done"
-used=$(du -sm --apparent-size "$ROOT" | cut -f1)
-ROOT_MB=$(( used * 13 / 10 + 512 ))
-truncate -s "${ROOT_MB}M" "$IMG_DIR/root.img"
-mkfs.ext4 -q -L gentoo-root -E root_owner=0:0 -d "$ROOT" "$IMG_DIR/root.img"
-rmdir "$ROOT/boot"; mv "$IMG_DIR/boot.hold" "$ROOT/boot"
-touch "$ROOT/.stage3-openrc-done"
+log "Compressing the system into root.sqfs"
+mksquashfs "$ROOT" "$IMG_DIR/system/root.sqfs" -noappend -comp xz -b 1M -no-progress -wildcards \
+	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' \
+	'var/cache/binpkgs/*' 'var/cache/distfiles/*' 'root/chroot-build.sh' '.stage3-openrc-done'
+( cd "$IMG_DIR/system" && sha256sum root.sqfs > root.sqfs.sha256 )
+SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/root.sqfs") / 1048576 + 1 ))
+log "root.sqfs: ${SQFS_MB} MB (this much RAM holds the system)"
+
+# room for a second root.sqfs during a future in-place update
+SYSTEM_MB=$(( SQFS_MB * 2 + 64 ))
+truncate -s "${SYSTEM_MB}M" "$IMG_DIR/system.img"
+mkfs.ext4 -q -L ETA_SYSTEM -m 0 -E root_owner=0:0 -d "$IMG_DIR/system" "$IMG_DIR/system.img"
+truncate -s "${DATA_MB}M" "$IMG_DIR/data.img"
+mkfs.ext4 -q -L ETA_DATA -m 0 -E root_owner=0:0 -d "$IMG_DIR/data" "$IMG_DIR/data.img"
 
 NAME=gentoo-rpi4-audio-$(date -u +%Y%m%d)
 DISK=$OUT/$NAME.img
 rm -f "$DISK" "$DISK.xz"
-truncate -s $(( 1 + BOOT_MB + ROOT_MB ))M "$DISK"
+truncate -s $(( 1 + BOOT_MB + SYSTEM_MB + DATA_MB ))M "$DISK"
 sfdisk -q "$DISK" <<EOF
 label: dos
 label-id: 0x$DISKID
 start=1MiB, size=${BOOT_MB}MiB, type=c, bootable
-start=$(( 1 + BOOT_MB ))MiB, type=83
+start=$(( 1 + BOOT_MB ))MiB, size=${SYSTEM_MB}MiB, type=83
+start=$(( 1 + BOOT_MB + SYSTEM_MB ))MiB, type=83
 EOF
 dd if="$IMG_DIR/boot.img" of="$DISK" bs=1M seek=1 conv=notrunc status=none
-dd if="$IMG_DIR/root.img" of="$DISK" bs=1M seek=$(( 1 + BOOT_MB )) conv=notrunc status=none
+dd if="$IMG_DIR/system.img" of="$DISK" bs=1M seek=$(( 1 + BOOT_MB )) conv=notrunc status=none
+dd if="$IMG_DIR/data.img" of="$DISK" bs=1M seek=$(( 1 + BOOT_MB + SYSTEM_MB )) conv=notrunc status=none
 rm -rf "$IMG_DIR"
 
 log "Compressing"

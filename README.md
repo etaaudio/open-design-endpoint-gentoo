@@ -29,9 +29,31 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 ## First boot
 
 1. Flash `gentoo-rpi4-audio-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
-2. Boot it on wired Ethernet. The root partition grows to fill the card on first boot.
+2. Boot it on wired Ethernet. The settings partition grows to fill the card on first boot.
 3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
 4. For ETA, run `sudo eta-setup` to choose the DAC and port.
+
+## Runs from RAM
+
+At boot the whole system is copied into RAM and the SD card is no longer read. That is quieter for the audio path and much kinder to the card.
+
+| Partition | Contents |
+|---|---|
+| `BOOT` (FAT32, 256 MB) | firmware, kernel, `initramfs8`, `config.txt` |
+| `ETA_SYSTEM` (ext4) | `root.sqfs`: the whole system, compressed (xz) and read-only, plus its checksum |
+| `ETA_DATA` (ext4) | `persist.tar` (and `persist.tar.old`): your settings; grows to fill the card on first boot |
+
+1. The initramfs copies `root.sqfs` into RAM, checks it against `root.sqfs.sha256`, and unmounts the card. If the Pi doesn't have enough free RAM for the image plus at least 256 MB (or a third of RAM), it runs the image from the card instead and says so on the console.
+2. It unpacks your saved settings into a RAM layer on top of the image (overlayfs), then starts the system from that.
+3. Everything written while running stays in RAM. `rpi-persist` writes your settings back to `ETA_DATA`: right after a change in the control panel (switches, settings, password), every 10 minutes if anything else changed, and at shutdown. It writes only when something really changed, as one file plus the previous copy.
+
+What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and librespot's cache, minus things that are not settings (DHCP leases, clock drift, logs, caches). What is not kept: logs (capped at 4 MB in RAM), and anything installed with `emerge`: the system is an appliance, so new packages go into the next image.
+
+- `rpi-persist status` shows the boot mode and when settings were last saved; `sudo rpi-persist save` saves now.
+- After changing your SSH password, run `sudo rpi-persist save` (or wait 10 minutes) before pulling the power.
+- `/boot` is not mounted. To edit `config.txt`: `sudo mount /boot`, edit, `sudo umount /boot`.
+- Kernel command line: `eta.mode=disk` runs the image from the card; `eta.shell` stops in a shell just before the system starts.
+- The image size (and so the RAM it takes) is printed at the end of the build. The Gentoo package tree is left out by default; `KEEP_PORTAGE_TREE=1` keeps it, in RAM.
 
 ## Control panel
 
@@ -88,9 +110,9 @@ build.sh                    host driver: stage3 → chroot build → boot files 
 scripts/chroot-build.sh     runs inside the chroot: sync, emerge, users, services
 config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
 overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
-rootfs/                     files copied into / (hwclock and chrony config, growroot, Sendspin init script)
+rootfs/                     files copied into / (hwclock and chrony config, initramfs, rpi-persist, banners, Sendspin init script)
 web/                        the control panel (server.py, svcctl, page, init script, sudoers)
-boot/                       config.txt and cmdline.txt for the FAT partition
+boot/                       config.txt and cmdline.txt for the FAT partition (initramfs8 is built)
 .github/workflows/          the image build
 ```
 

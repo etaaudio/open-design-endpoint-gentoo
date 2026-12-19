@@ -38,3 +38,5 @@ www-apps/rpi-audio-web
 net-misc/dhcpcd
 net-misc/chrony
 app-admin/sysklogd
+# RAM boot: static busybox for the initramfs
+sys-apps/busybox

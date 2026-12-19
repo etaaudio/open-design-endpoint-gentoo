@@ -353,6 +353,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if len(new) < MIN_PASSWORD:
                 return self.error(HTTPStatus.BAD_REQUEST, f"use at least {MIN_PASSWORD} characters")
             write_password(new)
+            try:  # the system runs from RAM: put the new password on the card now
+                subprocess.run([*SVCCTL[:-1], SVCCTL[-1], "save"], capture_output=True, timeout=15)
+            except (OSError, subprocess.SubprocessError):
+                pass  # rpi-persist's periodic save picks it up
             SESSIONS.drop()  # log every other browser out
             cookie = f"{COOKIE}={SESSIONS.create()}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
             return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": cookie})

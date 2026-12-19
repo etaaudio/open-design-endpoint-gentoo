@@ -1,0 +1,86 @@
+#!/bin/sh
+# Keep settings across reboots on a system that runs from RAM.
+#
+#   rpi-persist save      write changed settings to the ETA_DATA partition
+#   rpi-persist status    show the boot mode and when settings were last saved
+#   rpi-persist grow      grow ETA_DATA to the end of the SD card (first boot)
+#
+# Settings are the files changed in RAM under SAVE_PATHS. They are written as one
+# tar file, only when its checksum differs from the last one saved, so the card
+# is mounted and written rarely: when you change something, and at shutdown.
+set -euf   # -f: the exclude patterns below must reach tar unexpanded
+RAM=/mnt/rpi-ram
+DATA_LABEL=ETA_DATA
+SAVE_PATHS="etc var/lib var/roon var/cache/librespot home root"
+# changes that are not settings: leases, clock drift, seeds, logs, caches
+EXCLUDES="--exclude=etc/mtab --exclude=etc/resolv.conf --exclude=etc/adjtime
+	--exclude=var/lib/dhcpcd --exclude=var/lib/chrony --exclude=var/lib/misc/random-seed
+	--exclude=var/lib/portage --exclude=var/roon/*/Logs --exclude=var/roon/*/Cache
+	--exclude=root/.cache --exclude=home/*/.cache --exclude=*.pid"
+
+log() { logger -t rpi-persist -- "$*" 2>/dev/null || true; echo "$*"; }
+
+in_ram() { [ -d "$RAM/upper" ]; }
+
+save() {
+	in_ram || { echo "not running from RAM; nothing to save"; return 0; }
+	exec 9> "$RAM/persist.lock"
+	flock 9
+	cd "$RAM/upper"
+	paths=""
+	for p in $SAVE_PATHS; do [ -e "$p" ] && paths="$paths $p"; done
+	new=$RAM/persist.new
+	# shellcheck disable=SC2086
+	tar --xattrs --xattrs-include='trusted.overlay.*' --numeric-owner $EXCLUDES \
+		-cpf "$new" ${paths:---files-from=/dev/null}
+	sum=$(sha256sum "$new" | cut -d' ' -f1)
+	if [ "$sum" = "$(cat "$RAM/persist.sha" 2>/dev/null)" ]; then
+		rm -f "$new"; return 0
+	fi
+	dev=$(findfs "LABEL=$DATA_LABEL") || { log "no $DATA_LABEL partition: settings not saved"; return 1; }
+	mkdir -p "$RAM/data"
+	mount -t ext4 -o noatime "$dev" "$RAM/data"
+	trap 'umount "$RAM/data" 2>/dev/null || true' EXIT
+	cp "$new" "$RAM/data/persist.tar.new"
+	sync "$RAM/data/persist.tar.new"
+	[ -f "$RAM/data/persist.tar" ] && mv -f "$RAM/data/persist.tar" "$RAM/data/persist.tar.old"
+	mv -f "$RAM/data/persist.tar.new" "$RAM/data/persist.tar"
+	sync
+	umount "$RAM/data"; trap - EXIT
+	echo "$sum" > "$RAM/persist.sha"
+	rm -f "$new"
+	log "settings saved to $DATA_LABEL"
+}
+
+grow() {
+	dev=$(findfs "LABEL=$DATA_LABEL") || return 0
+	name=${dev#/dev/}
+	disk=/dev/$(lsblk -no PKNAME "$dev")
+	part=$(cat "/sys/class/block/$name/partition")
+	start=$(cat "/sys/class/block/$name/start"); size=$(cat "/sys/class/block/$name/size")
+	total=$(cat "/sys/class/block/${disk#/dev/}/size")
+	# already reaches (within 8 MiB of) the end of the card
+	[ $(( total - start - size )) -gt 16384 ] || return 0
+	log "growing $dev to the end of $disk"
+	echo ", +" | sfdisk --no-reread --no-tell-kernel --force -N "$part" "$disk" >/dev/null
+	partx -u "$disk"
+	e2fsck -fy "$dev" >/dev/null || [ $? -le 2 ]
+	resize2fs "$dev" >/dev/null
+}
+
+status() {
+	if in_ram; then
+		echo "boot mode: $(cat "$RAM/mode" 2>/dev/null || echo ram) (system image in RAM: $(du -sh "$RAM/root.sqfs" 2>/dev/null | cut -f1 || echo none))"
+		echo "changes in RAM: $(du -sh "$RAM/upper" | cut -f1)"
+		[ -f "$RAM/persist.sha" ] && echo "last saved: $(date -r "$RAM/persist.sha")" || echo "last saved: never"
+	else
+		echo "boot mode: normal (not from RAM)"
+	fi
+}
+
+case ${1:-} in
+save) save ;;
+grow) grow ;;
+status) status ;;
+*) echo "usage: rpi-persist save|status|grow" >&2; exit 2 ;;
+esac

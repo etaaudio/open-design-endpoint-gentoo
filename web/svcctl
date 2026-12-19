@@ -3,6 +3,10 @@
 
     svcctl enable|disable|restart <endpoint-id>
     svcctl set <endpoint-id>        settings as a JSON object on stdin
+    svcctl save                     write changed settings to the SD card now
+
+The system runs from RAM; after every change this asks rpi-persist to save the
+settings to the ETA_DATA partition (in the background, so the page doesn't wait).
 
 Only acts on the OpenRC services endpoints.json lists for that endpoint; the web
 server can name an endpoint, never a service or a command. The first service is
@@ -21,10 +25,18 @@ import audiosettings  # noqa: E402  (root-owned, next to this file)
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
 ACTIONS = ("enable", "disable", "restart", "set")
+PERSIST = "/usr/sbin/rpi-persist"
 
 
 def run(*cmd):
     return subprocess.run(cmd).returncode
+
+
+def persist():
+    """Save settings to the card without making the caller wait."""
+    if os.path.exists(PERSIST):
+        subprocess.Popen([PERSIST, "save"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def is_started(svc):
@@ -34,8 +46,11 @@ def is_started(svc):
 def main():
     with open(ENDPOINTS, encoding="utf-8") as f:
         endpoints = {e["id"]: e for e in json.load(f)}
+    if sys.argv[1:] == ["save"]:
+        persist()
+        return
     if len(sys.argv) != 3 or sys.argv[1] not in ACTIONS or sys.argv[2] not in endpoints:
-        sys.exit("usage: svcctl %s <%s>" % ("|".join(ACTIONS), "|".join(endpoints)))
+        sys.exit("usage: svcctl save | svcctl %s <%s>" % ("|".join(ACTIONS), "|".join(endpoints)))
     action, endpoint = sys.argv[1], endpoints[sys.argv[2]]
     services = endpoint["services"]
     rc = 0
@@ -65,6 +80,8 @@ def main():
             rc |= run("rc-service", services[0], "restart")
     else:
         rc |= run("rc-service", services[0], "restart")
+    if action != "restart":
+        persist()
     sys.exit(1 if rc else 0)
 
 
