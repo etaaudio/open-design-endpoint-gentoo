@@ -1,10 +1,17 @@
 #!/sbin/openrc-run
 # Sendspin player for Music Assistant (pip venv in /opt/sendspin)
 
+# settings from the control panel (/etc/rpi-audio, written by rpi-audio-web)
+[ -r /etc/rpi-audio/${RC_SVCNAME}.conf ] && . /etc/rpi-audio/${RC_SVCNAME}.conf
+
 description="Sendspin player for Music Assistant"
 supervisor=supervise-daemon
 command=/opt/sendspin/bin/sendspin
-command_args="daemon --name ${SENDSPIN_NAME:-$(cat /proc/sys/kernel/hostname)} ${SENDSPIN_OPTS}"
+command_args="daemon --name \"${SENDSPIN_NAME:-$(cat /proc/sys/kernel/hostname)}\"
+	${SENDSPIN_DEVICE:+--audio-device ${SENDSPIN_DEVICE}}
+	${SENDSPIN_HW_VOLUME:+--hardware-volume ${SENDSPIN_HW_VOLUME}}
+	${SENDSPIN_DELAY:+--output-delay-ms ${SENDSPIN_DELAY}}
+	${SENDSPIN_OPTS}"
 command_user="sendspin"
 supervise_daemon_args="--env HOME=/var/lib/sendspin"
 output_logger="logger -t ${RC_SVCNAME} -p daemon.info"

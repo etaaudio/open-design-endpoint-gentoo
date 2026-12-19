@@ -20,8 +20,6 @@ media-sound/shairport-sync
 media-sound/librespot
 # HQPlayer: NAA endpoint
 media-sound/networkaudiod
-# Plex: Plexamp headless player
-media-sound/plexamp-headless
 # Tune: OAAT endpoint (tune-bridge)
 media-sound/tune-bridge
 # UPnP/DLNA & OpenHome renderer

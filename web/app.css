@@ -30,6 +30,7 @@ main > section > .muted { margin: 20px 0 16px; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 18px;
+  align-items: start;
 }
 .card {
   background: var(--card);
@@ -72,7 +73,7 @@ main > section > .muted { margin: 20px 0 16px; }
   padding: 22px; margin: 32px 0; max-width: 380px; display: flex; flex-direction: column; gap: 12px;
 }
 label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
-input[type=password] {
+input[type=password], input[type=text], input[type=number], select {
   background: #121211; color: var(--text); border: 1px solid var(--card-edge);
   border-radius: 8px; padding: 9px 11px; font: inherit;
 }
@@ -89,3 +90,24 @@ button.link:hover { color: var(--text); }
 .banner.error { background: #3d2320; color: #f3b9b0; border-color: #6a3a33; }
 .banner a { color: inherit; }
 @media (max-width: 600px) { header, main { padding: 0 16px; } header { padding-top: 20px; } }
+
+/* per-endpoint settings */
+.opts { border-top: 1px solid var(--card-edge); padding-top: 8px; margin-top: 2px; }
+.opts summary { cursor: pointer; color: var(--muted); font-size: 13px; list-style: none; }
+.opts summary::-webkit-details-marker { display: none; }
+.opts summary::before { content: "▸ "; }
+.opts[open] summary::before { content: "▾ "; }
+.opts summary:hover { color: var(--text); }
+.opts-body { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.opts-form { display: flex; flex-direction: column; gap: 12px; }
+.opts-form small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.opts-form select, .opts-form input { width: 100%; font-size: 14px; padding: 7px 9px; }
+.check { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }
+.check small { flex-basis: 100%; }
+.check input { width: auto; accent-color: var(--on); }
+.info { font-size: 13px; color: var(--muted); }
+.row { display: flex; align-items: center; gap: 12px; }
+.saved-msg { font-size: 12px; }
+button:disabled { opacity: .6; cursor: wait; }
+.card:has(.opts[open]) { grid-column: span 2; }
+@media (max-width: 600px) { .card:has(.opts[open]) { grid-column: auto; } }

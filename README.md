@@ -10,7 +10,6 @@ This builds an SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile
 | AirPlay 2 | `media-sound/shairport-sync` + `nqptp` | `shairport-sync`, `nqptp` | this overlay |
 | Spotify Connect | `media-sound/librespot` | `librespot` | this overlay |
 | HQPlayer NAA | `media-sound/networkaudiod` | `networkaudiod` | Signalyst binary |
-| Plexamp | `media-sound/plexamp-headless` | `plexamp` (after `plexamp-setup`) | Plex binary + Node 20 |
 | Tune (OAAT) | `media-sound/tune-bridge` | `tune-bridge` | this overlay, built from [Tune-Audio/oaat](https://github.com/Tune-Audio/oaat) |
 | UPnP/DLNA & OpenHome | `media-sound/upmpdcli` + `mpd` | `upmpdcli`, `mpd` | `::gentoo` |
 | ETA | `media-sound/eta-receiver::eta` | `eta-rx` | ETA's own overlay, from [etaaudio/ETA](https://github.com/etaaudio/ETA) |
@@ -32,8 +31,7 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 1. Flash `gentoo-rpi4-audio-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
 2. Boot it on wired Ethernet. The root partition grows to fill the card on first boot.
 3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
-4. For Plexamp, run `plexamp-setup` and paste a code from <https://plex.tv/claim>. It turns Plexamp on when done.
-5. For ETA, run `sudo eta-setup` to choose the DAC and port.
+4. For ETA, run `sudo eta-setup` to choose the DAC and port.
 
 ## Control panel
 
@@ -41,7 +39,20 @@ Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on yo
 
 - **Login:** the password is `WEB_PASSWORD` from the build, or `ADMIN_PASSWORD` if that isn't set, so `audio` by default. A banner asks you to change it, which you can do at the bottom of the page or over SSH with `sudo rpi-audio-web-passwd`. Five wrong tries lock that address out for a minute.
 - **Local network only:** it answers only clients on private, link-local or loopback addresses, and only requests whose host name is an IP address, a `.local` name or the Pi's own name.
-- **Privileges:** the server is `www-apps/rpi-audio-web`. It starts as root only to bind port 80, then drops to the unprivileged user `rpi-audio-web`. It reads service state from OpenRC without privileges. To switch an endpoint it calls `sudo /usr/lib/rpi-audio-web/svcctl enable|disable <endpoint>`, a root-owned helper that only runs `rc-update`/`rc-service` on the services listed for that endpoint in `/usr/share/rpi-audio-web/endpoints.json`.
+- **Privileges:** the server is `www-apps/rpi-audio-web`. It starts as root only to bind port 80, then drops to the unprivileged user `rpi-audio-web`. It reads service state from OpenRC without privileges. To switch an endpoint or save its settings it calls `sudo /usr/lib/rpi-audio-web/svcctl enable|disable|set <endpoint>`, a root-owned helper that only runs `rc-update`/`rc-service` on the services listed for that endpoint in `/usr/share/rpi-audio-web/endpoints.json`.
+- **Settings:** each card has a Settings section with the options that matter for that player. The output DAC is picked from the sound cards that are connected, as `hw:CARD=…` (bit-perfect, no mixing).
+
+  | Endpoint | Settings |
+  |---|---|
+  | Lyrion | player name, output, highest sample rate, DSD (off, DoP, native U32 BE/LE), release the DAC after N idle seconds |
+  | Music Assistant | player name, output, hardware or software volume, extra output delay |
+  | AirPlay | speaker name, output |
+  | Spotify | device name, output, quality (96/160/320), volume control (log, linear, fixed), starting volume, normalisation |
+  | Tune | bridge name, output, native DSD |
+  | UPnP | renderer name, OpenHome on/off, UPnP-AV on/off |
+  | Roon, HQPlayer, ETA | set in Roon, in HQPlayer, and with `eta-setup`; the card says where |
+
+  Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
@@ -84,5 +95,4 @@ boot/                       config.txt and cmdline.txt for the FAT partition
 Notes:
 - `librespot` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
 - Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
-- Plexamp's native module needs Node 20 (ABI 115), which `::gentoo` no longer carries, so the package bundles the official Node 20 build in `/opt/plexamp/node`.
 - Wi-Fi is not set up. The onboard Wi-Fi would also need `sys-kernel/linux-firmware` and `wpa_supplicant`; wired is better for audio anyway.

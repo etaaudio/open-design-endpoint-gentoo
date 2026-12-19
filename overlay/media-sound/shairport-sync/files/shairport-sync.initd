@@ -1,9 +1,14 @@
 #!/sbin/openrc-run
-# Shairport Sync AirPlay 2 receiver (settings: /etc/shairport-sync.conf)
+# Shairport Sync AirPlay 2 receiver (other settings: /etc/shairport-sync.conf)
+
+# settings from the control panel (/etc/rpi-audio, written by rpi-audio-web)
+[ -r /etc/rpi-audio/${RC_SVCNAME}.conf ] && . /etc/rpi-audio/${RC_SVCNAME}.conf
 
 description="Shairport Sync AirPlay 2 receiver"
 supervisor=supervise-daemon
 command=/usr/bin/shairport-sync
+command_args="${SHAIRPORT_NAME:+-a \"${SHAIRPORT_NAME}\"}
+	${SHAIRPORT_DEVICE:+-o alsa -- -d ${SHAIRPORT_DEVICE}}"
 command_user="shairport-sync"
 output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
 error_logger="logger -t ${RC_SVCNAME} -p daemon.err"

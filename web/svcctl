@@ -2,30 +2,42 @@
 """Root-side helper for rpi-audio-web, run through sudo.
 
     svcctl enable|disable|restart <endpoint-id>
+    svcctl set <endpoint-id>        settings as a JSON object on stdin
 
 Only acts on the OpenRC services endpoints.json lists for that endpoint; the web
 server can name an endpoint, never a service or a command. The first service is
-the endpoint itself, the rest are helpers it needs (nqptp, mpd).
+the endpoint itself, the rest are helpers it needs (nqptp, mpd). Settings are
+checked against the endpoint's schema before they are written to
+/etc/rpi-audio/<service>.conf, which the service's init script sources.
 """
 import json
+import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import audiosettings  # noqa: E402  (root-owned, next to this file)
+
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
+ACTIONS = ("enable", "disable", "restart", "set")
 
 
 def run(*cmd):
     return subprocess.run(cmd).returncode
 
 
+def is_started(svc):
+    return subprocess.run(["rc-service", svc, "status"], capture_output=True).returncode == 0
+
+
 def main():
     with open(ENDPOINTS, encoding="utf-8") as f:
-        endpoints = {e["id"]: e["services"] for e in json.load(f)}
-    if len(sys.argv) != 3 or sys.argv[1] not in ("enable", "disable", "restart") \
-            or sys.argv[2] not in endpoints:
-        sys.exit("usage: svcctl enable|disable|restart <%s>" % "|".join(endpoints))
-    action, services = sys.argv[1], endpoints[sys.argv[2]]
+        endpoints = {e["id"]: e for e in json.load(f)}
+    if len(sys.argv) != 3 or sys.argv[1] not in ACTIONS or sys.argv[2] not in endpoints:
+        sys.exit("usage: svcctl %s <%s>" % ("|".join(ACTIONS), "|".join(endpoints)))
+    action, endpoint = sys.argv[1], endpoints[sys.argv[2]]
+    services = endpoint["services"]
     rc = 0
     if action == "enable":
         for svc in services:                 # on at boot
@@ -40,6 +52,17 @@ def main():
         for svc in services:                 # endpoint first, then its helpers
             run("rc-service", svc, "stop")
             rc |= run("rc-update", "del", svc, RUNLEVEL)
+    elif action == "set":
+        try:
+            data = json.loads(sys.stdin.read(8192) or "{}")
+            if not isinstance(data, dict):
+                raise audiosettings.SettingsError("expected a JSON object")
+            clean = audiosettings.validate(endpoint, data)
+        except (ValueError, audiosettings.SettingsError) as e:
+            sys.exit(str(e))
+        audiosettings.write(endpoint, clean)
+        if is_started(services[0]):          # apply now if it's running
+            rc |= run("rc-service", services[0], "restart")
     else:
         rc |= run("rc-service", services[0], "restart")
     sys.exit(1 if rc else 0)

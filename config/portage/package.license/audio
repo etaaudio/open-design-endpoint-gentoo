@@ -1,5 +1,4 @@
 # Closed-source endpoints, each fetched from its vendor at build time
 media-sound/roonbridge Roon-EULA
 media-sound/networkaudiod HQPlayer-NAA
-media-sound/plexamp-headless Plexamp-EULA
 sys-boot/raspberrypi-firmware raspberrypi-videocore-bin

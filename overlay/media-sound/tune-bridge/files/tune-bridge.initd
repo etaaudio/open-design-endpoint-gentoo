@@ -1,10 +1,17 @@
 #!/sbin/openrc-run
 # Tune Bridge: OAAT endpoint for Tune music servers
 
+# settings from the control panel (/etc/rpi-audio, written by rpi-audio-web)
+[ -r /etc/rpi-audio/${RC_SVCNAME}.conf ] && . /etc/rpi-audio/${RC_SVCNAME}.conf
+
 description="Tune Bridge OAAT audio endpoint"
 supervisor=supervise-daemon
 command=/usr/bin/tune-bridge
-command_args="endpoint ${TUNE_BRIDGE_OPTS}"
+command_args="endpoint
+	${TUNE_BRIDGE_NAME:+--name \"${TUNE_BRIDGE_NAME}\"}
+	${TUNE_BRIDGE_DEVICE:+--audio-device ${TUNE_BRIDGE_DEVICE}}
+	${TUNE_BRIDGE_DSD:+--dsd}
+	${TUNE_BRIDGE_OPTS}"
 command_user="tune-bridge"
 supervise_daemon_args="--env HOME=/var/lib/tune-bridge"
 output_logger="logger -t ${RC_SVCNAME} -p daemon.info"

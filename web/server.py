@@ -31,6 +31,9 @@ import time
 from http import HTTPStatus
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import audiosettings  # noqa: E402  (installed next to this file)
+
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
 PASSWORD_FILE = STATE / "password"
@@ -54,6 +57,7 @@ STATIC = {  # path -> (file, content type)
     "/app.css": ("app.css", "text/css; charset=utf-8"),
 }
 ENDPOINT_ID = re.compile(r"^/api/endpoints/([a-z0-9-]+)$")
+SETTINGS_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/settings$")
 
 
 def load_endpoints():
@@ -174,18 +178,22 @@ def service_state(svc: str) -> dict:
 def endpoint_view(endpoints):
     view = []
     for e in endpoints:
+        values = audiosettings.read_values(e)
         view.append({
             "id": e["id"],
             "name": e["name"],
             "desc": e["desc"],
             "note": e.get("note"),
+            "info": e.get("info"),
+            "settings": [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])],
             **service_state(e["services"][0]),
         })
     return view
 
 
-def change(endpoint_id: str, action: str):
-    result = subprocess.run([*SVCCTL, action, endpoint_id], capture_output=True, text=True, timeout=90)
+def change(endpoint_id: str, action: str, stdin: str = ""):
+    result = subprocess.run([*SVCCTL, action, endpoint_id], input=stdin,
+                            capture_output=True, text=True, timeout=90)
     return result.returncode == 0, (result.stderr or result.stdout).strip()
 
 
@@ -292,7 +300,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             try:
-                return self.send(HTTPStatus.OK, endpoint_view(self.endpoints))
+                return self.send(HTTPStatus.OK, {"endpoints": endpoint_view(self.endpoints),
+                                                 "devices": audiosettings.output_devices()})
             except (OSError, subprocess.SubprocessError) as e:
                 return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
         self.error(HTTPStatus.NOT_FOUND, "not found")
@@ -345,6 +354,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             SESSIONS.drop()  # log every other browser out
             cookie = f"{COOKIE}={SESSIONS.create()}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
             return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": cookie})
+
+        m = SETTINGS_PATH.match(path)
+        if m:
+            endpoint = next((e for e in self.endpoints if e["id"] == m.group(1)), None)
+            if endpoint is None:
+                return self.error(HTTPStatus.NOT_FOUND, "no such endpoint")
+            try:
+                audiosettings.validate(endpoint, data)  # early, friendly check; svcctl checks again
+                ok, message = change(endpoint["id"], "set", json.dumps(data))
+            except audiosettings.SettingsError as e:
+                return self.error(HTTPStatus.BAD_REQUEST, str(e))
+            except (OSError, subprocess.SubprocessError) as e:
+                ok, message = False, str(e)
+            if not ok:
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "saving failed")
+            view = {e["id"]: e for e in endpoint_view(self.endpoints)}
+            return self.send(HTTPStatus.OK, view[endpoint["id"]])
 
         m = ENDPOINT_ID.match(path)
         if m:

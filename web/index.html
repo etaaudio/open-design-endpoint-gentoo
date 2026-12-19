@@ -32,7 +32,7 @@
   </section>
 
   <section id="app" hidden>
-    <p class="muted">Turn on the endpoints you use. Only one can play to the DAC at a time.</p>
+    <p class="muted">Turn on the endpoints you use, and open Settings on a card to name it or pick its DAC. Only one endpoint can play to the DAC at a time.</p>
     <div class="grid" id="grid"></div>
 
     <form id="settings" class="panel">
@@ -59,6 +59,10 @@
     </div>
     <p class="status"><span class="dot"></span><span class="state"></span></p>
     <p class="note"></p>
+    <details class="opts">
+      <summary>Settings</summary>
+      <div class="opts-body"></div>
+    </details>
   </article>
 </template>
 </body>

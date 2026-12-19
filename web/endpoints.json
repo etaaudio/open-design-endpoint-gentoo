@@ -1,14 +1,72 @@
 [
-  {"id": "roon",            "name": "Roon",            "desc": "Roon Bridge endpoint",          "services": ["roonbridge"]},
-  {"id": "lyrion",          "name": "Lyrion",          "desc": "Squeezebox player",             "services": ["squeezelite"]},
-  {"id": "music-assistant", "name": "Music Assistant", "desc": "Sendspin player",               "services": ["sendspin"]},
-  {"id": "airplay",         "name": "AirPlay",         "desc": "AirPlay 2",                     "services": ["shairport-sync", "nqptp"]},
-  {"id": "spotify",         "name": "Spotify",         "desc": "Spotify Connect",               "services": ["librespot"]},
-  {"id": "hqplayer",        "name": "HQPlayer",        "desc": "NAA endpoint",                  "services": ["networkaudiod"]},
-  {"id": "plex",            "name": "Plex",            "desc": "Plexamp player",                "services": ["plexamp"],
-   "note": "Claim it first: run plexamp-setup over SSH."},
-  {"id": "tune",            "name": "Tune",            "desc": "Tune music server endpoint",    "services": ["tune-bridge"]},
-  {"id": "upnp",            "name": "UPnP",            "desc": "UPnP/DLNA & OpenHome renderer", "services": ["upmpdcli", "mpd"]},
-  {"id": "eta",             "name": "ETA",             "desc": "ETA receiver",                  "services": ["eta-rx"],
-   "note": "Run eta-setup once over SSH to pick the DAC."}
+  {"id": "roon", "name": "Roon", "desc": "Roon Bridge endpoint", "services": ["roonbridge"],
+   "info": "Zone name, volume, DSP and the DAC are set in the Roon app: Settings → Audio."},
+
+  {"id": "lyrion", "name": "Lyrion", "desc": "Squeezebox player", "services": ["squeezelite"],
+   "settings": [
+     {"key": "name", "var": "SQUEEZELITE_NAME", "type": "text", "label": "Player name", "placeholder": "hostname"},
+     {"key": "device", "var": "SQUEEZELITE_DEVICE", "type": "device", "label": "Output"},
+     {"key": "max_rate", "var": "SQUEEZELITE_MAX_RATE", "type": "select", "label": "Highest sample rate",
+      "help": "Tell Lyrion what your DAC can play, so it resamples anything higher.",
+      "options": [["", "Ask the DAC"], ["48000", "48 kHz"], ["96000", "96 kHz"], ["192000", "192 kHz"], ["384000", "384 kHz"], ["768000", "768 kHz"]]},
+     {"key": "dsd", "var": "SQUEEZELITE_DSD", "type": "select", "label": "DSD",
+      "options": [["", "Off (convert to PCM)"], ["dop", "DoP"], ["u32be", "Native, DSD_U32_BE"], ["u32le", "Native, DSD_U32_LE"]]},
+     {"key": "idle", "var": "SQUEEZELITE_IDLE", "type": "number", "label": "Release the DAC after (seconds idle)",
+      "min": 0, "max": 3600, "placeholder": "5", "help": "0 keeps the DAC open, which blocks the other endpoints."}
+   ]},
+
+  {"id": "music-assistant", "name": "Music Assistant", "desc": "Sendspin player", "services": ["sendspin"],
+   "settings": [
+     {"key": "name", "var": "SENDSPIN_NAME", "type": "text", "label": "Player name", "placeholder": "hostname"},
+     {"key": "device", "var": "SENDSPIN_DEVICE", "type": "device", "label": "Output"},
+     {"key": "hw_volume", "var": "SENDSPIN_HW_VOLUME", "type": "select", "label": "Volume control",
+      "options": [["", "Automatic"], ["true", "DAC hardware volume"], ["false", "Software volume"]]},
+     {"key": "delay", "var": "SENDSPIN_DELAY", "type": "number", "label": "Extra output delay (ms)",
+      "min": 0, "max": 5000, "placeholder": "0", "help": "Use it to line this room up with other speakers."}
+   ]},
+
+  {"id": "airplay", "name": "AirPlay", "desc": "AirPlay 2", "services": ["shairport-sync", "nqptp"],
+   "settings": [
+     {"key": "name", "var": "SHAIRPORT_NAME", "type": "text", "label": "Speaker name", "placeholder": "hostname"},
+     {"key": "device", "var": "SHAIRPORT_DEVICE", "type": "device", "label": "Output"}
+   ]},
+
+  {"id": "spotify", "name": "Spotify", "desc": "Spotify Connect", "services": ["librespot"],
+   "settings": [
+     {"key": "name", "var": "LIBRESPOT_NAME", "type": "text", "label": "Device name", "placeholder": "hostname"},
+     {"key": "device", "var": "LIBRESPOT_DEVICE", "type": "device", "label": "Output"},
+     {"key": "bitrate", "var": "LIBRESPOT_BITRATE", "type": "select", "label": "Quality",
+      "options": [["320", "Very high (320 kbit/s)"], ["160", "High (160 kbit/s)"], ["96", "Normal (96 kbit/s)"]]},
+     {"key": "volume_ctrl", "var": "LIBRESPOT_VOLUME_CTRL", "type": "select", "label": "Volume control",
+      "options": [["", "Logarithmic (default)"], ["linear", "Linear"], ["fixed", "Fixed: full level, set volume on your amp"]]},
+     {"key": "initial_volume", "var": "LIBRESPOT_INITIAL_VOLUME", "type": "number", "label": "Starting volume (%)",
+      "min": 0, "max": 100, "placeholder": "50"},
+     {"key": "normalise", "var": "LIBRESPOT_NORMALISE", "type": "bool", "label": "Volume normalisation",
+      "help": "Evens out loudness between tracks. Not bit-perfect."}
+   ]},
+
+  {"id": "hqplayer", "name": "HQPlayer", "desc": "NAA endpoint", "services": ["networkaudiod"],
+   "info": "Pick this NAA and its DAC in HQPlayer: Settings → Backend: NetworkAudioAdapter."},
+
+  {"id": "tune", "name": "Tune", "desc": "Tune music server endpoint", "services": ["tune-bridge"],
+   "settings": [
+     {"key": "name", "var": "TUNE_BRIDGE_NAME", "type": "text", "label": "Bridge name", "placeholder": "hostname"},
+     {"key": "device", "var": "TUNE_BRIDGE_DEVICE", "type": "device", "label": "Output",
+      "help": "Default picks the USB DAC by itself."},
+     {"key": "dsd", "var": "TUNE_BRIDGE_DSD", "type": "bool", "label": "Native DSD (DSD_U32_BE, USB DACs)"}
+   ]},
+
+  {"id": "upnp", "name": "UPnP", "desc": "UPnP/DLNA & OpenHome renderer", "services": ["upmpdcli", "mpd"],
+   "settings": [
+     {"key": "name", "var": "UPMPD_FRIENDLYNAME", "type": "text", "label": "Renderer name", "placeholder": "UpMpd-hostname", "export": true},
+     {"key": "openhome", "var": "UPMPD_OPENHOME", "type": "select", "label": "OpenHome services", "export": true,
+      "help": "Needed by Linn Kazoo, BubbleUPnP's OpenHome mode and Lumin.",
+      "options": [["", "On (default)"], ["0", "Off"]]},
+     {"key": "upnpav", "var": "UPMPD_UPNPAV", "type": "select", "label": "Plain UPnP/DLNA (UPnP-AV)", "export": true,
+      "options": [["", "On (default)"], ["0", "Off"]]}
+   ]},
+
+  {"id": "eta", "name": "ETA", "desc": "ETA receiver", "services": ["eta-rx"],
+   "note": "Run eta-setup once over SSH to pick the DAC.",
+   "info": "Port, DAC and tuning live in /etc/eta-rx.conf; eta-setup edits them."}
 ]

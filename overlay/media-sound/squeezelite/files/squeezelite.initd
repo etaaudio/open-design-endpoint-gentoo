@@ -1,11 +1,22 @@
 #!/sbin/openrc-run
 # Squeezelite player for Lyrion Music Server
 
+# settings from the control panel (/etc/rpi-audio, written by rpi-audio-web)
+[ -r /etc/rpi-audio/${RC_SVCNAME}.conf ] && . /etc/rpi-audio/${RC_SVCNAME}.conf
+
 description="Squeezelite player for Lyrion Music Server"
 supervisor=supervise-daemon
 command=/usr/bin/squeezelite
-# -C 5: release the DAC 5 s after playback stops, so other endpoints can use it
-command_args="-n ${SQUEEZELITE_NAME:-$(cat /proc/sys/kernel/hostname)} -C 5 ${SQUEEZELITE_OPTS}"
+# -C: release the DAC after that many idle seconds, so other endpoints can use it
+command_args="-n \"${SQUEEZELITE_NAME:-$(cat /proc/sys/kernel/hostname)}\"
+	${SQUEEZELITE_DEVICE:+-o ${SQUEEZELITE_DEVICE}}
+	${SQUEEZELITE_MAX_RATE:+-r ${SQUEEZELITE_MAX_RATE}}
+	$(case "${SQUEEZELITE_DSD}" in dop) echo -D ;; ?*) echo "-D :${SQUEEZELITE_DSD}" ;; esac)
+	${SQUEEZELITE_OPTS}"
+case "${SQUEEZELITE_IDLE:-5}" in
+	0) ;;
+	*) command_args="${command_args} -C ${SQUEEZELITE_IDLE:-5}" ;;
+esac
 command_user="squeezelite"
 output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
 error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
