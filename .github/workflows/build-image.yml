@@ -44,7 +44,8 @@ jobs:
           IMAGE_HOSTNAME: ${{ inputs.hostname || 'gentoo-audio' }}
           SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-        run: sudo --preserve-env=IMAGE_HOSTNAME,SSH_AUTHORIZED_KEY,ADMIN_PASSWORD bash ./build.sh
+          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
+        run: sudo --preserve-env=IMAGE_HOSTNAME,SSH_AUTHORIZED_KEY,ADMIN_PASSWORD,WEB_PASSWORD bash ./build.sh
 
       - name: Let the cache step read the binpkgs
         if: always()

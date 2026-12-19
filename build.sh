@@ -14,6 +14,7 @@
 #   ADMIN_USER           login user in wheel+audio (default: audio)
 #   ADMIN_PASSWORD       its password, expired on first login (default: audio)
 #   SSH_AUTHORIZED_KEY   an SSH public key for ADMIN_USER
+#   WEB_PASSWORD         control panel password, flagged as a default to change (default: ADMIN_PASSWORD)
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image (default: 1)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
 set -euo pipefail
@@ -26,6 +27,7 @@ JOBS=${JOBS:-$(nproc)}
 IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-gentoo-audio}
 ADMIN_USER=${ADMIN_USER:-audio}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
+WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
 SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
 KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-1}
 MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
@@ -85,6 +87,9 @@ sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l${JOBS}\"/" "$ROOT/etc/portage/mak
 rm -rf "$ROOT/var/db/repos/rpi4-audio"
 mkdir -p "$ROOT/var/db/repos"
 cp -a "$HERE/overlay" "$ROOT/var/db/repos/rpi4-audio"
+# the control panel source lives in web/; its ebuild installs it from files/
+mkdir -p "$ROOT/var/db/repos/rpi4-audio/www-apps/rpi-audio-web/files"
+cp -a "$HERE/web/." "$ROOT/var/db/repos/rpi4-audio/www-apps/rpi-audio-web/files/"
 
 # ETA ships its own Gentoo overlay inside its source tree
 rm -rf "$WORK/eta-src" "$ROOT/var/db/repos/eta"
@@ -109,6 +114,7 @@ chroot "$ROOT" /usr/bin/env -i \
 	HOME=/root TERM="${TERM:-dumb}" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
 	JOBS="$JOBS" IMAGE_HOSTNAME="$IMAGE_HOSTNAME" ADMIN_USER="$ADMIN_USER" \
 	ADMIN_PASSWORD="$ADMIN_PASSWORD" SSH_AUTHORIZED_KEY="$SSH_AUTHORIZED_KEY" \
+	WEB_PASSWORD="$WEB_PASSWORD" \
 	KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" \
 	/bin/bash /root/chroot-build.sh
 

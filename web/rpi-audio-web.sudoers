@@ -1,0 +1,4 @@
+# The control panel may switch audio endpoints through this helper, nothing else.
+# The helper only accepts an endpoint id from /usr/share/rpi-audio-web/endpoints.json.
+Defaults:rpi-audio-web !requiretty, !lecture
+rpi-audio-web ALL=(root) NOPASSWD: /usr/lib/rpi-audio-web/svcctl

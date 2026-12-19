@@ -1,0 +1,4 @@
+#!/bin/sh
+# Set the audio control panel password (asks twice, or reads one line from stdin).
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+STATE_DIRECTORY=/var/lib/rpi-audio-web exec /usr/lib/rpi-audio-web/server.py --set-password "$@"

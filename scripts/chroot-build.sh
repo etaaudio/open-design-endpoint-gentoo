@@ -92,6 +92,11 @@ systemctl mask systemd-firstboot.service
 systemctl enable roonbridge networkaudiod squeezelite nqptp shairport-sync \
 	librespot sendspin oaat-endpoint eta-rx mpd upmpdcli
 
+# web control panel on port 80; its password is flagged as a default until changed
+systemctl enable rpi-audio-web
+printf '%s\n' "$WEB_PASSWORD" | STATE_DIRECTORY=/var/lib/rpi-audio-web \
+	/usr/lib/rpi-audio-web/server.py --set-password --default
+
 # ---------------------------------------------------------------- slim down
 log "Cleaning up"
 rm -rf /var/tmp/portage/* /var/log/portage/* /root/.cache /root/.cargo

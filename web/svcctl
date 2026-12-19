@@ -1,0 +1,31 @@
+#!/usr/bin/python3 -I
+"""Root-side helper for rpi-audio-web, run through sudo.
+
+    svcctl enable|disable|restart <endpoint-id>
+
+Only acts on the units endpoints.json lists for that endpoint; the web server
+can name an endpoint, never a unit or a command.
+"""
+import json
+import subprocess
+import sys
+
+ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
+
+def main():
+    with open(ENDPOINTS, encoding="utf-8") as f:
+        endpoints = {e["id"]: e["units"] for e in json.load(f)}
+    if len(sys.argv) != 3 or sys.argv[1] not in ("enable", "disable", "restart") \
+            or sys.argv[2] not in endpoints:
+        sys.exit("usage: svcctl enable|disable|restart <%s>" % "|".join(endpoints))
+    action, units = sys.argv[1], endpoints[sys.argv[2]]
+    if action == "enable":
+        cmd = ["systemctl", "enable", "--now", "--", *units]
+    elif action == "disable":
+        cmd = ["systemctl", "disable", "--now", "--", *units]
+    else:
+        cmd = ["systemctl", "restart", "--", *units]
+    sys.exit(subprocess.run(cmd).returncode)
+
+if __name__ == "__main__":
+    main()

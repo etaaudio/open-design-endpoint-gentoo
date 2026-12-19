@@ -20,7 +20,7 @@ Every endpoint announces itself under the hostname (`gentoo-audio` by default).
 ## Building it on GitHub
 
 1. Push this folder to a GitHub repository.
-2. Optional: add a repository **variable** `SSH_AUTHORIZED_KEY` (your public key) and a **secret** `ADMIN_PASSWORD`.
+2. Optional: add a repository **variable** `SSH_AUTHORIZED_KEY` (your public key) and the **secrets** `ADMIN_PASSWORD` and `WEB_PASSWORD`.
 3. Under Actions, run **Build Pi 4 image**. Pushing a `v*` tag also builds and attaches the image to a release.
 
 The job runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated. Most packages come from Gentoo's official arm64 binary host. The rest are compiled: the Rust players, shairport-sync, squeezelite, mpd and upmpdcli. Those builds are cached for later runs. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
@@ -34,6 +34,17 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
 4. For Plexamp, run `plexamp-setup` and paste a code from <https://plex.tv/claim>.
 5. For ETA, run `sudo eta-setup` to choose the DAC and port.
+
+## Control panel
+
+Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. It shows one card per endpoint with an on/off switch. On means the service starts at boot and runs now; off stops it and keeps it off.
+
+- **Login:** the password is `WEB_PASSWORD` from the build, or `ADMIN_PASSWORD` if that isn't set, so `audio` by default. A banner asks you to change it, which you can do at the bottom of the page or over SSH with `sudo rpi-audio-web-passwd`. Five wrong tries lock that address out for a minute.
+- **Local network only:** it answers only clients on private, link-local or loopback addresses, and only requests whose host name is an IP address, a `.local` name or the Pi's own name.
+- **Privileges:** the server is `www-apps/rpi-audio-web` and runs as the unprivileged user `rpi-audio-web` on port 80. To switch a service it calls `sudo /usr/lib/rpi-audio-web/svcctl enable|disable <endpoint>`. That root-owned helper only acts on the units listed for that endpoint in `/usr/share/rpi-audio-web/endpoints.json`.
+- **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
+
+The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
 
 ## Real time clock (DS3231)
 
@@ -49,7 +60,7 @@ For a different chip, change the overlay parameter, for example `i2c-rtc,pcf8523
 
 Every endpoint plays to ALSA `default`, which is card 0. Onboard audio and HDMI audio are disabled, so card 0 is your USB DAC or I2S HAT. For a HAT, uncomment its overlay in `/boot/config.txt`.
 
-Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sync and mpd release it when idle, and Roon, NAA, ETA and OAAT open it per stream. If two endpoints fight over it, disable the ones you don't use:
+Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sync and mpd release it when idle, and Roon, NAA, ETA and OAAT open it per stream. If two endpoints fight over it, switch off the ones you don't use in the control panel, or over SSH:
 
 ```
 sudo systemctl disable --now librespot sendspin   # for example
@@ -65,6 +76,7 @@ scripts/chroot-build.sh     runs inside the chroot: sync, emerge, users, service
 config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
 overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
 rootfs/                     files copied into / (RTC units, growroot, network, Sendspin)
+web/                        the control panel (server.py, svcctl, page, unit, sudoers)
 boot/                       config.txt and cmdline.txt for the FAT partition
 .github/workflows/          the image build
 ```

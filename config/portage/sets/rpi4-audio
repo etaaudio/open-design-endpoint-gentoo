@@ -32,3 +32,6 @@ media-sound/eta-receiver::eta
 # Music Assistant Sendspin player: pip venv in /opt/sendspin, needs PortAudio
 media-libs/portaudio
 dev-lang/python
+
+# Web control panel on port 80: switch the endpoints on and off
+www-apps/rpi-audio-web

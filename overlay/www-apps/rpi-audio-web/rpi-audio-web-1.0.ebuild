@@ -1,0 +1,52 @@
+# Copyright 2026
+# Distributed under the terms of the GNU General Public License v2
+
+EAPI=8
+
+PYTHON_COMPAT=( python3_{12..14} )
+
+inherit python-single-r1 systemd
+
+DESCRIPTION="LAN web page to switch the Pi's audio endpoints on and off"
+HOMEPAGE="https://github.com/etaaudio/gentoo-rpi4-audio"
+# The source lives in web/ of this project; build.sh copies it into files/.
+S="${WORKDIR}"
+
+LICENSE="MIT"
+SLOT="0"
+KEYWORDS="~arm64"
+REQUIRED_USE="${PYTHON_REQUIRED_USE}"
+
+RDEPEND="
+	${PYTHON_DEPS}
+	acct-user/rpi-audio-web
+	app-admin/sudo
+	sys-apps/systemd
+"
+
+src_install() {
+	python_scriptinto /usr/lib/rpi-audio-web
+	python_doscript "${FILESDIR}"/server.py
+	exeinto /usr/lib/rpi-audio-web
+	doexe "${FILESDIR}"/svcctl
+	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/svcctl
+
+	insinto /usr/share/rpi-audio-web
+	doins "${FILESDIR}"/{index.html,app.js,app.css,endpoints.json}
+
+	dosbin "${FILESDIR}"/rpi-audio-web-passwd
+	insinto /etc/sudoers.d
+	insopts -m 0440
+	newins "${FILESDIR}"/rpi-audio-web.sudoers rpi-audio-web
+	insopts -m 0644
+	insinto /etc/avahi/services
+	doins "${FILESDIR}"/rpi-audio-web.service.avahi
+	mv "${ED}"/etc/avahi/services/rpi-audio-web{.service.avahi,.service} || die
+
+	systemd_dounit "${FILESDIR}"/rpi-audio-web.service
+}
+
+pkg_postinst() {
+	elog "Set the control panel password:  rpi-audio-web-passwd"
+	elog "Then open http://$(hostname 2>/dev/null || echo '<hostname>').local/ from the local network."
+}

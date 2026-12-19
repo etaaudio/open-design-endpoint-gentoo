@@ -1,0 +1,14 @@
+[
+  {"id": "roon",            "name": "Roon",            "desc": "Roon Bridge endpoint",          "units": ["roonbridge.service"]},
+  {"id": "lyrion",          "name": "Lyrion",          "desc": "Squeezebox player",             "units": ["squeezelite.service"]},
+  {"id": "music-assistant", "name": "Music Assistant", "desc": "Sendspin player",               "units": ["sendspin.service"]},
+  {"id": "airplay",         "name": "AirPlay",         "desc": "AirPlay 2",                     "units": ["shairport-sync.service", "nqptp.service"]},
+  {"id": "spotify",         "name": "Spotify",         "desc": "Spotify Connect",               "units": ["librespot.service"]},
+  {"id": "hqplayer",        "name": "HQPlayer",        "desc": "NAA endpoint",                  "units": ["networkaudiod.service"]},
+  {"id": "plex",            "name": "Plex",            "desc": "Plexamp player",                "units": ["plexamp.service"],
+   "note": "Claim it first: run plexamp-setup over SSH."},
+  {"id": "tune",            "name": "Tune",            "desc": "Tune music server endpoint",    "units": ["oaat-endpoint.service"]},
+  {"id": "upnp",            "name": "UPnP",            "desc": "UPnP/DLNA & OpenHome renderer", "units": ["upmpdcli.service", "mpd.service"]},
+  {"id": "eta",             "name": "ETA",             "desc": "ETA receiver",                  "units": ["eta-rx.service"],
+   "note": "Run eta-setup once over SSH to pick the DAC."}
+]
