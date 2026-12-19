@@ -38,33 +38,26 @@
 </section>
 
 <section id="app" hidden>
-  <nav class="tabs" id="tabs" role="tablist" aria-label="Endpoints"></nav>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Endpoints" aria-orientation="vertical"></nav>
   <main class="stage" id="stage"></main>
 </section>
 
-<!-- one panel per endpoint, filled from endpoints.json -->
+<!-- one panel per endpoint, filled from endpoints.json; its on/off switch is in its tab -->
 <template id="endpoint-panel">
   <article class="panel" role="tabpanel">
-    <aside class="side">
-      <div>
+    <header class="panel-head">
+      <div class="head-text">
         <h2 class="name"></h2>
         <p class="desc"></p>
       </div>
-      <label class="power">
-        <span class="switch big"><input type="checkbox"><span></span></span>
-        <span class="power-text">
-          <strong class="power-label">Off</strong>
-          <small>On: starts at boot and runs now</small>
-        </span>
-      </label>
       <p class="status"><span class="dot"></span><span class="state"></span></p>
       <button type="button" class="secondary restart">Restart</button>
-      <p class="note"></p>
-      <p class="info"></p>
-    </aside>
+    </header>
+    <p class="note"></p>
+    <p class="info"></p>
     <form class="options" novalidate>
       <div class="fields"></div>
-      <div class="no-options muted" hidden>This endpoint has no options here.</div>
+      <div class="no-options" hidden>This endpoint has no options here.</div>
       <footer class="savebar">
         <span class="saved-msg muted"></span>
         <button type="button" class="secondary revert" disabled>Undo changes</button>
@@ -77,14 +70,14 @@
 <!-- the System tab -->
 <template id="system-panel">
   <article class="panel" role="tabpanel">
-    <aside class="side">
-      <div>
+    <header class="panel-head">
+      <div class="head-text">
         <h2>System</h2>
         <p class="desc">This control panel and the Pi</p>
       </div>
-      <p class="info">The Pi runs entirely from RAM. Settings you change here are saved to the SD card straight away.</p>
-      <p class="info">Over SSH: <code>rpi-persist status</code> shows when settings were last saved.</p>
-    </aside>
+    </header>
+    <p class="info">The Pi runs entirely from RAM. Settings you change here are saved to the SD card straight away.
+      Over SSH, <code>rpi-persist status</code> shows when they were last saved.</p>
     <form class="options" id="password-form">
       <div class="fields">
         <h3 class="group">Control panel password</h3>

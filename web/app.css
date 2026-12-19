@@ -58,63 +58,59 @@ h1 { font-size: 19px; font-weight: 600; color: var(--lavender); letter-spacing: 
   background: var(--card); border: 1px solid var(--card-edge); border-radius: var(--radius);
 }
 
-/* ------------------------------------------------------------- app: tabs over one panel */
+/* ------------------------------------------------------------- app: sidebar of tabs + one panel */
 #app {
-  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr; gap: 18px;
   padding: 0 var(--pad) var(--pad);
 }
 .tabs {
-  display: flex; gap: 4px; flex: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  border-bottom: 1px solid var(--card-edge);
+  display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+  padding: 8px; background: var(--card-2); border: 1px solid var(--card-edge); border-radius: var(--radius);
 }
+.tab-row {
+  display: flex; align-items: center; gap: 10px; padding-right: 12px;
+  border-radius: 10px; border: 1px solid transparent;
+}
+.tab-row:hover { background: rgba(199, 194, 245, .05); }
+.tab-row.selected { background: var(--card); border-color: var(--card-edge); box-shadow: inset 3px 0 0 var(--gold); }
 .tab {
-  display: flex; align-items: center; gap: 8px; flex: none;
-  padding: 11px 16px 12px; margin-bottom: -1px;
-  background: none; color: var(--muted); font: inherit; font-weight: 500;
-  border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; cursor: pointer;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px;
+  padding: 7px 4px 7px 14px; background: none; color: var(--muted); font: inherit; font-weight: 500;
+  border: 0; border-radius: 10px; cursor: pointer; text-align: left;
 }
-.tab:hover { color: var(--text); background: rgba(199, 194, 245, .05); }
-.tab[aria-selected="true"] {
-  color: var(--text); background: var(--card);
-  border-color: var(--card-edge); box-shadow: inset 0 2px 0 var(--gold);
-}
+.tab-row.selected .tab, .tab:hover { color: var(--text); }
 .tab:focus-visible { outline: 2px solid var(--lavender); outline-offset: -2px; }
-.tab.missing .tab-label { opacity: .55; }
-.tab.system { margin-left: auto; }
-.tab.system .dot { display: none; }
+.tab-text { display: flex; flex-direction: column; min-width: 0; }
+.tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab-state { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.3; }
+.state-failed .tab-state { color: var(--bad); }
+.tab-row.missing .tab-text { opacity: .55; }
+.tab-row.system { margin-top: auto; border-top: 1px solid var(--card-edge); border-radius: 0 0 10px 10px; padding-top: 4px; }
+.tab-row.system.selected { border-radius: 10px; }
+.tab-row.system .dot { background: none; border: 1.5px solid var(--muted); }
 .tab.dirty .tab-label::after { content: " •"; color: var(--gold); }
 
-.stage { flex: 1; min-height: 0; display: flex; }
+.stage { min-height: 0; min-width: 0; display: flex; }
 .panel {
-  flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(260px, 320px) 1fr;
-  background: var(--card); border: 1px solid var(--card-edge); border-top: 0;
-  border-radius: 0 0 var(--radius) var(--radius); overflow: hidden;
+  flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--card-edge); border-radius: var(--radius); overflow: hidden;
 }
-
-/* left: what it is, on/off, status */
-.side {
-  display: flex; flex-direction: column; gap: 18px; padding: 28px;
-  background: var(--card-2); border-right: 1px solid var(--card-edge); overflow-y: auto;
+.panel-head {
+  flex: none; display: flex; align-items: center; gap: 22px; padding: 22px 28px;
+  background: var(--card-2); border-bottom: 1px solid var(--card-edge);
 }
-.side h2 { font-size: 24px; font-weight: 600; }
-.side .desc { margin-top: 2px; }
-.power {
-  display: flex; flex-direction: row; align-items: center; gap: 14px; padding: 16px;
-  background: var(--field); border: 1px solid var(--card-edge); border-radius: 12px; cursor: pointer;
-}
-.power-text { display: flex; flex-direction: column; }
-.power-label { font-size: 17px; }
-.power small { color: var(--muted); font-size: 12px; }
-.enabled .power { border-color: rgba(232, 200, 114, .45); }
-.status { display: flex; align-items: center; gap: 9px; color: var(--muted); }
+.head-text { margin-right: auto; }
+.panel-head h2 { font-size: 24px; font-weight: 600; }
+.panel-head .desc { margin-top: 2px; }
+.panel-head .restart { align-self: center; }
+.status { display: flex; align-items: center; gap: 9px; color: var(--muted); white-space: nowrap; }
 .state-failed .state { color: var(--bad); }
-.note { color: var(--gold); font-size: 13px; }
-.info { color: var(--muted); font-size: 13px; }
+.panel > .note, .panel > .info { flex: none; margin: 18px 28px 0; font-size: 13px; }
+.note { color: var(--gold); }
+.info { color: var(--muted); }
 .note:empty, .info:empty { display: none; }
-.missing .side > *:not(:first-child):not(.status):not(.note) { opacity: .5; }
 
-/* right: every option at once */
+/* every option at once */
 .options { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .fields {
   flex: 1; overflow-y: auto; padding: 28px;
@@ -178,18 +174,25 @@ button.link:hover { color: var(--lavender); }
 .switch input:disabled + span { opacity: .5; }
 .busy .switch input:disabled + span { cursor: wait; }
 
-/* phones and narrow windows: the page scrolls instead of the panel */
+/* phones and narrow windows: the tab list sits above the panel and the page scrolls */
 @media (max-width: 760px) {
   html, body { height: auto; }
   header { padding-top: 18px; align-items: flex-start; }
   .brand { flex-direction: column; align-items: flex-start; gap: 8px; }
   .brand img { height: 40px; }
   .brand .titles { border-left: 0; padding-left: 0; }
-  .tab.system { margin-left: 0; }
-  .panel { grid-template-columns: 1fr; overflow: visible; }
-  .side { border-right: 0; border-bottom: 1px solid var(--card-edge); padding: 20px; }
+  #app { grid-template-columns: 1fr; gap: 14px; }
+  .tabs { overflow: visible; }
+  .tab-row.system { margin-top: 4px; }
+  .panel { overflow: visible; }
+  .panel-head { flex-wrap: wrap; gap: 12px 18px; padding: 18px 20px; }
+  .head-text { flex-basis: 100%; }
+  .panel > .note, .panel > .info { margin: 14px 20px 0; }
   .fields { padding: 20px; overflow: visible; grid-template-columns: 1fr; }
+  .no-options { margin: 20px; }
   .savebar { position: sticky; bottom: 0; padding: 12px 20px; }
 }
+
 .fields:empty { display: none; }
 .no-options { flex: none; margin: 28px; padding: 18px 20px; max-width: 560px; color: var(--text); background: var(--field); border: 1px solid var(--card-edge); border-left: 3px solid var(--gold); border-radius: 10px; }
+.panel > .options { flex: 1; }

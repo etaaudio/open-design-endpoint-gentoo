@@ -1,7 +1,8 @@
 "use strict";
 
-// ETA Audio control panel: one tab per endpoint, plus System. The selected tab
-// shows everything about that endpoint in one panel: on/off, status, options.
+// ETA Audio control panel: a sidebar of tabs, one per endpoint plus System. Each
+// endpoint's tab carries its on/off switch and status; the selected tab shows all
+// of that endpoint's options in one panel.
 
 const $ = (id) => document.getElementById(id);
 const STATE_TEXT = {
@@ -16,7 +17,7 @@ let pollTimer = null;
 let defaultPassword = false;
 let devices = [];
 let current = null;            // selected tab id
-const panels = new Map();      // id -> { tab, panel, ep, onEdit }
+const panels = new Map();      // id -> { row, tab, box, panel, ep, onEdit }
 const busy = new Set();
 
 async function api(path, body) {
@@ -49,26 +50,39 @@ function el(tag, props = {}, ...children) {
 }
 
 // ------------------------------------------------------------------ tabs
-function addTab(id, label, panel) {
+// a tab row: the tab itself (name + status) and, for endpoints, its on/off switch
+function addTab(id, label, panel, withSwitch) {
   const tab = el("button", { type: "button", className: "tab", id: `tab-${id}`, tabIndex: -1 },
-    el("span", { className: "dot" }), el("span", { className: "tab-label", textContent: label }));
+    el("span", { className: "dot" }),
+    el("span", { className: "tab-text" },
+      el("span", { className: "tab-label", textContent: label }),
+      withSwitch ? el("span", { className: "tab-state" }) : null));
   tab.setAttribute("role", "tab");
   tab.setAttribute("aria-selected", "false");
   tab.setAttribute("aria-controls", `panel-${id}`);
   tab.addEventListener("click", () => select(id, true));
-  $("tabs").append(tab);
+  const row = el("div", { className: "tab-row" }, tab);
+  row.setAttribute("role", "presentation");
+  let box = null;
+  if (withSwitch) {
+    box = el("input", { type: "checkbox" });
+    box.setAttribute("aria-label", `${label}: on at boot and running`);
+    row.append(el("label", { className: "switch", title: "On: starts at boot and runs now" }, box, el("span")));
+  }
+  $("tabs").append(row);
   panel.id = `panel-${id}`;
   panel.setAttribute("aria-labelledby", tab.id);
   panel.hidden = true;
   $("stage").append(panel);
-  return tab;
+  return { row, tab, box };
 }
 
 function select(id, focus = false) {
   if (!panels.has(id)) id = panels.keys().next().value;
   current = id;
-  for (const [key, { tab, panel }] of panels) {
+  for (const [key, { row, tab, panel }] of panels) {
     const on = key === id;
+    row.classList.toggle("selected", on);
     tab.setAttribute("aria-selected", String(on));
     tab.tabIndex = on ? 0 : -1;
     panel.hidden = !on;
@@ -76,6 +90,8 @@ function select(id, focus = false) {
   const { tab } = panels.get(id);
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
+  // phones: the panel is below the tab list, so bring it into view
+  if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
   history.replaceState(null, "", `#${id}`);
 }
 
@@ -83,7 +99,9 @@ function select(id, focus = false) {
 $("tabs").addEventListener("keydown", (ev) => {
   const ids = [...panels.keys()];
   const i = ids.indexOf(current);
-  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[ev.key];
+  if (ev.target.type === "checkbox") return;
+  const next = { ArrowDown: i + 1, ArrowUp: i - 1, ArrowRight: i + 1, ArrowLeft: i - 1,
+    Home: 0, End: ids.length - 1 }[ev.key];
   if (next === undefined) return;
   ev.preventDefault();
   select(ids[(next + ids.length) % ids.length], true);
@@ -153,9 +171,6 @@ function buildEndpoint(ep) {
   panel.querySelector(".desc").textContent = ep.desc;
   panel.querySelector(".note").textContent = ep.note || "";
 
-  const box = panel.querySelector(".power input");
-  box.setAttribute("aria-label", `${ep.name}: on at boot and running`);
-  box.addEventListener("change", () => toggle(ep.id, box.checked));
   panel.querySelector(".restart").addEventListener("click", () => restart(ep.id));
 
   const form = panel.querySelector(".options");
@@ -185,8 +200,9 @@ function buildEndpoint(ep) {
   revert.addEventListener("click", () => { setValues(form, panels.get(ep.id).ep.settings); onEdit(); });
   form.addEventListener("submit", (ev) => { ev.preventDefault(); saveSettings(ep.id); });
 
-  const tab = addTab(ep.id, ep.name, panel);
-  panels.set(ep.id, { tab, panel, ep, onEdit });
+  const { row, tab, box } = addTab(ep.id, ep.name, panel, true);
+  box.addEventListener("change", () => toggle(ep.id, box.checked));
+  panels.set(ep.id, { row, tab, box, panel, ep, onEdit });
   setValues(form, ep.settings);
 }
 
@@ -194,10 +210,12 @@ function updateEndpoint(ep) {
   const entry = panels.get(ep.id);
   if (!entry) return;
   entry.ep = ep;
-  const { tab, panel } = entry;
+  const { row, tab, box, panel } = entry;
   const cls = `state-${ep.state}` + (ep.installed ? "" : " missing") + (ep.enabled ? " enabled" : "");
-  tab.className = `tab ${cls}` + (tab.classList.contains("dirty") ? " dirty" : "");
-  panel.className = `panel ${cls}` + (busy.has(ep.id) ? " busy" : "");
+  const isBusy = busy.has(ep.id) ? " busy" : "";
+  row.className = `tab-row ${cls}${isBusy}` + (row.classList.contains("selected") ? " selected" : "");
+  tab.className = "tab" + (tab.classList.contains("dirty") ? " dirty" : "");
+  panel.className = `panel ${cls}${isBusy}`;
 
   // keep device lists current (a DAC plugged in later) without touching unsaved edits
   const form = panel.querySelector(".options");
@@ -206,15 +224,14 @@ function updateEndpoint(ep) {
   }
   if (busy.has(ep.id)) return;
 
-  const box = panel.querySelector(".power input");
   box.checked = ep.enabled;
   box.disabled = !ep.installed;
-  panel.querySelector(".power-label").textContent = ep.installed ? (ep.enabled ? "On" : "Off") : "Not installed";
   panel.querySelector(".restart").disabled = ep.state !== "active" && ep.state !== "failed";
   let text = STATE_TEXT[ep.state] || ep.state;
   if (ep.state === "active" && !ep.enabled) text += " (off at next boot)";
   if (ep.state === "inactive" && ep.enabled) text = "On at boot, not running";
   panel.querySelector(".state").textContent = text;
+  tab.querySelector(".tab-state").textContent = text;
 }
 
 function render(endpoints) {
@@ -231,9 +248,9 @@ function render(endpoints) {
 
 function buildSystem() {
   const panel = $("system-panel").content.firstElementChild.cloneNode(true);
-  const tab = addTab("system", "System", panel);
-  tab.classList.add("system");
-  panels.set("system", { tab, panel });
+  const { row, tab } = addTab("system", "System", panel, false);
+  row.classList.add("system");
+  panels.set("system", { row, tab, panel });
   panel.querySelector("#password-form").addEventListener("submit", changePassword);
 }
 
@@ -251,12 +268,13 @@ async function refresh() {
 }
 
 async function act(id, body, busyText) {
-  const { panel, ep } = panels.get(id);
-  const box = panel.querySelector(".power input");
+  const { row, tab, box, panel, ep } = panels.get(id);
   busy.add(id);
   box.disabled = true;
+  row.classList.add("busy");
   panel.classList.add("busy");
   panel.querySelector(".state").textContent = busyText;
+  tab.querySelector(".tab-state").textContent = busyText;
   try {
     const updated = await api(`/api/endpoints/${id}`, body);
     busy.delete(id);
@@ -264,10 +282,12 @@ async function act(id, body, busyText) {
     showError("");
   } catch (e) {
     busy.delete(id);
+    if (body.enabled !== undefined) box.checked = !body.enabled;   // put the switch back
     showError(`${ep.name}: ${e.message}`);
     if (e.status === 401) return showLogin();
     refresh();
   } finally {
+    row.classList.remove("busy");
     panel.classList.remove("busy");
   }
 }
