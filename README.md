@@ -14,7 +14,7 @@ This builds an SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile
 | UPnP/DLNA & OpenHome | `media-sound/upmpdcli` + `mpd` | `upmpdcli`, `mpd` | `::gentoo` |
 | ETA | `media-sound/eta-receiver::eta` | `eta-rx` | ETA's own overlay, from [etaaudio/ETA](https://github.com/etaaudio/ETA) |
 
-Every endpoint is installed but **off** on a fresh image; turn on the ones you use in the control panel. Only the base services start at boot: networking (dhcpcd), SSH, Avahi, chrony, syslog and the control panel. To have some endpoints on from the first boot, set `ENABLED_ENDPOINTS` (OpenRC service names, for example `roonbridge shairport-sync`) as a build variable. Each endpoint announces itself under the hostname (`gentoo-audio` by default).
+Every endpoint is installed but **off** on a fresh image, except ETA, which is on and ready; turn on the ones you use in the control panel. Only the base services start at boot: networking (dhcpcd), SSH, Avahi, chrony, syslog and the control panel. To have some endpoints on from the first boot, set `ENABLED_ENDPOINTS` (OpenRC service names, for example `eta-rx roonbridge`; the default is `eta-rx`) as a build variable. Each endpoint announces itself under the hostname (`gentoo-audio` by default).
 
 ## Building it on GitHub
 
@@ -31,7 +31,7 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 1. Flash `gentoo-rpi4-audio-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
 2. Boot it on wired Ethernet. The settings partition grows to fill the card on first boot.
 3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
-4. For ETA, run `sudo eta-setup` to choose the DAC and port.
+4. ETA needs no setup: connect the Pi's Ethernet port toward the sender and plug in the DAC. Each time ETA starts, `eta-autoconfig` finds the port (eth0) and the DAC (a USB DAC, then a DAC HAT, else the Pi's own output) with ETA's own `eta-setup` detection and writes `/etc/eta-rx.conf`, so a DAC plugged in later is picked up when ETA restarts. To keep a hand-edited `/etc/eta-rx.conf`, delete its first line (the "automatic config" marker). `eta-setup check` over SSH says what is wrong if it doesn't play.
 
 ## Runs from RAM
 
@@ -72,7 +72,8 @@ Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on yo
   | Spotify | device name, output, quality (96/160/320), volume control (log, linear, fixed), starting volume, normalisation |
   | Tune | bridge name, output, native DSD |
   | UPnP | renderer name, OpenHome on/off, UPnP-AV on/off |
-  | Roon, HQPlayer, ETA | set in Roon, in HQPlayer, and with `eta-setup`; the card says where |
+  | ETA | receiver name, DAC (automatic by default), network port (automatic, Ethernet or Wi-Fi), buffer, remote control from senders |
+  | Roon, HQPlayer | set in Roon and in HQPlayer; the tab says where |
 
   Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.

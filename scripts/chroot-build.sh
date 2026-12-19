@@ -95,6 +95,12 @@ rc-update del swclock boot 2>/dev/null || true
 rc-update add hwclock boot
 # grow the root partition on first boot
 rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ETA_DATA
+
+# ETA: the package wrote /etc/eta-rx.conf for this build machine (its port and sound
+# card). Drop it: on the Pi, eta-autoconfig detects the port and DAC at every boot,
+# before eta-rx starts, so ETA works without running eta-setup.
+rm -f /etc/eta-rx.conf /etc/eta-rx.conf.bak
+rc-update add eta-autoconfig default
 # logs live in RAM too: keep at most 4 x 1 MB of /var/log/messages
 sed -i 's/-r 10M:10/-r 1M:3/' /etc/conf.d/sysklogd
 

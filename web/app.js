@@ -119,6 +119,7 @@ function field(s) {
   }
   if (s.type === "select" || s.type === "device") {
     input = el("select", { name: s.key });
+    if (s.empty) input.dataset.empty = s.empty;
     for (const [value, text] of s.options || []) input.append(el("option", { value, textContent: text }));
   } else {
     input = el("input", {
@@ -133,7 +134,8 @@ function field(s) {
 }
 
 function fillDevices(select, value) {
-  select.replaceChildren(el("option", { value: "", textContent: "System default (card 0)" }));
+  const empty = select.dataset.empty || "System default (card 0)";
+  select.replaceChildren(el("option", { value: "", textContent: empty }));
   for (const d of devices) select.append(el("option", { value: d.value, textContent: d.label, title: d.value }));
   if (value && !devices.some((d) => d.value === value)) {
     select.append(el("option", { value, textContent: `${value} (not connected)` }));

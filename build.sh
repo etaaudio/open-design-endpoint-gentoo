@@ -14,7 +14,7 @@
 #   ADMIN_USER           login user in wheel+audio (default: audio)
 #   ADMIN_PASSWORD       its password, expired on first login (default: audio)
 #   SSH_AUTHORIZED_KEY   an SSH public key for ADMIN_USER
-#   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "roonbridge shairport-sync" (default: none)
+#   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "eta-rx roonbridge" (default: eta-rx)
 #   WEB_PASSWORD         control panel password, flagged as a default to change (default: ADMIN_PASSWORD)
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image; it then sits in RAM too (default: 0)
 #   DATA_MB              initial size of the ETA_DATA settings partition; it grows on first boot (default: 64)
@@ -30,7 +30,7 @@ IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-gentoo-audio}
 ADMIN_USER=${ADMIN_USER:-audio}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
 WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
-ENABLED_ENDPOINTS=${ENABLED_ENDPOINTS:-}
+ENABLED_ENDPOINTS=${ENABLED_ENDPOINTS:-eta-rx}
 SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
 KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-0}
 DATA_MB=${DATA_MB:-64}

@@ -32,5 +32,5 @@ art() {
 	printf '  %sControl panel%s   http://%s.local/\n' "$M" "$R" "$host"
 	printf '  %sEndpoints%s       sudo rc-status default\n' "$M" "$R"
 	printf '  %sLogs%s            sudo tail -f /var/log/messages\n' "$M" "$R"
-	printf '  %sETA receiver%s    sudo eta-setup\n\n' "$M" "$R"
+	printf '  %sETA receiver%s    on; settings in the control panel (eta-setup check: what is wrong)\n\n' "$M" "$R"
 } > /etc/motd

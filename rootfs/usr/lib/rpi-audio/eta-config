@@ -1,0 +1,61 @@
+#!/bin/sh
+# Prepare /etc/eta-rx.conf so the ETA receiver just works, with no SSH setup.
+# Run as root before eta-rx starts: at boot (eta-autoconfig), and by the control
+# panel before it starts or restarts ETA or after it saves ETA's settings.
+#
+# 1. While the config is automatic (it has the AUTO marker), detect it afresh each time,
+#    as ETA's own image does on first boot: eth0, and a USB DAC or HAT. So a DAC plugged
+#    in later is picked up the next time ETA starts. With no USB DAC or HAT, it falls back
+#    to eta-setup's usual choice (any card, else hw:0). Delete the marker line to keep a
+#    config you edited by hand exactly as it is.
+# 2. Then apply what was chosen in the control panel (/etc/rpi-audio/eta-rx.conf).
+set -u
+R=${ETA_ROOT:-}   # tests: a fake machine, as eta-setup takes it
+CONF=$R/etc/eta-rx.conf
+AUTO="# rpi-audio: automatic config, detected again each time ETA starts (delete this line to keep your edits)"
+PANEL=$R/etc/rpi-audio/eta-rx.conf
+STATE=$R/var/lib/eta-rx
+
+if [ ! -e "$CONF" ] || grep -qxF "$AUTO" "$CONF"; then
+	rm -f "$CONF"
+	# no DAC yet right after boot: give USB a few seconds to show one
+	i=0
+	while [ $i -lt 8 ] && ! ls "${ETA_PROCFS:-/proc}"/asound/card[0-9]* >/dev/null 2>&1; do sleep 1; i=$((i + 1)); done
+	eta-setup receiver --firstboot >/dev/null 2>&1 || true   # eth0 + a USB DAC or HAT
+	[ -e "$CONF" ] || eta-setup --config-only >/dev/null 2>&1 || true   # any card
+	if [ -e "$CONF" ]; then
+		{ echo "$AUTO"; cat "$CONF"; } > "$CONF.tmp" && mv -f "$CONF.tmp" "$CONF"
+	fi
+fi
+[ -e "$CONF" ] || { echo "eta-config: could not write $CONF" >&2; exit 1; }
+
+# set_key <key> <value>: replace the key's live line, else its commented example, else append
+set_key() {
+	awk -v k="$1" -v line="$1 = $2" '
+		NR == FNR { if ($0 ~ "^[[:space:]]*" k "[[:space:]]*=") live = FNR; else if (!ex && $0 ~ "^#[[:space:]]*" k "[[:space:]]*=") ex = FNR; next }
+		{ at = live ? live : ex; if (FNR == at) { print line; done = 1 } else print }
+		END { if (!done) print line }' "$CONF" "$CONF" > "$CONF.tmp" && cat "$CONF.tmp" > "$CONF" && rm -f "$CONF.tmp"
+}
+
+ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE=""
+# shellcheck disable=SC1090
+[ -r "$PANEL" ] && . "$PANEL"   # written by the panel's root helper, values checked
+[ -n "$ETA_NAME" ] && set_key name "$ETA_NAME"
+if [ -n "$ETA_INTERFACE" ]; then
+	set_key interface "$ETA_INTERFACE"
+	case $ETA_INTERFACE in
+	wlan*)	# as eta-setup does for Wi-Fi: no real-time mode, a buffer for stalls
+		set_key mode sleep
+		[ -n "$ETA_BUFFER" ] || ETA_BUFFER=200 ;;
+	esac
+fi
+if [ -n "$ETA_DEVICE" ]; then
+	set_key alsa_device "$ETA_DEVICE"
+	rm -f "$STATE/output"      # a DAC picked earlier in eta-tui would win over the panel
+fi
+if [ -n "$ETA_BUFFER" ]; then
+	set_key buffer_ms "$ETA_BUFFER"
+	rm -f "$STATE/buffer_ms"
+fi
+[ -n "$ETA_REMOTE" ] && set_key remote_control "$ETA_REMOTE"
+exit 0

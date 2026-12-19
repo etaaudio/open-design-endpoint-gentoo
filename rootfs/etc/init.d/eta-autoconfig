@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# ETA receiver: detect the network port and DAC and write /etc/eta-rx.conf before
+# eta-rx starts, so ETA works on the first boot without eta-setup over SSH.
+
+description="Configure the ETA receiver (port and DAC)"
+
+depend() {
+	need localmount
+	after udev-settle modules alsasound
+	before eta-rx
+}
+
+start() {
+	ebegin "Detecting the ETA receiver's port and DAC"
+	/usr/lib/rpi-audio/eta-config
+	eend $?
+}

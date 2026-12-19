@@ -26,6 +26,9 @@ ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
 ACTIONS = ("enable", "disable", "restart", "set")
 PERSIST = "/usr/sbin/rpi-persist"
+# run before a service starts or restarts: ETA detects its port and DAC each time and
+# applies the panel's settings to /etc/eta-rx.conf (fixed paths, never from the caller)
+PREPARE = {"eta-rx": "/usr/lib/rpi-audio/eta-config"}
 
 
 def run(*cmd):
@@ -37,6 +40,11 @@ def persist():
     if os.path.exists(PERSIST):
         subprocess.Popen([PERSIST, "save"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def prepare(svc):
+    if svc in PREPARE and os.path.exists(PREPARE[svc]):
+        run(PREPARE[svc])
 
 
 def is_started(svc):
@@ -58,6 +66,7 @@ def main():
         for svc in services:                 # on at boot
             rc |= run("rc-update", "add", svc, RUNLEVEL)
         for svc in reversed(services):       # helpers first, then the endpoint
+            prepare(svc)
             rc |= run("rc-service", svc, "start")
         if rc:                               # didn't start: don't leave it on at boot
             for svc in services:
@@ -77,8 +86,10 @@ def main():
             sys.exit(str(e))
         audiosettings.write(endpoint, clean)
         if is_started(services[0]):          # apply now if it's running
+            prepare(services[0])
             rc |= run("rc-service", services[0], "restart")
     else:
+        prepare(services[0])
         rc |= run("rc-service", services[0], "restart")
     if action != "restart":
         persist()

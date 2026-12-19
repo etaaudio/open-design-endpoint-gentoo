@@ -67,6 +67,18 @@
    ]},
 
   {"id": "eta", "name": "ETA", "desc": "ETA receiver", "services": ["eta-rx"],
-   "note": "Run eta-setup once over SSH to pick the DAC.",
-   "info": "Port, DAC and tuning live in /etc/eta-rx.conf; eta-setup edits them."}
+   "info": "Ready from the first boot: each time ETA starts it finds the Ethernet port and your USB DAC or DAC HAT by itself. Pick them here only to override that.",
+   "settings": [
+     {"key": "name", "var": "ETA_NAME", "type": "text", "label": "Receiver name", "placeholder": "hostname",
+      "help": "The name ETA senders show for this receiver."},
+     {"key": "device", "var": "ETA_DEVICE", "type": "device", "label": "DAC", "empty": "Automatic: USB DAC, then DAC HAT"},
+     {"key": "interface", "var": "ETA_INTERFACE", "type": "select", "label": "Network port",
+      "help": "The port wired toward the sender. Wi-Fi is experimental and uses a 200 ms buffer.",
+      "options": [["", "Automatic (Ethernet)"], ["eth0", "Ethernet (eth0)"], ["wlan0", "Wi-Fi (wlan0)"]]},
+     {"key": "buffer", "var": "ETA_BUFFER", "type": "number", "label": "Buffer (ms)", "min": 10, "max": 500,
+      "placeholder": "50", "help": "Larger rides out network stalls, smaller lowers latency. 50 suits a direct cable."},
+     {"key": "remote", "var": "ETA_REMOTE", "type": "select", "label": "Remote control from senders",
+      "help": "Whether paired senders (eta-tui on the Mac) may change the buffer and the DAC.",
+      "options": [["", "Allowed"], ["off", "Not allowed"]]}
+   ]}
 ]
