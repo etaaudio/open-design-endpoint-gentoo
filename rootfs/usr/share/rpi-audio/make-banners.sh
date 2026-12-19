@@ -1,0 +1,36 @@
+#!/bin/sh
+# Writes the ETA-branded console (/etc/issue) and SSH (/etc/motd) banners.
+# Run at build time from chroot-build.sh, and again if the hostname changes.
+host=$(cat /etc/hostname 2>/dev/null || echo localhost)
+L=$(printf '\033[38;2;199;194;245m')   # lavender  #c7c2f5
+G=$(printf '\033[38;2;232;200;114m')   # gold      #e8c872
+M=$(printf '\033[38;2;154;149;196m')   # muted     #9a95c4
+R=$(printf '\033[0m')
+
+# $1: the gold wave under the wordmark
+art() {
+	printf '\n'
+	printf '  %s███████ ████████  █████ %s\n' "$L" "$R"
+	printf '  %s██         ██    ██   ██%s\n' "$L" "$R"
+	printf '  %s█████      ██    ███████%s   %saEther Transport Audio%s\n' "$L" "$R" "$M" "$R"
+	printf '  %s██         ██    ██   ██%s\n' "$L" "$R"
+	printf '  %s███████    ██    ██   ██%s\n' "$L" "$R"
+	printf '  %s%s%s\n\n' "$G" "$1" "$R"
+}
+
+# console, before login: agetty fills in \4 (IPv4 address) and \l (tty)
+{
+	art '~~~~~~~~~~~~~~~~~~~~~~~~'   # the console font has no ∿
+	printf '  Raspberry Pi 4 audio endpoint · %s%s%s\n' "$L" "$host" "$R"
+	printf '  Control panel: %shttp://\\4/%s  or  http://%s.local/\n\n' "$G" "$R" "$host"
+} > /etc/issue
+
+# SSH, after login
+{
+	art '∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿'
+	printf '  %s%s%s · Raspberry Pi 4 audio endpoint\n\n' "$L" "$host" "$R"
+	printf '  %sControl panel%s   http://%s.local/\n' "$M" "$R" "$host"
+	printf '  %sEndpoints%s       sudo rc-status default\n' "$M" "$R"
+	printf '  %sLogs%s            sudo tail -f /var/log/messages\n' "$M" "$R"
+	printf '  %sETA receiver%s    sudo eta-setup\n\n' "$M" "$R"
+} > /etc/motd

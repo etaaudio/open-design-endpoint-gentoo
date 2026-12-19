@@ -228,7 +228,7 @@ async function start() {
   try {
     const s = await api("/api/session");
     $("host").textContent = s.hostname;
-    document.title = `${s.hostname} · Audio endpoints`;
+    document.title = `${s.hostname} · ETA Audio`;
     defaultPassword = s.defaultPassword;
     if (s.authenticated) showApp();
     else showLogin(s.passwordSet ? "" : "No password is set. Run rpi-audio-web-passwd over SSH.");

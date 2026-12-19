@@ -35,7 +35,7 @@ src_install() {
 	keepdir /etc/rpi-audio
 
 	insinto /usr/share/rpi-audio-web
-	doins "${FILESDIR}"/{index.html,app.js,app.css,endpoints.json}
+	doins "${FILESDIR}"/{index.html,app.js,app.css,endpoints.json,eta-lockup.svg,eta-icon.svg}
 
 	dosbin "${FILESDIR}"/rpi-audio-web-passwd
 	insinto /etc/sudoers.d

@@ -63,6 +63,7 @@ id sendspin >/dev/null 2>&1 || useradd -r -d /var/lib/sendspin -s /sbin/nologin 
 # ---------------------------------------------------------------- system config
 log "Configuring the system"
 echo "$IMAGE_HOSTNAME" > /etc/hostname
+/usr/share/rpi-audio/make-banners.sh   # ETA-branded /etc/issue and /etc/motd
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 printf '0.0 0 0.0\n0\nUTC\n' > /etc/adjtime
 sed -i 's/^keymap=.*/keymap="us"/' /etc/conf.d/keymaps

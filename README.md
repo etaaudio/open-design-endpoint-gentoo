@@ -55,6 +55,8 @@ Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on yo
   Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
 
+The panel uses the ETA logo and colours (indigo, lavender and gold) from [etaaudio/ETA](https://github.com/etaaudio/ETA) `docs/images/logo`. The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ETA wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
+
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
 
 ## Real time clock (DS3231)

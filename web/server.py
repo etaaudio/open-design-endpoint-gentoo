@@ -55,6 +55,8 @@ STATIC = {  # path -> (file, content type)
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/eta-lockup.svg": ("eta-lockup.svg", "image/svg+xml"),
+    "/favicon.svg": ("eta-icon.svg", "image/svg+xml"),
 }
 ENDPOINT_ID = re.compile(r"^/api/endpoints/([a-z0-9-]+)$")
 SETTINGS_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/settings$")
