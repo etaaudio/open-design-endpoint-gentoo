@@ -1,0 +1,16 @@
+[Unit]
+Description=Sendspin player for Music Assistant
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/sendspin/bin/sendspin daemon --name %H
+DynamicUser=yes
+SupplementaryGroups=audio
+StateDirectory=sendspin
+Environment=HOME=/var/lib/sendspin
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

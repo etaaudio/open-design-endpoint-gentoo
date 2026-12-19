@@ -1,0 +1,5 @@
+# Extra tune-bridge endpoint options. With none it announces the hostname over
+# mDNS (_oaat._tcp) and picks the USB DAC itself. For a config file, copy
+# /usr/share/doc/tune-bridge-*/rpi/endpoint.toml* to /etc/oaat/endpoint.toml and:
+#TUNE_BRIDGE_OPTS="--config /etc/oaat/endpoint.toml"
+TUNE_BRIDGE_OPTS=""

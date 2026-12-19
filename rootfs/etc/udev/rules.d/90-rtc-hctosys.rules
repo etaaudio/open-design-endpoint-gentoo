@@ -1,0 +1,3 @@
+# Set the system clock from the DS3231 as soon as its driver binds, long before NTP.
+# (Fails harmlessly while the RTC has never been set; rtc-systohc fixes that after NTP.)
+ACTION=="add", SUBSYSTEM=="rtc", KERNEL=="rtc0", RUN+="/sbin/hwclock --rtc=/dev/%k --hctosys --utc"

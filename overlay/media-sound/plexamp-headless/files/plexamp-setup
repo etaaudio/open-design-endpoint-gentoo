@@ -1,0 +1,14 @@
+#!/bin/sh
+# One-time Plexamp claim.
+#  1. Get a claim code at https://plex.tv/claim
+#  2. Paste it when asked, then give the player a name.
+#  3. When Plexamp says it is ready, press Ctrl+C. This script then enables the service.
+set -e
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+systemctl stop plexamp 2>/dev/null || true
+# a handler (not an ignore) so Ctrl+C stops node but not this script
+trap ':' INT
+runuser -u plexamp -- env HOME=/var/lib/plexamp /opt/plexamp/node/bin/node /opt/plexamp/js/index.js || true
+trap - INT
+systemctl enable --now plexamp
+echo "Plexamp is running. Pick this player in the Plexamp app."

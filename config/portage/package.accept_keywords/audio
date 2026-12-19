@@ -1,0 +1,12 @@
+# Everything in the two local overlays is ~arm64
+*/*::rpi4-audio ~arm64
+*/*::eta ~arm64
+
+# UPnP / OpenHome renderer: keyworded for amd64 only in ::gentoo
+media-sound/upmpdcli **
+net-libs/libupnpp **
+net-libs/libnpupnp **
+app-misc/recoll **
+
+media-sound/mpd ~arm64
+app-portage/pycargoebuild ~arm64

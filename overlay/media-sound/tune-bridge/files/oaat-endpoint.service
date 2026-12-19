@@ -1,0 +1,19 @@
+[Unit]
+Description=Tune Bridge OAAT audio endpoint
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-/etc/default/tune-bridge
+ExecStart=/usr/bin/tune-bridge endpoint $TUNE_BRIDGE_OPTS
+DynamicUser=yes
+SupplementaryGroups=audio
+StateDirectory=tune-bridge
+Environment=HOME=/var/lib/tune-bridge
+AmbientCapabilities=CAP_SYS_NICE
+LimitRTPRIO=95
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,102 @@
+#!/bin/bash
+# Runs inside the arm64 stage3 chroot (build.sh copies it to /root and calls it).
+set -euo pipefail
+source /etc/profile
+
+log() { printf '\n\033[1;34m--> %s\033[0m\n' "$*"; }
+OVERLAY=/var/db/repos/rpi4-audio
+SENDSPIN_VERSION=9.1.0
+
+# ---------------------------------------------------------------- tree + profile
+log "Syncing the Gentoo tree"
+emerge-webrsync -q
+command -v getuto >/dev/null && getuto
+eselect profile set default/linux/arm64/23.0/systemd
+echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
+locale-gen -q
+eselect locale set en_US.utf8
+env-update && source /etc/profile
+
+# ---------------------------------------------------------------- Rust ebuilds need CRATES
+# The two Rust packages ship as templates with an empty CRATES list. Fill it from
+# each project's Cargo.lock with pycargoebuild, generating the lock file first when
+# upstream doesn't commit one (OAAT doesn't), and keep it in files/ for the ebuild.
+log "Generating CRATES for the Rust packages"
+emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild virtual/rust
+
+cargo_template() {   # <category/pkg> <ebuild> <src tarball url> <top dir in tarball>
+	local pkg=$1 ebuild=$2 url=$3 top=$4 tmp
+	tmp=$(mktemp -d)
+	curl -fsSL "$url" | tar xz -C "$tmp"
+	if [ ! -e "$tmp/$top/Cargo.lock" ]; then
+		( cd "$tmp/$top" && cargo generate-lockfile )
+		mkdir -p "$OVERLAY/$pkg/files"
+		cp "$tmp/$top/Cargo.lock" "$OVERLAY/$pkg/files/${ebuild%.ebuild}-Cargo.lock"
+	fi
+	pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/$pkg/$ebuild" "$tmp/$top"
+	rm -rf "$tmp"
+}
+cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
+	https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
+cargo_template media-sound/librespot librespot-0.8.0.ebuild \
+	https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
+
+# Manifests for the local overlay (vendor tarballs are re-hashed on every build)
+log "Writing overlay Manifests"
+for e in "$OVERLAY"/*/*/*.ebuild; do
+	ebuild "$e" manifest >/dev/null
+done
+
+# ---------------------------------------------------------------- packages
+log "Updating @world"
+emerge --update --deep --newuse --with-bdeps=y --quiet-build @world
+
+log "Installing the kernel, firmware and audio endpoints"
+emerge --noreplace --quiet-build @rpi4-audio
+
+log "Installing the Sendspin (Music Assistant) player into /opt/sendspin"
+python3 -m venv /opt/sendspin
+/opt/sendspin/bin/pip install --no-cache-dir --quiet "sendspin==${SENDSPIN_VERSION}"
+
+# ---------------------------------------------------------------- system config
+log "Configuring the system"
+echo "$IMAGE_HOSTNAME" > /etc/hostname
+ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
+printf '0.0 0 0.0\n0\nUTC\n' > /etc/adjtime
+echo 'KEYMAP=us' > /etc/vconsole.conf
+
+# admin user; root stays locked
+groupadd -f wheel
+id "$ADMIN_USER" >/dev/null 2>&1 || useradd -m -G wheel,audio -s /bin/bash "$ADMIN_USER"
+echo "$ADMIN_USER:$ADMIN_PASSWORD" | chpasswd
+chage -d 0 "$ADMIN_USER"
+passwd -l root
+echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
+chmod 0440 /etc/sudoers.d/wheel
+if [ -n "$SSH_AUTHORIZED_KEY" ]; then
+	install -d -m 0700 -o "$ADMIN_USER" -g "$ADMIN_USER" "/home/$ADMIN_USER/.ssh"
+	echo "$SSH_AUTHORIZED_KEY" > "/home/$ADMIN_USER/.ssh/authorized_keys"
+	chown "$ADMIN_USER:$ADMIN_USER" "/home/$ADMIN_USER/.ssh/authorized_keys"
+	chmod 0600 "/home/$ADMIN_USER/.ssh/authorized_keys"
+fi
+
+# base services
+systemctl enable systemd-networkd systemd-resolved systemd-timesyncd \
+	systemd-time-wait-sync sshd avahi-daemon
+# RTC: copy NTP time back to the DS3231 once synced, then daily; grow root on first boot
+systemctl enable rtc-systohc.service rtc-systohc.timer rpi-growroot.service
+# headless: systemd-firstboot would wait for console input
+systemctl mask systemd-firstboot.service
+
+# audio endpoints (Plexamp is enabled by plexamp-setup once it has a claim token)
+systemctl enable roonbridge networkaudiod squeezelite nqptp shairport-sync \
+	librespot sendspin oaat-endpoint eta-rx mpd upmpdcli
+
+# ---------------------------------------------------------------- slim down
+log "Cleaning up"
+rm -rf /var/tmp/portage/* /var/log/portage/* /root/.cache /root/.cargo
+rm -f /etc/ssh/ssh_host_*
+: > /etc/machine-id
+if [ "$KEEP_PORTAGE_TREE" != 1 ]; then
+	rm -rf /var/db/repos/gentoo
+fi

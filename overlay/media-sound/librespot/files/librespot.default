@@ -1,0 +1,3 @@
+# Extra librespot options. List the DACs with: librespot --backend alsa --device ?
+#LIBRESPOT_OPTS="--device hw:CARD=DAC,DEV=0 --format S32 --initial-volume 100"
+LIBRESPOT_OPTS=""

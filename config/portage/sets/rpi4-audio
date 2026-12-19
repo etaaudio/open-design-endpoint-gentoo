@@ -1,0 +1,34 @@
+# Boot and base system
+sys-kernel/raspberrypi-image
+sys-boot/raspberrypi-firmware
+net-misc/openssh
+app-admin/sudo
+net-dns/avahi
+sys-apps/i2c-tools
+sys-fs/dosfstools
+sys-fs/e2fsprogs
+media-sound/alsa-utils
+app-editors/nano
+
+# Roon: Roon Bridge endpoint
+media-sound/roonbridge
+# Lyrion: Squeezebox player
+media-sound/squeezelite
+# AirPlay 2 (pulls in nqptp)
+media-sound/shairport-sync
+# Spotify Connect
+media-sound/librespot
+# HQPlayer: NAA endpoint
+media-sound/networkaudiod
+# Plex: Plexamp headless player
+media-sound/plexamp-headless
+# Tune: OAAT endpoint (tune-bridge)
+media-sound/tune-bridge
+# UPnP/DLNA & OpenHome renderer
+media-sound/upmpdcli
+media-sound/mpd
+# ETA receiver
+media-sound/eta-receiver::eta
+# Music Assistant Sendspin player: pip venv in /opt/sendspin, needs PortAudio
+media-libs/portaudio
+dev-lang/python

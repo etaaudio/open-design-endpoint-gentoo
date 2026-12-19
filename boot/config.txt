@@ -1,0 +1,21 @@
+# Raspberry Pi 4, Gentoo arm64 audio endpoint
+arm_64bit=1
+kernel=kernel8.img
+
+# Headless: no KMS overlay and no onboard audio, so the only ALSA card is your
+# DAC (USB or I2S HAT) and "default" points at it.
+dtparam=audio=off
+disable_splash=1
+
+# I2C bus 1 and the DS3231 real time clock (I2C address 0x68).
+# Check it with:  i2cdetect -y 1  (shows UU at 68)  and  hwclock -r
+dtparam=i2c_arm=on
+dtoverlay=i2c-rtc,ds3231
+
+# I2S DAC HAT: uncomment your board's overlay (the DS3231 shares the bus fine)
+#dtoverlay=hifiberry-dacplus
+#dtoverlay=allo-boss-dac-pcm512x-audio
+#dtoverlay=iqaudio-dacplus
+
+[pi4]
+arm_boost=1

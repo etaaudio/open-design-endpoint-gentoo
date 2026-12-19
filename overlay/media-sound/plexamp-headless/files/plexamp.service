@@ -1,0 +1,18 @@
+[Unit]
+Description=Plexamp headless player
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=plexamp
+Group=plexamp
+SupplementaryGroups=audio
+Environment=HOME=/var/lib/plexamp
+WorkingDirectory=/opt/plexamp
+ExecStart=/opt/plexamp/node/bin/node /opt/plexamp/js/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

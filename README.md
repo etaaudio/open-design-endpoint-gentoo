@@ -1,0 +1,76 @@
+# Gentoo audio endpoint for the Raspberry Pi 4
+
+This builds an SD card image from scratch: a Gentoo arm64 stage3 (systemd profile), the Raspberry Pi kernel and firmware, a DS3231 real time clock, and these network audio endpoints:
+
+| Tile | Package | Service | Source |
+|---|---|---|---|
+| Roon | `media-sound/roonbridge` | `roonbridge` | Roon Labs binary |
+| Lyrion | `media-sound/squeezelite` | `squeezelite` | this overlay |
+| Music Assistant | Sendspin (`pip`, `/opt/sendspin`) | `sendspin` | PyPI `sendspin` |
+| AirPlay 2 | `media-sound/shairport-sync` + `nqptp` | `shairport-sync`, `nqptp` | this overlay |
+| Spotify Connect | `media-sound/librespot` | `librespot` | this overlay |
+| HQPlayer NAA | `media-sound/networkaudiod` | `networkaudiod` | Signalyst binary |
+| Plexamp | `media-sound/plexamp-headless` | `plexamp` (after `plexamp-setup`) | Plex binary + Node 20 |
+| Tune (OAAT) | `media-sound/tune-bridge` | `oaat-endpoint` | this overlay, built from [Tune-Audio/oaat](https://github.com/Tune-Audio/oaat) |
+| UPnP/DLNA & OpenHome | `media-sound/upmpdcli` + `mpd` | `upmpdcli`, `mpd` | `::gentoo` |
+| ETA | `media-sound/eta-receiver::eta` | `eta-rx` | ETA's own overlay, from [etaaudio/ETA](https://github.com/etaaudio/ETA) |
+
+Every endpoint announces itself under the hostname (`gentoo-audio` by default).
+
+## Building it on GitHub
+
+1. Push this folder to a GitHub repository.
+2. Optional: add a repository **variable** `SSH_AUTHORIZED_KEY` (your public key) and a **secret** `ADMIN_PASSWORD`.
+3. Under Actions, run **Build Pi 4 image**. Pushing a `v*` tag also builds and attaches the image to a release.
+
+The job runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated. Most packages come from Gentoo's official arm64 binary host. The rest are compiled: the Rust players, shairport-sync, squeezelite, mpd and upmpdcli. Those builds are cached for later runs. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
+
+You can also build on any arm64 Linux machine with `sudo ./build.sh`. The environment variables are listed at the top of the script.
+
+## First boot
+
+1. Flash `gentoo-rpi4-audio-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
+2. Boot it on wired Ethernet. The root partition grows to fill the card on first boot.
+3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
+4. For Plexamp, run `plexamp-setup` and paste a code from <https://plex.tv/claim>.
+5. For ETA, run `sudo eta-setup` to choose the DAC and port.
+
+## Real time clock (DS3231)
+
+`config.txt` turns on I2C bus 1 and loads `dtoverlay=i2c-rtc,ds3231`.
+
+- At boot, a udev rule sets the system clock from the RTC as soon as the driver binds, before any network is up.
+- `rtc-systohc.service` writes NTP time back to the RTC once `systemd-timesyncd` has synced, and `rtc-systohc.timer` repeats that daily.
+- To check it: `i2cdetect -y 1` should show `UU` at `68`, then run `sudo hwclock -r` and `timedatectl`.
+
+For a different chip, change the overlay parameter, for example `i2c-rtc,pcf8523`.
+
+## One DAC, many endpoints
+
+Every endpoint plays to ALSA `default`, which is card 0. Onboard audio and HDMI audio are disabled, so card 0 is your USB DAC or I2S HAT. For a HAT, uncomment its overlay in `/boot/config.txt`.
+
+Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sync and mpd release it when idle, and Roon, NAA, ETA and OAAT open it per stream. If two endpoints fight over it, disable the ones you don't use:
+
+```
+sudo systemctl disable --now librespot sendspin   # for example
+```
+
+Per-endpoint options are in `/etc/default/{squeezelite,librespot,tune-bridge,networkaudiod}`, `/etc/shairport-sync.conf`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`.
+
+## Layout
+
+```
+build.sh                    host driver: stage3 → chroot build → boot files → .img.xz
+scripts/chroot-build.sh     runs inside the chroot: sync, emerge, users, services
+config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
+overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
+rootfs/                     files copied into / (RTC units, growroot, network, Sendspin)
+boot/                       config.txt and cmdline.txt for the FAT partition
+.github/workflows/          the image build
+```
+
+Notes:
+- `librespot` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
+- Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
+- Plexamp's native module needs Node 20 (ABI 115), which `::gentoo` no longer carries, so the package bundles the official Node 20 build in `/opt/plexamp/node`.
+- Wi-Fi is not set up. The onboard Wi-Fi would also need `sys-kernel/linux-firmware` and `wpa_supplicant`; wired is better for audio anyway.
