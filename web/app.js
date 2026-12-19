@@ -90,6 +90,7 @@ function select(id, focus = false) {
   const { tab } = panels.get(id);
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
+  if (id === "performance") loadMonitor();
   // phones: the panel is below the tab list, so bring it into view
   if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
   history.replaceState(null, "", `#${id}`);
@@ -243,6 +244,7 @@ function render(endpoints) {
     updateEndpoint(ep);
   }
   if (first) {
+    buildPerformance();
     buildSystem();
     select(location.hash.slice(1) || endpoints[0].id);
   }
@@ -256,6 +258,223 @@ function buildSystem() {
   panel.querySelector("#password-form").addEventListener("submit", changePassword);
   buildNetwork(panel);
   loadNetwork();
+}
+
+// ------------------------------------------------------------------ Performance tab
+let perf = null;           // last /api/performance answer
+let monTimer = null;
+const CORE_LABEL = (spec) => !spec ? "Any core" : spec.includes("-")
+  ? `Cores ${spec.replace("-", "–")}` : `Core ${spec}`;
+
+function buildPerformance() {
+  const panel = $("performance-panel").content.firstElementChild.cloneNode(true);
+  const { row, tab } = addTab("performance", "Performance", panel, false);
+  row.classList.add("system", "perf");
+  panels.set("performance", { row, tab, panel });
+  const form = panel.querySelector("#perf-form");
+  form.addEventListener("input", perfEdited);
+  form.addEventListener("change", perfEdited);
+  form.addEventListener("submit", (ev) => { ev.preventDefault(); savePerformance(); });
+  panel.querySelector("#perf-revert").addEventListener("click", () => { setPerfValues(perf.settings); perfEdited(); $("perf-msg").textContent = ""; });
+  panel.querySelector("#perf-reboot-btn").addEventListener("click", rebootPi);
+  loadPerformance();
+  monTimer = setInterval(() => { if (current === "performance" && !document.hidden) loadMonitor(); }, 2000);
+}
+
+function perfFields(p) {
+  const fields = $("perf-fields");
+  const sel = (key, label, options, help, wide) => {
+    const n = field({ key, type: "select", label, options, help });
+    if (wide) n.classList.add("wide");
+    return n;
+  };
+  fields.replaceChildren(
+    el("h3", { className: "group", textContent: "CPU" }),
+    sel("governor", "CPU governor", p.governors,
+      "How the clock speed follows the load. Performance avoids speed changes while playing; it runs warmer."),
+    sel("irq_core", "Network and USB interrupts", [["", "Kernel default (core 0)"], ...[0, 1, 2, 3].map((c) => [String(c), `Core ${c}`])],
+      "The core that handles Ethernet and USB interrupts. On a Pi 4 the USB ones can't move (behind PCIe); Ethernet's can."),
+    el("h3", { className: "group", textContent: "Cores" }),
+    sel("cores", "Cores in use", [["4", "All 4"], ["3", "3 (core 3 parked)"], ["2", "2 (cores 2–3 parked)"], ["1", "1 (cores 1–3 parked)"]],
+      "Parked cores are switched off: less heat and power, less to go wrong. Needs a restart of the Pi."),
+    sel("isolated", "Reserved cores", p.isolatedOptions,
+      "Kept free of everything but what you pin there (isolcpus, nohz_full, rcu_nocbs), e.g. ETA's busy-mode polling core. Needs a restart."),
+    el("h3", { className: "group", textContent: "Affinity: the cores each endpoint runs on" }),
+    ...p.endpoints.map((e) => sel(`aff-${e.id}`, e.name, p.coreSets.map((c) => [c, CORE_LABEL(c)]))),
+    el("p", { className: "field-help-row muted", textContent: "ETA isn't listed: it places itself (its polling and interrupt cores are in ETA's tab). Applied at once, and to restarts." }),
+    el("h3", { className: "group", textContent: "Screen monitor (btop)" }),
+    field({ key: "screen", type: "bool", label: "Show btop on the Pi's HDMI screen",
+      help: "Off by default, and btop doesn't run while off. On: it runs on the screen's console (tty8), with the look you choose below." }),
+    (() => {
+      const box = el("fieldset", { className: "field boxes" },
+        el("legend", { className: "field-label", textContent: "Show" }),
+        ...p.boxes.map((b) => el("label", { className: "inline-check" },
+          el("input", { type: "checkbox", name: `box-${b}` }),
+          { cpu: "CPU", mem: "Memory and disks", net: "Network", proc: "Processes" }[b])));
+      box.dataset.screen = "1";
+      return box;
+    })(),
+    sel("screen_theme", "Colours", p.themes),
+    sel("screen_update", "Refresh", [["500", "Every 0.5 s"], ["1000", "Every second"], ["2000", "Every 2 s"], ["5000", "Every 5 s"]],
+      "Slower uses less CPU."),
+  );
+  for (const k of ["screen_theme", "screen_update"]) fields.querySelector(`[name=${k}]`).closest(".field").dataset.screen = "1";
+}
+
+function perfValues() {
+  const f = $("perf-form").elements;
+  const v = { governor: f.governor.value, cores: Number(f.cores.value), isolated: f.isolated.value,
+    irq_core: f.irq_core.value, affinity: {}, screen: f.screen.checked,
+    screen_boxes: perf.boxes.filter((b) => f[`box-${b}`].checked).join(" "),
+    screen_theme: f.screen_theme.value, screen_update: Number(f.screen_update.value) };
+  for (const e of perf.endpoints) if (f[`aff-${e.id}`].value) v.affinity[e.id] = f[`aff-${e.id}`].value;
+  return v;
+}
+
+function setPerfValues(s) {
+  const f = $("perf-form").elements;
+  for (const k of ["governor", "isolated", "irq_core", "screen_theme"]) f[k].value = s[k];
+  f.cores.value = String(s.cores);
+  f.screen_update.value = String(s.screen_update);
+  f.screen.checked = s.screen;
+  for (const b of perf.boxes) f[`box-${b}`].checked = s.screen_boxes.split(" ").includes(b);
+  for (const e of perf.endpoints) f[`aff-${e.id}`].value = s.affinity[e.id] || "";
+  $("perf-form").dataset.saved = JSON.stringify(perfValues());
+}
+
+function perfEdited() {
+  const form = $("perf-form");
+  const v = perfValues();
+  for (const n of form.querySelectorAll("[data-screen]")) n.hidden = !v.screen;
+  // a parked core can't be picked for anything
+  for (const opt of form.querySelectorAll("select option")) {
+    const sel = opt.parentElement.name;
+    if (!["isolated", "irq_core"].includes(sel) && !sel.startsWith("aff-")) continue;
+    const cores = (opt.value.match(/\d/g) || []).map(Number);
+    opt.disabled = cores.some((c) => c >= v.cores);
+  }
+  const dirty = form.dataset.saved !== JSON.stringify(v);
+  $("perf-save").disabled = !dirty;
+  $("perf-revert").disabled = !dirty;
+  panels.get("performance").tab.classList.toggle("dirty", dirty);
+}
+
+function showReboot(needed) {
+  $("perf-reboot").hidden = !needed;
+  $("perf-reboot-btn").hidden = !needed;
+}
+
+async function loadPerformance() {
+  try {
+    const data = await api("/api/performance");
+    const first = !perf;
+    perf = data;
+    if (first) perfFields(data);
+    // never overwrite unsaved edits, or a save in flight
+    if (first || (!perfSaving && $("perf-form").dataset.saved === JSON.stringify(perfValues()))) setPerfValues(data.settings);
+    perfEdited();
+    showReboot(data.rebootNeeded);
+  } catch (e) {
+    if (e.status === 401) return showLogin();
+    $("perf-msg").textContent = `Could not read the settings: ${e.message}`;
+  }
+}
+
+let perfSaving = false;
+async function savePerformance() {
+  perfSaving = true;
+  $("perf-save").disabled = true;
+  $("perf-msg").textContent = "Saving…";
+  try {
+    const data = await api("/api/performance", perfValues());
+    perf = data;
+    setPerfValues(data.settings);
+    perfEdited();
+    showReboot(data.rebootNeeded);
+    $("perf-msg").textContent = data.errors.length ? `Saved, with problems: ${data.errors.join("; ")}`
+      : data.rebootNeeded ? "Saved. Core changes need a restart of the Pi; the rest is applied." : "Saved and applied.";
+  } catch (e) {
+    $("perf-msg").textContent = e.message;
+    $("perf-save").disabled = false;
+    if (e.status === 401) showLogin();
+  } finally {
+    perfSaving = false;
+  }
+}
+
+async function rebootPi() {
+  const btn = $("perf-reboot-btn");
+  if (btn.dataset.armed !== "1") {       // a second click confirms, no dialog
+    btn.dataset.armed = "1";
+    btn.textContent = "Click again to restart now";
+    setTimeout(() => { btn.dataset.armed = ""; btn.textContent = "Restart the Pi"; }, 5000);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await api("/api/reboot", {});
+    $("perf-msg").textContent = "Restarting… this page reconnects when the Pi is back (about a minute).";
+    setTimeout(function wait() { fetch("/api/session").then(() => location.reload(), () => setTimeout(wait, 3000)); }, 20000);
+  } catch (e) {
+    $("perf-msg").textContent = e.message;
+    btn.disabled = false;
+  }
+}
+
+const fmtBytes = (n) => n == null ? "—" : n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`;
+function fmtUptime(s) {
+  if (s == null) return "—";
+  const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
+function stat(label, value, cls = "") {
+  return el("div", { className: `stat ${cls}` }, el("span", { className: "stat-label", textContent: label }),
+    el("span", { className: "stat-value", textContent: value }));
+}
+
+async function loadMonitor() {
+  let m;
+  try { m = await api("/api/monitor"); } catch (e) { if (e.status === 401) showLogin(); return; }
+  const used = m.memTotal && m.memAvailable != null ? m.memTotal - m.memAvailable : null;
+  const thr = m.throttled;
+  const thrText = thr == null ? "—" : thr & 0xF ? "now: " + [thr & 1 && "low voltage", thr & 2 && "clock capped", thr & 4 && "throttled", thr & 8 && "too hot"].filter(Boolean).join(", ")
+    : thr & 0xF0000 ? "earlier, not now" : "no";
+  $("mon-stats").replaceChildren(
+    stat("CPU", m.total == null ? "…" : `${Math.round(m.total)} %`),
+    stat("Temperature", m.temp == null ? "—" : `${m.temp} °C`, m.temp >= 80 ? "bad" : m.temp >= 70 ? "warn" : ""),
+    stat("Memory", used == null ? "—" : `${fmtBytes(used)} of ${fmtBytes(m.memTotal)}`),
+    stat("System in RAM", m.ramRoot ? `${fmtBytes(m.ramRoot.used)} changed` : "—"),
+    stat("Load", m.load.join("  ") || "—"),
+    stat("Up", fmtUptime(m.uptime)),
+    stat("Throttling", thrText, thr & 0xF ? "bad" : ""),
+  );
+  const iso = perf ? perfCpus(m.isolated) : new Set();
+  $("mon-cores").replaceChildren(...m.cores.map((c) => {
+    const tag = !c.online ? "parked" : iso.has(c.core) ? "reserved" : "";
+    const pct = c.usage == null ? 0 : c.usage;
+    return el("div", { className: `corebar ${c.online ? "" : "off"}` },
+      el("span", { className: "core-name", textContent: `Core ${c.core}` }),
+      el("span", { className: "bar" }, el("span", { className: "fill", style: `width:${Math.min(100, pct)}%` })),
+      el("span", { className: "core-num", textContent: !c.online ? "—" : c.usage == null ? "…" : `${Math.round(pct)} %` }),
+      el("span", { className: "core-mhz muted", textContent: c.online && c.mhz ? `${c.mhz} MHz` : "" }),
+      el("span", { className: "core-tag", textContent: tag }));
+  }));
+  const names = Object.fromEntries((perf ? perf.endpoints : []).map((e) => [e.id, e.name]));
+  $("mon-top").replaceChildren(...(m.top.length ? m.top.map((p) => el("tr", {},
+    el("td", { textContent: p.name }), el("td", { className: "muted", textContent: names[p.service] || p.service || "—" }),
+    el("td", { textContent: String(p.core) }), el("td", { className: "num", textContent: `${p.cpu.toFixed(1)} %` }),
+    el("td", { className: "num", textContent: fmtBytes(p.rss) })))
+    : [el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: "Measuring…" }))]));
+}
+
+function perfCpus(spec) {
+  const out = new Set();
+  for (const part of (spec || "").split(",").filter(Boolean)) {
+    const [a, b] = part.split("-").map(Number);
+    for (let c = a; c <= (b ?? a); c++) out.add(c);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ System: network
@@ -391,7 +610,7 @@ async function loadNetwork() {
     }
     renderNetStatus(data.status);
     // don't overwrite what the user is typing
-    if (first || $("net-save").disabled) setNetValues(data.settings);
+    if (first || (!netSaving && $("network-form").dataset.saved === JSON.stringify(netValues()))) setNetValues(data.settings);
     netEdited();
   } catch (e) {
     if (e.status === 401) return showLogin();
@@ -399,7 +618,9 @@ async function loadNetwork() {
   }
 }
 
+let netSaving = false;
 async function saveNetwork() {
+  netSaving = true;
   const v = netValues();
   const old = net.settings;
   $("net-save").disabled = true;
@@ -426,6 +647,8 @@ async function saveNetwork() {
     $("net-msg").textContent = e.message;
     $("net-save").disabled = false;
     if (e.status === 401) showLogin();
+  } finally {
+    netSaving = false;
   }
 }
 
@@ -436,6 +659,7 @@ async function refresh() {
     devices = data.devices;
     render(data.endpoints);
     if (net) loadNetwork();
+    if (perf) loadPerformance();
     if (errorFromRefresh) showError(""); // only clear our own error, not a failed switch
   } catch (e) {
     if (e.status === 401) return showLogin();

@@ -59,6 +59,15 @@ What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and libre
 
 Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. A sidebar on the left lists every endpoint with its status and its own on/off switch, plus System at the bottom. Selecting one opens all of its options in one panel on the right, with its status, Restart, and a Save / Undo bar. A gold dot next to a name means unsaved changes. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
 
+The **Performance** tab has a live monitor (CPU per core with clock speed, temperature, throttling, memory, how much of the RAM system has changed, load, uptime, and the busiest processes with the endpoint each belongs to; it updates every 2 seconds, only while the tab is open) and these settings:
+
+- **CPU governor** (performance, on demand, scheduler-guided, power save) and the **core for network and USB interrupts**: applied at once and at every boot by `rpi-tune`. On a Pi 4 the USB interrupts can't move (they sit behind the PCIe bridge); Ethernet's can.
+- **Cores in use** (core parking, `maxcpus=`) and **reserved cores** (`isolcpus= nohz_full= rcu_nocbs=`, for ETA's busy mode): written to `/boot/cmdline.txt` (only those keys; the old file is kept as `cmdline.txt.bak`), so they need a restart of the Pi. The tab says so and has a Restart button.
+- **Affinity**: the cores each endpoint runs on, set on every thread of the service (its OpenRC cgroup) and kept across restarts and respawns. ETA isn't in this list: it places itself.
+- **Screen monitor**: btop is installed but **does not run** until you turn it on here. Then it runs on the HDMI screen's console (tty8, as `nobody`), with the panels, colours and refresh rate you choose. Alt+F1 goes back to the login console.
+
+ETA's tab has its **timing mode** (auto, busy, sleep) and the polling and interrupt cores. Busy mode needs its polling core reserved and a PREEMPT_RT kernel. This image runs the standard Raspberry Pi kernel, so busy is refused and auto runs as sleep (ETA's log says why).
+
 The **System** tab shows the network as it is now (each port's address, link speed or Wi-Fi signal, MAC, the router and DNS) and lets you change:
 
 - **Hostname**: the `.local` name the panel and every endpoint use. The page follows it to the new name.

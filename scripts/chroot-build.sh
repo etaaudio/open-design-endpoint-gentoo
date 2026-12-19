@@ -119,6 +119,10 @@ grep -q /etc/rpi-audio/upmpdcli.conf /etc/conf.d/upmpdcli 2>/dev/null ||
 printf '# set at build time; the control panel rewrites it\nhostname="%s"\n' "$IMAGE_HOSTNAME" > /etc/conf.d/hostname
 install -d -m 0755 /etc/wpa_supplicant
 
+# Performance tab: rpi-tune applies its settings after the endpoints start. The
+# screen monitor (btop on tty8, rpi-screen-monitor) stays off until turned on there.
+rc-update add rpi-tune default
+
 # web control panel on port 80; its password is flagged as a default until changed
 rc-update add rpi-audio-web default
 printf '%s\n' "$WEB_PASSWORD" | STATE_DIRECTORY=/var/lib/rpi-audio-web \

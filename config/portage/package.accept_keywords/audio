@@ -11,3 +11,4 @@ app-misc/recoll **
 media-sound/mpd ~arm64
 app-portage/pycargoebuild ~arm64
 sys-firmware/raspberrypi-wifi-ucode ~arm64
+sys-process/btop ~arm64

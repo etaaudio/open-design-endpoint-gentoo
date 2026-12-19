@@ -67,6 +67,39 @@
   </article>
 </template>
 
+<!-- the Performance tab -->
+<template id="performance-panel">
+  <article class="panel" role="tabpanel">
+    <header class="panel-head">
+      <div class="head-text">
+        <h2>Performance</h2>
+        <p class="desc">Live monitor, CPU, cores and affinity</p>
+      </div>
+      <p class="status reboot-note" id="perf-reboot" hidden><span class="dot"></span>Restart the Pi to apply core changes</p>
+      <button type="button" class="secondary" id="perf-reboot-btn" hidden>Restart the Pi</button>
+    </header>
+    <div class="sys-body">
+      <section class="netnow" aria-label="Live monitor">
+        <h3 class="group">Now <span class="muted live-note">updates every 2 seconds while this tab is open</span></h3>
+        <div class="stats" id="mon-stats"></div>
+        <div class="corebars" id="mon-cores"></div>
+        <table class="top" aria-label="Busiest processes">
+          <thead><tr><th>Process</th><th>Endpoint / service</th><th>Core</th><th class="num">CPU</th><th class="num">Memory</th></tr></thead>
+          <tbody id="mon-top"></tbody>
+        </table>
+      </section>
+      <form class="options" id="perf-form" novalidate>
+        <div class="fields" id="perf-fields"></div>
+        <footer class="savebar">
+          <span class="saved-msg muted" id="perf-msg"></span>
+          <button type="button" class="secondary revert" id="perf-revert" disabled>Undo changes</button>
+          <button type="submit" class="save" id="perf-save" disabled>Save</button>
+        </footer>
+      </form>
+    </div>
+  </article>
+</template>
+
 <!-- the System tab -->
 <template id="system-panel">
   <article class="panel" role="tabpanel">

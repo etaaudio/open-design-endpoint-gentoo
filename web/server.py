@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (installed next to this file)
 import netsettings  # noqa: E402
+import perfsettings  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -200,6 +201,20 @@ def change(endpoint_id: str, action: str, stdin: str = ""):
     return result.returncode == 0, (result.stderr or result.stdout).strip()
 
 
+def performance_view(endpoints):
+    p = perfsettings
+    available = p._read(p.SYS / "devices/system/cpu/cpu0/cpufreq/scaling_available_governors").split()
+    return {"settings": p.read_settings(), "rebootNeeded": p.reboot_needed(),
+            "governors": [g for g in p.GOVERNORS if not g[0] or not available or g[0] in available],
+            "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS, "themes": p.THEMES, "boxes": p.SCREEN_BOXES,
+            "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED]}
+
+
+def svcctl(*args, stdin=""):
+    result = subprocess.run([*SVCCTL, *args], input=stdin, capture_output=True, text=True, timeout=60)
+    return result.returncode == 0, result.stdout, (result.stderr or result.stdout).strip()
+
+
 def network_view():
     return {"settings": netsettings.read_settings(), "status": netsettings.status(),
             "countries": netsettings.COUNTRIES}
@@ -316,6 +331,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             return self.send(HTTPStatus.OK, network_view())
+        if path in ("/api/performance", "/api/monitor"):
+            if not self.authed():
+                return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+            if path == "/api/monitor":
+                return self.send(HTTPStatus.OK, perfsettings.monitor())
+            return self.send(HTTPStatus.OK, performance_view(self.endpoints))
         self.error(HTTPStatus.NOT_FOUND, "not found")
 
     do_HEAD = do_GET
@@ -370,6 +391,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
             SESSIONS.drop()  # log every other browser out
             cookie = f"{COOKIE}={SESSIONS.create()}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
             return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": cookie})
+
+        if path == "/api/performance":
+            try:
+                perfsettings.validate(data, [e["id"] for e in self.endpoints])  # svcctl checks again
+                ok, out, message = svcctl("performance", stdin=json.dumps(data))
+            except perfsettings.PerfError as e:
+                return self.error(HTTPStatus.BAD_REQUEST, str(e))
+            except (OSError, subprocess.SubprocessError) as e:
+                ok, out, message = False, "", str(e)
+            if not ok:
+                return self.error(HTTPStatus.BAD_REQUEST, message or "saving failed")
+            try:
+                errors = json.loads(out or "{}").get("errors", [])
+            except ValueError:
+                errors = []
+            return self.send(HTTPStatus.OK, {**performance_view(self.endpoints), "errors": errors})
+
+        if path == "/api/reboot":
+            try:
+                ok, _, message = svcctl("reboot")
+            except (OSError, subprocess.SubprocessError) as e:
+                ok, message = False, str(e)
+            if not ok:
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "restart failed")
+            return self.send(HTTPStatus.OK, {"ok": True})
 
         if path == "/api/network":
             try:

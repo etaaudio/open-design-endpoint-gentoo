@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# Performance settings from the control panel, applied at boot once the endpoints
+# have started: CPU governor, network/USB interrupt core, and each endpoint's cores.
+# (Parked and reserved cores are on the kernel command line, /boot/cmdline.txt.)
+
+description="Apply the control panel's performance settings"
+
+depend() {
+	after *
+}
+
+start() {
+	ebegin "Applying performance settings"
+	/usr/lib/rpi-audio-web/svcctl tune
+	eend 0
+}

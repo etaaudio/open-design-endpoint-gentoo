@@ -5,6 +5,9 @@
     svcctl set <endpoint-id>        settings as a JSON object on stdin
     svcctl save                     write changed settings to the SD card now
     svcctl network                  hostname, Ethernet and Wi-Fi as a JSON object on stdin
+    svcctl performance              CPU, cores, affinity, screen monitor as JSON on stdin
+    svcctl tune                     apply the performance settings (at boot: rpi-tune)
+    svcctl reboot                   restart the Pi (settings are saved first, at shutdown)
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ETA_DATA partition (in the background, so the page doesn't wait).
@@ -20,10 +23,12 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (root-owned, next to this file)
 import netsettings  # noqa: E402
+import perfsettings  # noqa: E402
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
@@ -92,6 +97,72 @@ def network_apply(parts):
         run("rc-service", "dhcpcd", "restart")
 
 
+def edit_cmdline(clean):
+    """Replace only our core keys in /boot/cmdline.txt (BOOT is mounted just for this)."""
+    path = perfsettings.CMDLINE
+    mounted_here = False
+    if perfsettings.ROOT == Path("/") and not os.path.ismount("/boot"):
+        if run("mount", "/boot"):
+            raise OSError("can't mount the boot partition")
+        mounted_here = True
+    try:
+        old = path.read_text(encoding="utf-8")
+        new = perfsettings.new_cmdline(old, clean)
+        if new.split() != old.split():
+            if not old.split() or "eta.system=" not in old and perfsettings.ROOT == Path("/"):
+                raise OSError("cmdline.txt doesn't look like this image's; left alone")
+            (path.parent / "cmdline.txt.bak").write_text(old, encoding="utf-8")
+            tmp = path.with_name("cmdline.txt.tmp")
+            tmp.write_text(new, encoding="utf-8")
+            os.replace(tmp, path)
+            getattr(os, "sync", lambda: None)()   # vfat: on the card before we answer
+    finally:
+        if mounted_here:
+            run("umount", "/boot")
+
+
+def screen_monitor(on):
+    if on:
+        run("rc-update", "add", "rpi-screen-monitor", RUNLEVEL)
+        run("rc-service", "rpi-screen-monitor", "restart")
+    elif is_started("rpi-screen-monitor") or os.path.exists("/etc/runlevels/default/rpi-screen-monitor"):
+        run("rc-service", "rpi-screen-monitor", "stop")
+        run("rc-update", "del", "rpi-screen-monitor", RUNLEVEL)
+
+
+def performance(endpoints):
+    try:
+        data = json.loads(sys.stdin.read(8192) or "{}")
+        if not isinstance(data, dict):
+            raise perfsettings.PerfError("expected a JSON object")
+        clean = perfsettings.validate(data, endpoints.keys())
+    except (ValueError, perfsettings.PerfError) as e:
+        sys.exit(str(e))
+    before = perfsettings.read_settings()
+    perfsettings.write(clean)
+    errors = []
+    try:
+        edit_cmdline(clean)
+    except OSError as e:
+        errors.append(f"boot settings: {e}")
+    errors += perfsettings.apply_all(list(endpoints.values()))
+    screen_changed = any(clean[k] != before[k] for k in clean if k.startswith("screen"))
+    if screen_changed or clean["screen"] != is_started("rpi-screen-monitor"):
+        screen_monitor(clean["screen"])
+    persist()
+    print(json.dumps({"errors": errors}))
+
+
+def pin(endpoint):
+    """After a start: this endpoint's processes onto its cores."""
+    if endpoint["id"] in perfsettings.SELF_PINNED:
+        return
+    s = perfsettings.read_settings()
+    spec = s["affinity"].get(endpoint["id"]) or ",".join(
+        str(c) for c in sorted(set(range(s["cores"])) - perfsettings.cpus(s["isolated"])))
+    perfsettings.apply_affinity(endpoint["services"], spec)
+
+
 def is_started(svc):
     return subprocess.run(["rc-service", svc, "status"], capture_output=True).returncode == 0
 
@@ -104,6 +175,17 @@ def main():
         return
     if sys.argv[1:] == ["network"]:
         return network()
+    if sys.argv[1:] == ["performance"]:
+        return performance(endpoints)
+    if sys.argv[1:] == ["tune"]:
+        for err in perfsettings.apply_all(list(endpoints.values())):
+            print(f"rpi-tune: {err}", file=sys.stderr)
+        return
+    if sys.argv[1:] == ["reboot"]:
+        persist()
+        subprocess.Popen(["sh", "-c", "sleep 2; exec reboot"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return
     if sys.argv[1:2] == ["network-apply"] and set(sys.argv[2:]) <= {"hostname", "ethernet", "wifi"}:
         return network_apply(sys.argv[2:])
     if len(sys.argv) != 3 or sys.argv[1] not in ACTIONS or sys.argv[2] not in endpoints:
@@ -140,10 +222,15 @@ def main():
     else:
         prepare(services[0])
         rc |= run("rc-service", services[0], "restart")
+    if action in ("enable", "restart", "set") and not rc:
+        pin(endpoint)
     if action != "restart":
         persist()
     sys.exit(1 if rc else 0)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as e:   # a short message for the page, not a traceback
+        sys.exit(f"svcctl: {type(e).__name__}: {e}")
