@@ -10,7 +10,7 @@ CRATES="
 
 RUST_MIN_VER="1.85.0"
 
-inherit cargo systemd
+inherit cargo
 
 DESCRIPTION="Tune Bridge: OAAT (Open Advanced Audio Transport) endpoint for Tune servers"
 HOMEPAGE="https://github.com/Tune-Audio/oaat"
@@ -29,7 +29,9 @@ SLOT="0"
 KEYWORDS="~arm64"
 
 DEPEND="media-libs/alsa-lib"
-RDEPEND="${DEPEND}"
+RDEPEND="${DEPEND}
+	acct-user/tune-bridge
+"
 BDEPEND="
 	dev-build/cmake
 	virtual/pkgconfig
@@ -53,7 +55,6 @@ src_install() {
 	dodoc README.md
 	docinto rpi
 	dodoc dist/rpi/endpoint.toml
-	insinto /etc/default
-	newins "${FILESDIR}"/tune-bridge.default tune-bridge
-	systemd_dounit "${FILESDIR}"/oaat-endpoint.service
+	newinitd "${FILESDIR}"/tune-bridge.initd tune-bridge
+	newconfd "${FILESDIR}"/tune-bridge.confd tune-bridge
 }

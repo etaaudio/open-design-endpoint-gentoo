@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+# HQPlayer Network Audio Adapter (settings: /etc/networkaudiod/networkaudiod.xml)
+
+description="HQPlayer Network Audio Adapter"
+supervisor=supervise-daemon
+command=/usr/sbin/networkaudiod
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=5
+
+depend() {
+	need net
+	after alsasound
+}

@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit systemd unpacker
+inherit unpacker
 
 MY_PV="${PV/_p/-}"
 
@@ -25,8 +25,6 @@ src_install() {
 	dosbin usr/sbin/networkaudiod usr/sbin/naa-start-uac-gadget.sh
 	insinto /etc/networkaudiod
 	doins etc/networkaudiod/networkaudiod.xml
-	insinto /etc/default
-	doins etc/default/networkaudiod
-	systemd_dounit usr/lib/systemd/system/networkaudiod.service
+	newinitd "${FILESDIR}"/networkaudiod.initd networkaudiod
 	dodoc usr/share/doc/networkaudiod/copyright
 }

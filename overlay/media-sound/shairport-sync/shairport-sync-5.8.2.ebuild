@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit autotools systemd
+inherit autotools
 
 DESCRIPTION="AirPlay 2 audio receiver"
 HOMEPAGE="https://github.com/mikebrady/shairport-sync"
@@ -27,6 +27,7 @@ DEPEND="
 	sys-apps/util-linux
 "
 RDEPEND="${DEPEND}
+	acct-user/shairport-sync
 	media-sound/nqptp
 "
 BDEPEND="
@@ -55,5 +56,5 @@ src_install() {
 	emake DESTDIR="${D}" install
 	insinto /etc
 	doins "${FILESDIR}"/shairport-sync.conf
-	systemd_dounit "${FILESDIR}"/shairport-sync.service
+	newinitd "${FILESDIR}"/shairport-sync.initd shairport-sync
 }

@@ -11,7 +11,8 @@ SENDSPIN_VERSION=9.1.0
 log "Syncing the Gentoo tree"
 emerge-webrsync -q
 command -v getuto >/dev/null && getuto
-eselect profile set default/linux/arm64/23.0/systemd
+eselect profile set default/linux/arm64/23.0
+eselect profile show
 echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
 locale-gen -q
 eselect locale set en_US.utf8
@@ -57,13 +58,14 @@ emerge --noreplace --quiet-build @rpi4-audio
 log "Installing the Sendspin (Music Assistant) player into /opt/sendspin"
 python3 -m venv /opt/sendspin
 /opt/sendspin/bin/pip install --no-cache-dir --quiet "sendspin==${SENDSPIN_VERSION}"
+id sendspin >/dev/null 2>&1 || useradd -r -d /var/lib/sendspin -s /sbin/nologin -G audio sendspin
 
 # ---------------------------------------------------------------- system config
 log "Configuring the system"
 echo "$IMAGE_HOSTNAME" > /etc/hostname
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 printf '0.0 0 0.0\n0\nUTC\n' > /etc/adjtime
-echo 'KEYMAP=us' > /etc/vconsole.conf
+sed -i 's/^keymap=.*/keymap="us"/' /etc/conf.d/keymaps
 
 # admin user; root stays locked
 groupadd -f wheel
@@ -80,20 +82,27 @@ if [ -n "$SSH_AUTHORIZED_KEY" ]; then
 	chmod 0600 "/home/$ADMIN_USER/.ssh/authorized_keys"
 fi
 
-# base services
-systemctl enable systemd-networkd systemd-resolved systemd-timesyncd \
-	systemd-time-wait-sync sshd avahi-daemon
-# RTC: copy NTP time back to the DS3231 once synced, then daily; grow root on first boot
-systemctl enable rtc-systohc.service rtc-systohc.timer rpi-growroot.service
-# headless: systemd-firstboot would wait for console input
-systemctl mask systemd-firstboot.service
+# base services (OpenRC)
+rc-update add dhcpcd default
+rc-update add sshd default
+rc-update add dbus default
+rc-update add avahi-daemon default
+rc-update add chronyd default
+rc-update add sysklogd default
+# RTC: hwclock reads the DS3231 at boot and writes it back at shutdown (conf.d/hwclock)
+rc-update del swclock boot 2>/dev/null || true
+rc-update add hwclock boot
+# grow the root partition on first boot
+rc-update add rpi-growroot boot
 
-# audio endpoints (Plexamp is enabled by plexamp-setup once it has a claim token)
-systemctl enable roonbridge networkaudiod squeezelite nqptp shairport-sync \
-	librespot sendspin oaat-endpoint eta-rx mpd upmpdcli
+# Audio endpoints are installed but off: turn on the ones you use in the control
+# panel. ENABLED_ENDPOINTS (OpenRC service names) pre-enables some, e.g. "roonbridge".
+for svc in $ENABLED_ENDPOINTS; do
+	rc-update add "$svc" default
+done
 
 # web control panel on port 80; its password is flagged as a default until changed
-systemctl enable rpi-audio-web
+rc-update add rpi-audio-web default
 printf '%s\n' "$WEB_PASSWORD" | STATE_DIRECTORY=/var/lib/rpi-audio-web \
 	/usr/lib/rpi-audio-web/server.py --set-password --default
 
@@ -101,7 +110,7 @@ printf '%s\n' "$WEB_PASSWORD" | STATE_DIRECTORY=/var/lib/rpi-audio-web \
 log "Cleaning up"
 rm -rf /var/tmp/portage/* /var/log/portage/* /root/.cache /root/.cargo
 rm -f /etc/ssh/ssh_host_*
-: > /etc/machine-id
+rm -f /etc/machine-id /var/lib/dbus/machine-id   # regenerated per device at first boot
 if [ "$KEEP_PORTAGE_TREE" != 1 ]; then
 	rm -rf /var/db/repos/gentoo
 fi

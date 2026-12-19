@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# Roon Bridge. Runs as root, as Roon ships it: it updates itself in /opt/RoonBridge.
+
+description="Roon Bridge audio endpoint"
+supervisor=supervise-daemon
+command=/opt/RoonBridge/start.sh
+supervise_daemon_args="--env ROON_DATAROOT=/var/roon --env ROON_ID_DIR=/var/roon"
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=5
+
+depend() {
+	need net
+	after alsasound
+}

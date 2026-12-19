@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit systemd toolchain-funcs
+inherit toolchain-funcs
 
 COMMIT="b02a9ac77794c9914fa2b70caa98010e9f23cc2d"
 
@@ -28,7 +28,9 @@ DEPEND="
 	media-libs/soxr
 	media-sound/mpg123
 "
-RDEPEND="${DEPEND}"
+RDEPEND="${DEPEND}
+	acct-user/squeezelite
+"
 BDEPEND="virtual/pkgconfig"
 
 src_compile() {
@@ -44,7 +46,6 @@ src_compile() {
 src_install() {
 	dobin squeezelite
 	einstalldocs
-	insinto /etc/default
-	newins "${FILESDIR}"/squeezelite.default squeezelite
-	systemd_dounit "${FILESDIR}"/squeezelite.service
+	newinitd "${FILESDIR}"/squeezelite.initd squeezelite
+	newconfd "${FILESDIR}"/squeezelite.confd squeezelite
 }

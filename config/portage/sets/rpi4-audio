@@ -35,3 +35,8 @@ dev-lang/python
 
 # Web control panel on port 80: switch the endpoints on and off
 www-apps/rpi-audio-web
+
+# OpenRC base: DHCP, NTP (writes the RTC too), syslog
+net-misc/dhcpcd
+net-misc/chrony
+app-admin/sysklogd

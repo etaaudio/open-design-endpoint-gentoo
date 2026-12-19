@@ -9,7 +9,7 @@ CRATES="
 
 RUST_MIN_VER="1.85.0"
 
-inherit cargo systemd
+inherit cargo
 
 DESCRIPTION="Spotify Connect receiver, ALSA output with mDNS (zeroconf) discovery"
 HOMEPAGE="https://github.com/librespot-org/librespot"
@@ -30,7 +30,9 @@ DEPEND="
 	dev-libs/openssl:=
 	media-libs/alsa-lib
 "
-RDEPEND="${DEPEND}"
+RDEPEND="${DEPEND}
+	acct-user/librespot
+"
 BDEPEND="virtual/pkgconfig"
 
 QA_FLAGS_IGNORED="usr/bin/librespot"
@@ -51,7 +53,6 @@ src_configure() {
 src_install() {
 	dobin "$(cargo_target_dir)"/librespot
 	einstalldocs
-	insinto /etc/default
-	newins "${FILESDIR}"/librespot.default librespot
-	systemd_dounit "${FILESDIR}"/librespot.service
+	newinitd "${FILESDIR}"/librespot.initd librespot
+	newconfd "${FILESDIR}"/librespot.confd librespot
 }

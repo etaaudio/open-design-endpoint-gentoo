@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit autotools systemd
+inherit autotools
 
 DESCRIPTION="Not Quite PTP: the timing companion shairport-sync needs for AirPlay 2"
 HOMEPAGE="https://github.com/mikebrady/nqptp"
@@ -21,5 +21,5 @@ src_prepare() {
 src_install() {
 	dobin nqptp
 	doman nqptp.8
-	systemd_dounit "${FILESDIR}"/nqptp.service
+	newinitd "${FILESDIR}"/nqptp.initd nqptp
 }

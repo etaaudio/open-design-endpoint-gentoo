@@ -3,7 +3,6 @@
 
 EAPI=8
 
-inherit systemd
 
 DESCRIPTION="Roon Bridge: makes this device a Roon audio endpoint"
 HOMEPAGE="https://roon.app/"
@@ -28,5 +27,5 @@ src_install() {
 	dodir /opt
 	cp -a "${S}" "${ED}"/opt/ || die
 	keepdir /var/roon
-	systemd_dounit "${FILESDIR}"/roonbridge.service
+	newinitd "${FILESDIR}"/roonbridge.initd roonbridge
 }

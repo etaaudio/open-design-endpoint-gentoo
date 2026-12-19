@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# Audio endpoint control panel on port 80. Starts as root only to bind the port,
+# then drops to the rpi-audio-web user.
+
+description="Audio endpoint control panel (port 80)"
+supervisor=supervise-daemon
+command=/usr/lib/rpi-audio-web/server.py
+command_args="--port ${RPI_AUDIO_WEB_PORT:-80} --user rpi-audio-web"
+supervise_daemon_args="--env STATE_DIRECTORY=/var/lib/rpi-audio-web"
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=3
+
+depend() {
+	need net
+	after avahi-daemon
+}
+
+start_pre() {
+	checkpath -d -m 0700 -o rpi-audio-web:rpi-audio-web /var/lib/rpi-audio-web
+}

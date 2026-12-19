@@ -1,8 +1,8 @@
 # Gentoo audio endpoint for the Raspberry Pi 4
 
-This builds an SD card image from scratch: a Gentoo arm64 stage3 (systemd profile), the Raspberry Pi kernel and firmware, a DS3231 real time clock, and these network audio endpoints:
+This builds an SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), the Raspberry Pi kernel and firmware, a DS3231 real time clock, and these network audio endpoints:
 
-| Tile | Package | Service | Source |
+| Tile | Package | OpenRC service | Source |
 |---|---|---|---|
 | Roon | `media-sound/roonbridge` | `roonbridge` | Roon Labs binary |
 | Lyrion | `media-sound/squeezelite` | `squeezelite` | this overlay |
@@ -11,16 +11,16 @@ This builds an SD card image from scratch: a Gentoo arm64 stage3 (systemd profil
 | Spotify Connect | `media-sound/librespot` | `librespot` | this overlay |
 | HQPlayer NAA | `media-sound/networkaudiod` | `networkaudiod` | Signalyst binary |
 | Plexamp | `media-sound/plexamp-headless` | `plexamp` (after `plexamp-setup`) | Plex binary + Node 20 |
-| Tune (OAAT) | `media-sound/tune-bridge` | `oaat-endpoint` | this overlay, built from [Tune-Audio/oaat](https://github.com/Tune-Audio/oaat) |
+| Tune (OAAT) | `media-sound/tune-bridge` | `tune-bridge` | this overlay, built from [Tune-Audio/oaat](https://github.com/Tune-Audio/oaat) |
 | UPnP/DLNA & OpenHome | `media-sound/upmpdcli` + `mpd` | `upmpdcli`, `mpd` | `::gentoo` |
 | ETA | `media-sound/eta-receiver::eta` | `eta-rx` | ETA's own overlay, from [etaaudio/ETA](https://github.com/etaaudio/ETA) |
 
-Every endpoint announces itself under the hostname (`gentoo-audio` by default).
+Every endpoint is installed but **off** on a fresh image; turn on the ones you use in the control panel. Only the base services start at boot: networking (dhcpcd), SSH, Avahi, chrony, syslog and the control panel. To have some endpoints on from the first boot, set `ENABLED_ENDPOINTS` (OpenRC service names, for example `roonbridge shairport-sync`) as a build variable. Each endpoint announces itself under the hostname (`gentoo-audio` by default).
 
 ## Building it on GitHub
 
 1. Push this folder to a GitHub repository.
-2. Optional: add a repository **variable** `SSH_AUTHORIZED_KEY` (your public key) and the **secrets** `ADMIN_PASSWORD` and `WEB_PASSWORD`.
+2. Optional: add the repository **variables** `SSH_AUTHORIZED_KEY` (your public key) and `ENABLED_ENDPOINTS`, and the **secrets** `ADMIN_PASSWORD` and `WEB_PASSWORD`.
 3. Under Actions, run **Build Pi 4 image**. Pushing a `v*` tag also builds and attaches the image to a release.
 
 The job runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated. Most packages come from Gentoo's official arm64 binary host. The rest are compiled: the Rust players, shairport-sync, squeezelite, mpd and upmpdcli. Those builds are cached for later runs. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
@@ -32,16 +32,16 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 1. Flash `gentoo-rpi4-audio-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
 2. Boot it on wired Ethernet. The root partition grows to fill the card on first boot.
 3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
-4. For Plexamp, run `plexamp-setup` and paste a code from <https://plex.tv/claim>.
+4. For Plexamp, run `plexamp-setup` and paste a code from <https://plex.tv/claim>. It turns Plexamp on when done.
 5. For ETA, run `sudo eta-setup` to choose the DAC and port.
 
 ## Control panel
 
-Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. It shows one card per endpoint with an on/off switch. On means the service starts at boot and runs now; off stops it and keeps it off.
+Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. It shows one card per endpoint with an on/off switch. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
 
 - **Login:** the password is `WEB_PASSWORD` from the build, or `ADMIN_PASSWORD` if that isn't set, so `audio` by default. A banner asks you to change it, which you can do at the bottom of the page or over SSH with `sudo rpi-audio-web-passwd`. Five wrong tries lock that address out for a minute.
 - **Local network only:** it answers only clients on private, link-local or loopback addresses, and only requests whose host name is an IP address, a `.local` name or the Pi's own name.
-- **Privileges:** the server is `www-apps/rpi-audio-web` and runs as the unprivileged user `rpi-audio-web` on port 80. To switch a service it calls `sudo /usr/lib/rpi-audio-web/svcctl enable|disable <endpoint>`. That root-owned helper only acts on the units listed for that endpoint in `/usr/share/rpi-audio-web/endpoints.json`.
+- **Privileges:** the server is `www-apps/rpi-audio-web`. It starts as root only to bind port 80, then drops to the unprivileged user `rpi-audio-web`. It reads service state from OpenRC without privileges. To switch an endpoint it calls `sudo /usr/lib/rpi-audio-web/svcctl enable|disable <endpoint>`, a root-owned helper that only runs `rc-update`/`rc-service` on the services listed for that endpoint in `/usr/share/rpi-audio-web/endpoints.json`.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
@@ -50,9 +50,9 @@ The page's source is in `web/`. `build.sh` copies it into the overlay package at
 
 `config.txt` turns on I2C bus 1 and loads `dtoverlay=i2c-rtc,ds3231`.
 
-- At boot, a udev rule sets the system clock from the RTC as soon as the driver binds, before any network is up.
-- `rtc-systohc.service` writes NTP time back to the RTC once `systemd-timesyncd` has synced, and `rtc-systohc.timer` repeats that daily.
-- To check it: `i2cdetect -y 1` should show `UU` at `68`, then run `sudo hwclock -r` and `timedatectl`.
+- At boot, OpenRC's `hwclock` service (boot runlevel) sets the system clock from the RTC, before any network is up. The RTC driver is loaded early through `/etc/modules-load.d/i2c.conf`, and a udev rule also sets the clock if the driver binds late.
+- chrony keeps time from NTP and, with `rtcsync`, has the kernel copy it to the RTC every 11 minutes. `hwclock` also saves the clock to the RTC at shutdown (`/etc/conf.d/hwclock`).
+- To check it: `i2cdetect -y 1` should show `UU` at `68`, then run `sudo hwclock -r` and `chronyc tracking`.
 
 For a different chip, change the overlay parameter, for example `i2c-rtc,pcf8523`.
 
@@ -63,10 +63,10 @@ Every endpoint plays to ALSA `default`, which is card 0. Onboard audio and HDMI 
 Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sync and mpd release it when idle, and Roon, NAA, ETA and OAAT open it per stream. If two endpoints fight over it, switch off the ones you don't use in the control panel, or over SSH:
 
 ```
-sudo systemctl disable --now librespot sendspin   # for example
+sudo rc-service librespot stop && sudo rc-update del librespot   # for example
 ```
 
-Per-endpoint options are in `/etc/default/{squeezelite,librespot,tune-bridge,networkaudiod}`, `/etc/shairport-sync.conf`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`.
+Per-endpoint options are in `/etc/conf.d/{squeezelite,librespot,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Logs go to syslog: `/var/log/messages`.
 
 ## Layout
 
@@ -75,8 +75,8 @@ build.sh                    host driver: stage3 → chroot build → boot files 
 scripts/chroot-build.sh     runs inside the chroot: sync, emerge, users, services
 config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
 overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
-rootfs/                     files copied into / (RTC units, growroot, network, Sendspin)
-web/                        the control panel (server.py, svcctl, page, unit, sudoers)
+rootfs/                     files copied into / (hwclock and chrony config, growroot, Sendspin init script)
+web/                        the control panel (server.py, svcctl, page, init script, sudoers)
 boot/                       config.txt and cmdline.txt for the FAT partition
 .github/workflows/          the image build
 ```

@@ -2,11 +2,12 @@
 """rpi-audio-web: a small control panel, served to the local network, that switches
 the Pi's audio endpoints on and off. Python standard library only.
 
-It runs as an unprivileged user. Reading unit state uses `systemctl show`, which
-needs no privileges; changing it goes through `sudo -n svcctl`, a root-owned
-helper that only acts on the units listed in endpoints.json.
+Started as root, it binds the port and then drops to an unprivileged user
+(--user). Reading OpenRC state needs no privileges; changing it goes through
+`sudo -n svcctl`, a root-owned helper that only acts on the services listed in
+endpoints.json.
 
-    server.py [--port 80] [--bind ::]     serve
+    server.py [--port 80] [--bind ::] [--user rpi-audio-web]   serve
     server.py --set-password [--default]  read a new password from stdin
 """
 import argparse
@@ -35,7 +36,10 @@ STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
 PASSWORD_FILE = STATE / "password"
 DEFAULT_MARKER = STATE / "password-is-default"
 SERVICE_USER = os.environ.get("AUDIO_WEB_USER", "rpi-audio-web")
-SYSTEMCTL = os.environ.get("AUDIO_WEB_SYSTEMCTL", "systemctl").split()
+INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
+RUNLEVEL_DIR = Path(os.environ.get("AUDIO_WEB_RUNLEVEL", "/etc/runlevels/default"))
+RC_STATE = Path(os.environ.get("AUDIO_WEB_RCSTATE", "/run/openrc"))
+RC_SERVICE = os.environ.get("AUDIO_WEB_RCSERVICE", "rc-service").split()
 SVCCTL = os.environ.get("AUDIO_WEB_SUDO", "sudo -n").split() + [
     os.environ.get("AUDIO_WEB_SVCCTL", "/usr/lib/rpi-audio-web/svcctl")]
 
@@ -142,37 +146,40 @@ class Sessions:
 SESSIONS = Sessions()
 
 
-# ------------------------------------------------------------------ systemd
-def unit_states(units):
-    """systemctl show for several units -> {unit: {property: value}}."""
-    props = "Id,LoadState,ActiveState,SubState,UnitFileState"
-    out = subprocess.run([*SYSTEMCTL, "show", f"--property={props}", "--", *units],
-                         capture_output=True, text=True, timeout=15).stdout
-    states = {}
-    for block in out.strip().split("\n\n"):
-        info = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
-        if "Id" in info:
-            states[info["Id"]] = info
-    return states
+# ------------------------------------------------------------------ OpenRC
+def service_state(svc: str) -> dict:
+    """OpenRC state of one service, read without privileges.
+
+    installed: /etc/init.d/<svc> exists; enabled: it is in the default runlevel;
+    state: from OpenRC's state dirs under /run/openrc, plus `rc-service status`
+    for started services, which exits 32 when supervise-daemon gave up (crashed).
+    """
+    if not (INITD / svc).exists():
+        return {"installed": False, "enabled": False, "state": "missing"}
+    enabled = (RUNLEVEL_DIR / svc).exists()
+    if (RC_STATE / "starting" / svc).exists():
+        state = "activating"
+    elif (RC_STATE / "stopping" / svc).exists():
+        state = "deactivating"
+    elif (RC_STATE / "started" / svc).exists():
+        status = subprocess.run([*RC_SERVICE, svc, "status"], capture_output=True, timeout=10)
+        state = "failed" if status.returncode == 32 else "active"
+    elif (RC_STATE / "failed" / svc).exists():
+        state = "failed"
+    else:
+        state = "inactive"
+    return {"installed": True, "enabled": enabled, "state": state}
 
 
 def endpoint_view(endpoints):
-    units = [u for e in endpoints for u in e["units"]]
-    states = unit_states(units)
     view = []
     for e in endpoints:
-        main = states.get(e["units"][0], {})
-        installed = main.get("LoadState") == "loaded"
-        active = main.get("ActiveState", "inactive")
         view.append({
             "id": e["id"],
             "name": e["name"],
             "desc": e["desc"],
             "note": e.get("note"),
-            "installed": installed,
-            "enabled": main.get("UnitFileState", "").startswith("enabled"),
-            "state": active if installed else "missing",
-            "detail": main.get("SubState", ""),
+            **service_state(e["services"][0]),
         })
     return view
 
@@ -287,7 +294,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             try:
                 return self.send(HTTPStatus.OK, endpoint_view(self.endpoints))
             except (OSError, subprocess.SubprocessError) as e:
-                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"systemctl failed: {e}")
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
         self.error(HTTPStatus.NOT_FOUND, "not found")
 
     do_HEAD = do_GET
@@ -375,6 +382,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bind", default=os.environ.get("AUDIO_WEB_BIND", "::"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("AUDIO_WEB_PORT", "80")))
+    ap.add_argument("--user", help="after binding, drop root privileges to this user")
     ap.add_argument("--set-password", action="store_true", help="read a new password from stdin and exit")
     ap.add_argument("--default", action="store_true", help="with --set-password: mark it as the factory default")
     args = ap.parse_args()
@@ -395,8 +403,23 @@ def main():
 
     Handler.endpoints = load_endpoints()
     server = DualStackServer((args.bind, args.port), Handler)
+    if args.user:
+        drop_privileges(args.user)
     print(f"rpi-audio-web on [{args.bind}]:{args.port}, {len(Handler.endpoints)} endpoints", file=sys.stderr)
     server.serve_forever()
+
+
+def drop_privileges(name: str) -> None:
+    """After binding a low port as root, become `name` for good."""
+    if pwd is None or os.geteuid() != 0:
+        return
+    user = pwd.getpwnam(name)
+    os.initgroups(name, user.pw_gid)
+    os.setgid(user.pw_gid)
+    os.setuid(user.pw_uid)
+    os.environ["HOME"] = user.pw_dir
+    if os.geteuid() == 0 or os.getuid() == 0:
+        sys.exit("could not drop root privileges")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a Gentoo arm64 (systemd) SD card image for the Raspberry Pi 4 with a DS3231
+# Build a Gentoo arm64 (OpenRC) SD card image for the Raspberry Pi 4 with a DS3231
 # real time clock and a set of network audio endpoints.
 #
 # Run as root on an arm64 Linux host (GitHub's ubuntu-24.04-arm runner, a Pi 5, an
@@ -14,6 +14,7 @@
 #   ADMIN_USER           login user in wheel+audio (default: audio)
 #   ADMIN_PASSWORD       its password, expired on first login (default: audio)
 #   SSH_AUTHORIZED_KEY   an SSH public key for ADMIN_USER
+#   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "roonbridge shairport-sync" (default: none)
 #   WEB_PASSWORD         control panel password, flagged as a default to change (default: ADMIN_PASSWORD)
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image (default: 1)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
@@ -28,6 +29,7 @@ IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-gentoo-audio}
 ADMIN_USER=${ADMIN_USER:-audio}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
 WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
+ENABLED_ENDPOINTS=${ENABLED_ENDPOINTS:-}
 SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
 KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-1}
 MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
@@ -59,10 +61,10 @@ trap cleanup EXIT
 bind() { mkdir -p "$2"; mount --rbind "$1" "$2"; mount --make-rslave "$2"; MOUNTS+=("$2"); }
 
 # ---------------------------------------------------------------- 1. stage3
-if [ ! -e "$ROOT/.stage3-done" ]; then
-	log "Fetching the latest arm64 systemd stage3"
+if [ ! -e "$ROOT/.stage3-openrc-done" ]; then
+	log "Fetching the latest arm64 OpenRC stage3"
 	base=$MIRROR/releases/arm64/autobuilds
-	path=$(curl -fsSL "$base/latest-stage3-arm64-systemd.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-systemd-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
+	path=$(curl -fsSL "$base/latest-stage3-arm64-openrc.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-openrc-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
 	[ -n "$path" ] || die "could not find the latest stage3"
 	curl -fL --retry 3 -o "$WORK/stage3.tar.xz" "$base/$path"
 	curl -fL --retry 3 -o "$WORK/stage3.tar.xz.asc" "$base/$path.asc"
@@ -76,7 +78,7 @@ if [ ! -e "$ROOT/.stage3-done" ]; then
 
 	rm -rf "$ROOT"; mkdir -p "$ROOT"
 	tar xpf "$WORK/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$ROOT"
-	touch "$ROOT/.stage3-done"
+	touch "$ROOT/.stage3-openrc-done"
 fi
 
 # ---------------------------------------------------------------- 2. portage config + overlays
@@ -114,7 +116,7 @@ chroot "$ROOT" /usr/bin/env -i \
 	HOME=/root TERM="${TERM:-dumb}" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
 	JOBS="$JOBS" IMAGE_HOSTNAME="$IMAGE_HOSTNAME" ADMIN_USER="$ADMIN_USER" \
 	ADMIN_PASSWORD="$ADMIN_PASSWORD" SSH_AUTHORIZED_KEY="$SSH_AUTHORIZED_KEY" \
-	WEB_PASSWORD="$WEB_PASSWORD" \
+	WEB_PASSWORD="$WEB_PASSWORD" ENABLED_ENDPOINTS="$ENABLED_ENDPOINTS" \
 	KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" \
 	/bin/bash /root/chroot-build.sh
 
@@ -134,7 +136,7 @@ cat > "$ROOT/etc/fstab" <<EOF
 PARTUUID=$DISKID-01      /boot         vfat    defaults,noatime,umask=0077  0 2
 PARTUUID=$DISKID-02      /             ext4    defaults,noatime             0 1
 EOF
-ln -sf /run/systemd/resolve/stub-resolv.conf "$ROOT/etc/resolv.conf"
+rm -f "$ROOT/etc/resolv.conf"   # dhcpcd writes it at boot
 
 # ---------------------------------------------------------------- 5. disk image
 log "Assembling the SD card image"
@@ -146,13 +148,13 @@ mcopy -s -i "$IMG_DIR/boot.img" "$ROOT"/boot/* ::/
 
 # root partition (ext4) from everything but /boot and build leftovers
 mv "$ROOT/boot" "$IMG_DIR/boot.hold"; mkdir -m 0755 "$ROOT/boot"
-rm -f "$ROOT/.stage3-done"
+rm -f "$ROOT/.stage3-openrc-done"
 used=$(du -sm --apparent-size "$ROOT" | cut -f1)
 ROOT_MB=$(( used * 13 / 10 + 512 ))
 truncate -s "${ROOT_MB}M" "$IMG_DIR/root.img"
 mkfs.ext4 -q -L gentoo-root -E root_owner=0:0 -d "$ROOT" "$IMG_DIR/root.img"
 rmdir "$ROOT/boot"; mv "$IMG_DIR/boot.hold" "$ROOT/boot"
-touch "$ROOT/.stage3-done"
+touch "$ROOT/.stage3-openrc-done"
 
 NAME=gentoo-rpi4-audio-$(date -u +%Y%m%d)
 DISK=$OUT/$NAME.img

@@ -5,7 +5,7 @@ EAPI=8
 
 PYTHON_COMPAT=( python3_{12..14} )
 
-inherit python-single-r1 systemd
+inherit python-single-r1
 
 DESCRIPTION="LAN web page to switch the Pi's audio endpoints on and off"
 HOMEPAGE="https://github.com/etaaudio/gentoo-rpi4-audio"
@@ -21,7 +21,7 @@ RDEPEND="
 	${PYTHON_DEPS}
 	acct-user/rpi-audio-web
 	app-admin/sudo
-	sys-apps/systemd
+	sys-apps/openrc
 "
 
 src_install() {
@@ -43,7 +43,7 @@ src_install() {
 	doins "${FILESDIR}"/rpi-audio-web.service.avahi
 	mv "${ED}"/etc/avahi/services/rpi-audio-web{.service.avahi,.service} || die
 
-	systemd_dounit "${FILESDIR}"/rpi-audio-web.service
+	newinitd "${FILESDIR}"/rpi-audio-web.initd rpi-audio-web
 }
 
 pkg_postinst() {

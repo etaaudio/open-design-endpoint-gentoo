@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# NQPTP (Not Quite PTP), the clock companion of shairport-sync for AirPlay 2.
+# Runs as root: it binds the PTP ports 319 and 320.
+
+description="NQPTP timing for AirPlay 2"
+supervisor=supervise-daemon
+command=/usr/bin/nqptp
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=5
+
+depend() {
+	need net
+	before shairport-sync
+}

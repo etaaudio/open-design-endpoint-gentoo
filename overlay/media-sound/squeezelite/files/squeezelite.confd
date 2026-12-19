@@ -1,3 +1,6 @@
+# Player name (default: the hostname)
+#SQUEEZELITE_NAME=""
+
 # Extra squeezelite options. List the DACs with: squeezelite -l
 # Example: a USB DAC by name, rates up to 384k, native DSD:
 #SQUEEZELITE_OPTS="-o hw:CARD=DAC,DEV=0 -r 44100-384000 -D :u32be"

@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+# librespot Spotify Connect receiver
+
+description="librespot Spotify Connect receiver"
+supervisor=supervise-daemon
+command=/usr/bin/librespot
+command_args="--name ${LIBRESPOT_NAME:-$(cat /proc/sys/kernel/hostname)} --device-type speaker
+	--backend alsa --bitrate 320 --cache /var/cache/librespot
+	--system-cache /var/lib/librespot --disable-audio-cache ${LIBRESPOT_OPTS}"
+command_user="librespot"
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=5
+
+depend() {
+	need net
+	after alsasound avahi-daemon
+}
+
+start_pre() {
+	checkpath -d -m 0750 -o librespot:librespot /var/cache/librespot /var/lib/librespot
+}

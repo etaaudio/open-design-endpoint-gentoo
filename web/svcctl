@@ -3,29 +3,47 @@
 
     svcctl enable|disable|restart <endpoint-id>
 
-Only acts on the units endpoints.json lists for that endpoint; the web server
-can name an endpoint, never a unit or a command.
+Only acts on the OpenRC services endpoints.json lists for that endpoint; the web
+server can name an endpoint, never a service or a command. The first service is
+the endpoint itself, the rest are helpers it needs (nqptp, mpd).
 """
 import json
 import subprocess
 import sys
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
+RUNLEVEL = "default"
+
+
+def run(*cmd):
+    return subprocess.run(cmd).returncode
+
 
 def main():
     with open(ENDPOINTS, encoding="utf-8") as f:
-        endpoints = {e["id"]: e["units"] for e in json.load(f)}
+        endpoints = {e["id"]: e["services"] for e in json.load(f)}
     if len(sys.argv) != 3 or sys.argv[1] not in ("enable", "disable", "restart") \
             or sys.argv[2] not in endpoints:
         sys.exit("usage: svcctl enable|disable|restart <%s>" % "|".join(endpoints))
-    action, units = sys.argv[1], endpoints[sys.argv[2]]
+    action, services = sys.argv[1], endpoints[sys.argv[2]]
+    rc = 0
     if action == "enable":
-        cmd = ["systemctl", "enable", "--now", "--", *units]
+        for svc in services:                 # on at boot
+            rc |= run("rc-update", "add", svc, RUNLEVEL)
+        for svc in reversed(services):       # helpers first, then the endpoint
+            rc |= run("rc-service", svc, "start")
+        if rc:                               # didn't start: don't leave it on at boot
+            for svc in services:
+                run("rc-service", svc, "stop")
+                run("rc-update", "del", svc, RUNLEVEL)
     elif action == "disable":
-        cmd = ["systemctl", "disable", "--now", "--", *units]
+        for svc in services:                 # endpoint first, then its helpers
+            run("rc-service", svc, "stop")
+            rc |= run("rc-update", "del", svc, RUNLEVEL)
     else:
-        cmd = ["systemctl", "restart", "--", *units]
-    sys.exit(subprocess.run(cmd).returncode)
+        rc |= run("rc-service", services[0], "restart")
+    sys.exit(1 if rc else 0)
+
 
 if __name__ == "__main__":
     main()

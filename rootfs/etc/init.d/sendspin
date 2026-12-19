@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# Sendspin player for Music Assistant (pip venv in /opt/sendspin)
+
+description="Sendspin player for Music Assistant"
+supervisor=supervise-daemon
+command=/opt/sendspin/bin/sendspin
+command_args="daemon --name ${SENDSPIN_NAME:-$(cat /proc/sys/kernel/hostname)} ${SENDSPIN_OPTS}"
+command_user="sendspin"
+supervise_daemon_args="--env HOME=/var/lib/sendspin"
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=5
+
+depend() {
+	need net
+	after avahi-daemon
+}
+
+start_pre() {
+	checkpath -d -m 0750 -o sendspin:sendspin /var/lib/sendspin
+}

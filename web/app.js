@@ -29,7 +29,10 @@ async function api(path, body) {
   return data;
 }
 
-function showError(message) {
+let errorFromRefresh = false;
+
+function showError(message, fromRefresh = false) {
+  errorFromRefresh = fromRefresh;
   $("error").textContent = message || "";
   $("error").hidden = !message;
 }
@@ -65,10 +68,10 @@ function render(endpoints) {
 async function refresh() {
   try {
     render(await api("/api/endpoints"));
-    showError("");
+    if (errorFromRefresh) showError(""); // only clear our own error, not a failed switch
   } catch (e) {
     if (e.status === 401) return showLogin();
-    showError(`Could not read the services: ${e.message}`);
+    showError(`Could not read the services: ${e.message}`, true);
   }
 }
 

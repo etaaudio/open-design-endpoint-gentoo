@@ -1,0 +1,6 @@
+# DS3231 real time clock, kept in UTC.
+# Boot: set the system clock from the RTC. Shutdown: save the system clock to it.
+clock="UTC"
+clock_hctosys="YES"
+clock_systohc="YES"
+clock_args=""

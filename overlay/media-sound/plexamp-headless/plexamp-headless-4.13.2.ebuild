@@ -3,7 +3,6 @@
 
 EAPI=8
 
-inherit systemd
 
 # Plexamp's native module (treble.node) is built for Node 20 (module ABI 115);
 # ::gentoo only carries newer Node, so bundle the official Node 20 build.
@@ -37,7 +36,7 @@ src_install() {
 	rm -rf "${ED}"/opt/plexamp/node/{include,share} || die
 
 	dosbin "${FILESDIR}"/plexamp-setup
-	systemd_dounit "${FILESDIR}"/plexamp.service
+	newinitd "${FILESDIR}"/plexamp.initd plexamp
 }
 
 pkg_postinst() {

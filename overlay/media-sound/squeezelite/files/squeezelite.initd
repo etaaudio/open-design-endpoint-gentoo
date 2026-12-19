@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+# Squeezelite player for Lyrion Music Server
+
+description="Squeezelite player for Lyrion Music Server"
+supervisor=supervise-daemon
+command=/usr/bin/squeezelite
+# -C 5: release the DAC 5 s after playback stops, so other endpoints can use it
+command_args="-n ${SQUEEZELITE_NAME:-$(cat /proc/sys/kernel/hostname)} -C 5 ${SQUEEZELITE_OPTS}"
+command_user="squeezelite"
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=5
+# real-time audio threads without root
+rc_ulimit="${rc_ulimit:--r 95 -l unlimited}"
+
+depend() {
+	need net
+	after alsasound
+}

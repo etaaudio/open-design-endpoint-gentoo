@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+# Tune Bridge: OAAT endpoint for Tune music servers
+
+description="Tune Bridge OAAT audio endpoint"
+supervisor=supervise-daemon
+command=/usr/bin/tune-bridge
+command_args="endpoint ${TUNE_BRIDGE_OPTS}"
+command_user="tune-bridge"
+supervise_daemon_args="--env HOME=/var/lib/tune-bridge"
+output_logger="logger -t ${RC_SVCNAME} -p daemon.info"
+error_logger="logger -t ${RC_SVCNAME} -p daemon.err"
+respawn_delay=3
+rc_ulimit="${rc_ulimit:--r 95 -l unlimited}"
+
+depend() {
+	need net
+	after alsasound avahi-daemon
+}
+
+start_pre() {
+	checkpath -d -m 0750 -o tune-bridge:tune-bridge /var/lib/tune-bridge
+}
