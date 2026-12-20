@@ -349,7 +349,7 @@ function perfFields(p) {
     sel("governor", "CPU governor", p.governors,
       "How the clock speed follows the load. Performance avoids speed changes while playing; it runs warmer."),
     sel("irq_core", "Network and USB interrupts", [["", "Kernel default (core 0)"], ...[0, 1, 2, 3].map((c) => [String(c), `Core ${c}`])],
-      "The core that handles Ethernet and USB interrupts. On a Pi 4 the USB ones can't move (behind PCIe); Ethernet's can."),
+      "The core that handles Ethernet and USB interrupts. On a Pi 4 or 5 the USB ones can't move (behind PCIe); Ethernet's can."),
     el("h3", { className: "group", textContent: "Cores" }),
     sel("cores", "Cores in use", [["4", "All 4"], ["3", "3 (core 3 parked)"], ["2", "2 (cores 2–3 parked)"], ["1", "1 (cores 1–3 parked)"]],
       "Parked cores are switched off: less heat and power, less to go wrong. Needs a restart of the Pi."),

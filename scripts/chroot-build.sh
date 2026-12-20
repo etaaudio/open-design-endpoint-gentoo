@@ -62,7 +62,10 @@ cargo_template media-sound/librespot librespot-0.8.0.ebuild \
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)
 log "Writing overlay Manifests"
-for e in "$OVERLAY"/*/*/*.ebuild; do
+# ODE's overlay, and the ETA repo's packaging/gentoo (its Manifest has no entry for the
+# release tarball, and emerge refuses to fetch without one)
+for e in "$OVERLAY"/*/*/*.ebuild /var/db/repos/eta/*/*/*.ebuild; do
+	[ -e "$e" ] || continue
 	ebuild "$e" manifest >/dev/null
 done
 
@@ -71,34 +74,35 @@ log "Updating @world"
 emerge --update --deep --newuse --with-bdeps=y --quiet-build @world
 
 # The stage3 itself is built for generic ARMv8. Rebuild every package that wasn't
-# compiled with make.conf's -mcpu=cortex-a72 (Gentoo records each package's CFLAGS),
-# so the whole system on the card is built for the Pi 4. Cached builds (PKGDIR) make
+# compiled with make.conf's -mcpu (Gentoo records each package's CFLAGS), so the
+# whole system on the card is built for this board's CPU ($MCPU). Cached builds (PKGDIR) make
 # this an install, not a compile, after the first time.
-log "Compiling the whole system for the Cortex-A72"
+log "Compiling the whole system for the $MCPU"
 not_a72() {   # installed packages not compiled for the A72, as cat/pkg:slot
-	python3 - <<'PYEOF'
-import portage
+	MCPU="$MCPU" python3 - <<'PYEOF'
+import os, portage
 vdb = portage.db[portage.root]["vartree"].dbapi
 for cpv in sorted(vdb.cpv_all()):
     cflags, slot = vdb.aux_get(cpv, ["CFLAGS", "SLOT"])
-    if cflags.strip() and "-mcpu=cortex-a72" not in cflags:
+    if cflags.strip() and f"-mcpu={os.environ['MCPU']}" not in cflags:
         print(f"{portage.cpv_getkey(cpv)}:{slot.split('/')[0]}")
 PYEOF
 }
 generic=$(not_a72)
 if [ -n "$generic" ]; then
-	echo "  $(echo "$generic" | wc -l) packages to build for the A72"
+	echo "  $(echo "$generic" | wc -l) packages to build for the $MCPU"
 	# shellcheck disable=SC2086
 	emerge --oneshot --quiet-build $generic
 fi
 left=$(not_a72)
-echo "  packages not built for the A72: $(printf '%s' "$left" | grep -c . || true)"
+echo "  packages not built for the $MCPU: $(printf '%s' "$left" | grep -c . || true)"
 [ -z "$left" ] || printf '    %s\n' $left
 
 # ---------------------------------------------------------------- kernel
-# Our own kernel: the Raspberry Pi Foundation's source (bcm2711_defconfig, the Pi 4),
+# Our own kernel: the Raspberry Pi Foundation's source ($DEFCONFIG for this board),
 # fully preemptible (PREEMPT_RT, in mainline since 6.12) for steady audio latency,
-# 1000 Hz tick, compiled for the Cortex-A72. Cached by source version and config, so
+# 1000 Hz tick, compiled for the board's CPU. The Pi 5 kernel uses 4K pages (its
+# defconfig has 16K), which some closed-source endpoints still assume. Cached by source version and config, so
 # a rebuild only recompiles it when one of those changes.
 log "Building the real-time kernel"
 emerge --noreplace --quiet-build sys-kernel/raspberrypi-sources sys-devel/bc app-alternatives/lex \
@@ -108,22 +112,23 @@ KSRC=$(ls -d /usr/src/linux-*raspberrypi* | sort -V | tail -n1)
 KFRAG='
 -d PREEMPT_NONE -d PREEMPT_VOLUNTARY -d PREEMPT -d PREEMPT_DYNAMIC -e EXPERT -e PREEMPT_RT
 -d HZ_100 -d HZ_250 -d HZ_300 -e HZ_1000 --set-val HZ 1000
---set-str LOCALVERSION -v8-ode-rt -d LOCALVERSION_AUTO
+--set-str LOCALVERSION '"$KLOCAL"' -d LOCALVERSION_AUTO
+-d ARM64_16K_PAGES -d ARM64_64K_PAGES -e ARM64_4K_PAGES
 '
-KCFLAGS="-mcpu=cortex-a72"
+KCFLAGS="-mcpu=$MCPU"
 KEY=$(printf '%s\n%s\n%s\n' "${KSRC##*/}" "$KFRAG" "$KCFLAGS" | sha256sum | cut -c1-16)
-KCACHE=/var/cache/binpkgs/kernel/ode-rt-$KEY.tar
+KCACHE=/var/cache/binpkgs/kernel/ode-rt-$BOARD-$KEY.tar
 if [ -f "$KCACHE" ]; then
 	echo "  cached: ${KSRC##*/} ($KEY)"
 	tar -C / -xpf "$KCACHE"
 else
 	cd "$KSRC"
 	make -s mrproper
-	make -s bcm2711_defconfig
+	make -s "$DEFCONFIG"
 	# shellcheck disable=SC2086
 	./scripts/config $KFRAG
 	make -s olddefconfig
-	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y; do
+	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y CONFIG_ARM64_4K_PAGES=y; do
 		grep -qx "$want" .config || { echo "kernel config lacks $want" >&2; exit 1; }
 	done
 	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs
@@ -131,17 +136,18 @@ else
 	rm -rf "/lib/modules/$KREL"
 	make -s INSTALL_MOD_STRIP=1 modules_install
 	rm -f "/lib/modules/$KREL/build" "/lib/modules/$KREL/source"
-	cp arch/arm64/boot/Image /boot/kernel8.img
-	cp arch/arm64/boot/dts/broadcom/bcm2711-*.dtb /boot/
+	cp arch/arm64/boot/Image "/boot/$KIMG"
+	cp arch/arm64/boot/dts/broadcom/"$DTB"-*.dtb /boot/
 	mkdir -p /boot/overlays
 	cp arch/arm64/boot/dts/overlays/*.dtbo /boot/overlays/
 	[ -f arch/arm64/boot/dts/overlays/README ] && cp arch/arm64/boot/dts/overlays/README /boot/overlays/
 	cp .config "/boot/config-$KREL"
 	echo "$KREL" > /usr/share/rpi-audio/kernel.release
 	mkdir -p "${KCACHE%/*}"
-	rm -f "${KCACHE%/*}"/ode-rt-*.tar
-	tar -C / -cpf "$KCACHE" boot/kernel8.img boot/overlays "lib/modules/$KREL" \
-		usr/share/rpi-audio/kernel.release "boot/config-$KREL" $(cd / && ls boot/bcm2711-*.dtb)
+	rm -f "${KCACHE%/*}"/ode-rt-"$BOARD"-*.tar
+	# shellcheck disable=SC2046
+	tar -C / -cpf "$KCACHE" "boot/$KIMG" boot/overlays "lib/modules/$KREL" \
+		usr/share/rpi-audio/kernel.release "boot/config-$KREL" $(cd / && ls boot/"$DTB"-*.dtb)
 	make -s clean
 	cd /
 fi
@@ -175,7 +181,7 @@ cat > /etc/os-release <<OSREL
 NAME="ODE"
 ID=ode
 ID_LIKE=gentoo
-PRETTY_NAME="ODE (free audio OS for the Raspberry Pi 4)"
+PRETTY_NAME="ODE (free audio OS for the $BOARD_NAME)"
 VERSION_ID=$(date -u +%Y%m%d)
 ANSI_COLOR="38;2;199;194;245"
 OSREL
@@ -205,10 +211,19 @@ rc-update add dbus default
 rc-update add avahi-daemon default
 rc-update add chronyd default
 rc-update add sysklogd default
-# No RTC on the Pi 4: rpi-persist keeps the time across reboots (see its init script),
-# chrony sets it from the network. hwclock would only fail looking for /dev/rtc0.
+# Time. The Pi 4 has no RTC: rpi-persist keeps the time across reboots (see its init
+# script) and chrony sets it from the network; hwclock would only fail on /dev/rtc0.
+# The Pi 5 has one built in (it keeps time across power-off with the battery fitted):
+# hwclock reads it at boot, and chrony keeps it right.
 rc-update del swclock boot 2>/dev/null || true
-rc-update del hwclock boot 2>/dev/null || true
+if [ "$BOARD" = rpi5 ]; then
+	rc-update add hwclock boot
+	printf 'clock="UTC"\nclock_hctosys="YES"\nclock_systohc="YES"\n' > /etc/conf.d/hwclock
+	grep -qx rtcsync /etc/chrony/chrony.conf || echo rtcsync >> /etc/chrony/chrony.conf
+else
+	rc-update del hwclock boot 2>/dev/null || true
+fi
+echo "$BOARD_NAME" > /usr/share/rpi-audio/board
 rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ODE_DATA
 
 # ETA: the package wrote /etc/eta-rx.conf for this build machine (its port and sound

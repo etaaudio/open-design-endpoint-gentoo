@@ -1,6 +1,5 @@
-# Raspberry Pi 4, Gentoo arm64 audio endpoint
+# ODE: Raspberry Pi 4 / Pi 5, Gentoo arm64 audio endpoint
 arm_64bit=1
-kernel=kernel8.img
 # RAM boot: this initramfs copies the system (ODE_SYSTEM/root.sqfs) into RAM
 initramfs initramfs8 followkernel
 
@@ -18,4 +17,10 @@ dtparam=i2c_arm=on
 #dtoverlay=iqaudio-dacplus
 
 [pi4]
+kernel=kernel8.img
 arm_boost=1
+
+[pi5]
+kernel=kernel_2712.img
+
+[all]

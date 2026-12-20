@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the Raspberry Pi 4
+# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the Raspberry Pi 4 or 5 (BOARD=rpi4|rpi5)
 # real time clock and a set of network audio endpoints.
 #
 # Run as root on an arm64 Linux host (GitHub's ubuntu-24.04-arm runner, a Pi 5, an
@@ -37,6 +37,18 @@ DATA_MB=${DATA_MB:-64}
 MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
 ETA_VERSION=${ETA_VERSION:-0.4.5}
 BOOT_MB=256
+
+# One image per board, each compiled for its own CPU and with its own kernel.
+BOARD=${BOARD:-rpi4}
+case $BOARD in
+rpi4) BOARD_NAME="Raspberry Pi 4"; MCPU=cortex-a72; DEFCONFIG=bcm2711_defconfig
+      KIMG=kernel8.img; KLOCAL=-v8-ode-rt; DTB=bcm2711
+      BOOT_FILES="kernel8.img start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
+rpi5) BOARD_NAME="Raspberry Pi 5"; MCPU=cortex-a76; DEFCONFIG=bcm2712_defconfig
+      KIMG=kernel_2712.img; KLOCAL=-2712-ode-rt; DTB=bcm2712
+      BOOT_FILES="kernel_2712.img bcm2712-rpi-5-b.dtb" ;;   # the Pi 5 boots from its EEPROM
+*) printf 'BOARD must be rpi4 or rpi5\n' >&2; exit 1 ;;
+esac
 
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -87,6 +99,8 @@ fi
 log "Installing Portage configuration and overlays"
 cp -a "$HERE/config/portage/." "$ROOT/etc/portage/"
 sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l${JOBS}\"/" "$ROOT/etc/portage/make.conf"
+# compile for this board's CPU (make.conf is written for the Pi 4's Cortex-A72)
+sed -i "s/cortex-a72/${MCPU}/g; s/^# Raspberry Pi 4 (Cortex-A72)/# ${BOARD_NAME} (${MCPU})/" "$ROOT/etc/portage/make.conf"
 
 rm -rf "$ROOT/var/db/repos/rpi4-audio"
 mkdir -p "$ROOT/var/db/repos"
@@ -123,6 +137,8 @@ chroot "$ROOT" /usr/bin/env -i \
 	ADMIN_PASSWORD="$ADMIN_PASSWORD" SSH_AUTHORIZED_KEY="$SSH_AUTHORIZED_KEY" \
 	WEB_PASSWORD="$WEB_PASSWORD" ENABLED_ENDPOINTS="$ENABLED_ENDPOINTS" \
 	KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" \
+	BOARD="$BOARD" BOARD_NAME="$BOARD_NAME" MCPU="$MCPU" DEFCONFIG="$DEFCONFIG" \
+	KIMG="$KIMG" KLOCAL="$KLOCAL" DTB="$DTB" \
 	/bin/bash /root/chroot-build.sh
 
 cleanup; MOUNTS=()
@@ -131,7 +147,7 @@ rm -f "$ROOT/root/chroot-build.sh"
 # ---------------------------------------------------------------- 4. boot files, initramfs
 log "Writing boot configuration"
 DISKID=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
-for f in kernel8.img start4.elf fixup4.dat bcm2711-rpi-4-b.dtb overlays/hifiberry-dacplus.dtbo; do
+for f in $BOOT_FILES overlays/hifiberry-dacplus.dtbo; do
 	[ -e "$ROOT/boot/$f" ] || die "missing /boot/$f: the kernel or firmware package did not install it"
 done
 install -m 0644 "$HERE/boot/config.txt" "$ROOT/boot/config.txt"
@@ -178,7 +194,7 @@ mkfs.ext4 -q -L ODE_SYSTEM -m 0 -E root_owner=0:0 -d "$IMG_DIR/system" "$IMG_DIR
 truncate -s "${DATA_MB}M" "$IMG_DIR/data.img"
 mkfs.ext4 -q -L ODE_DATA -m 0 -E root_owner=0:0 -d "$IMG_DIR/data" "$IMG_DIR/data.img"
 
-NAME=ode-rpi4-$(date -u +%Y%m%d)
+NAME=ode-$BOARD-$(date -u +%Y%m%d)
 DISK=$OUT/$NAME.img
 rm -f "$DISK" "$DISK.xz"
 truncate -s $(( 1 + BOOT_MB + SYSTEM_MB + DATA_MB ))M "$DISK"

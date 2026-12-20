@@ -31,7 +31,7 @@ CMDLINE = ROOT / "boot/cmdline.txt"
 CGROUP = SYS / "fs/cgroup"
 RAM_ROOT = Path(os.environ.get("AUDIO_WEB_RAMROOT", "/mnt/rpi-ram"))
 
-NCORES = 4   # Raspberry Pi 4
+NCORES = 4   # Raspberry Pi 4 and 5
 # ETA's receiver pins its own polling thread (poll_cpu in its config): never touch it
 SELF_PINNED = {"eta"}
 CMDLINE_KEYS = ("maxcpus", "isolcpus", "nohz_full", "rcu_nocbs")

@@ -1,4 +1,4 @@
-name: Build ODE image (Pi 4)
+name: Build ODE images (Pi 4, Pi 5)
 
 on:
   workflow_dispatch:
@@ -12,46 +12,37 @@ on:
 permissions:
   contents: write
 
-# Everything is compiled for the Pi 4 (Cortex-A72). A first build from an empty cache
-# can need more than one 6 h runner, so it runs in passes: each saves what it compiled,
-# the next picks up from there, and the first one to finish makes the image.
+# One image per board, each compiled for its own CPU (Pi 4: Cortex-A72, Pi 5: A76)
+# with its own real-time kernel. The boards build side by side; see build-board.yml.
 jobs:
-  pass1:
-    uses: ./.github/workflows/build-pass.yml
+  rpi4:
+    uses: ./.github/workflows/build-board.yml
     with:
+      board: rpi4
       hostname: ${{ inputs.hostname || 'ode' }}
-      pass: 1
     secrets: inherit
-  pass2:
-    needs: pass1
-    if: always() && needs.pass1.outputs.timedout == 'true'
-    uses: ./.github/workflows/build-pass.yml
+  rpi5:
+    uses: ./.github/workflows/build-board.yml
     with:
+      board: rpi5
       hostname: ${{ inputs.hostname || 'ode' }}
-      pass: 2
-    secrets: inherit
-  pass3:
-    needs: [pass1, pass2]
-    if: always() && needs.pass2.outputs.timedout == 'true'
-    uses: ./.github/workflows/build-pass.yml
-    with:
-      hostname: ${{ inputs.hostname || 'ode' }}
-      pass: 3
     secrets: inherit
 
   release:
-    needs: [pass1, pass2, pass3]
+    needs: [rpi4, rpi5]
     if: always()
     runs-on: ubuntu-24.04-arm
     steps:
-      - name: Did a pass make the image?
-        if: needs.pass1.outputs.built != 'true' && needs.pass2.outputs.built != 'true' && needs.pass3.outputs.built != 'true'
+      - name: Which images were made?
         run: |
-          echo "::error::No pass finished the image; see the passes' Build logs."
-          exit 1
+          echo "Pi 4: ${{ needs.rpi4.outputs.built }}   Pi 5: ${{ needs.rpi5.outputs.built }}"
+          if [ "${{ needs.rpi4.outputs.built }}" != true ] && [ "${{ needs.rpi5.outputs.built }}" != true ]; then
+            echo "::error::No image was finished; see the passes' Build logs."; exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
-          name: ode-rpi4
+          pattern: ode-*
+          merge-multiple: true
           path: out
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
