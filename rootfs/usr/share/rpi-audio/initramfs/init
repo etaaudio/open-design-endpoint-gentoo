@@ -1,16 +1,16 @@
 #!/bin/sh
-# ETA Audio initramfs: copy the whole system into RAM and boot it from there.
+# ODE initramfs: copy the whole system into RAM and boot it from there.
 #
-#   ETA_SYSTEM partition  root.sqfs (the read-only system) + root.sqfs.sha256
-#   ETA_DATA   partition  persist.tar (saved settings: /etc, /var/lib, /home ...)
+#   ODE_SYSTEM partition  root.sqfs (the read-only system) + root.sqfs.sha256
+#   ODE_DATA   partition  persist.tar (saved settings: /etc, /var/lib, /home ...)
 #
 # 1. copy root.sqfs into a tmpfs and check its checksum, then let go of the card
 # 2. unpack the saved settings into the RAM overlay's upper layer
 # 3. root = overlay(lower: squashfs in RAM, upper: tmpfs) -> switch_root
 #
-# Kernel command line: eta.system=LABEL=... eta.data=LABEL=... (defaults below),
-# eta.mode=ram|disk (disk: run the squashfs from the card, still with a RAM
-# overlay), eta.shell (stop in a shell before switching root).
+# Kernel command line: ode.system=LABEL=... ode.data=LABEL=... (defaults below),
+# ode.mode=ram|disk (disk: run the squashfs from the card, still with a RAM
+# overlay), ode.shell (stop in a shell before switching root).
 PATH=/bin
 export PATH
 busybox mount -t proc proc /proc
@@ -18,7 +18,7 @@ busybox mount -t sysfs sys /sys
 busybox mount -t devtmpfs dev /dev
 busybox --install -s /bin
 
-msg() { echo "eta-ram: $*"; }
+msg() { echo "ode-ram: $*"; }
 rescue() {
 	msg "$*"
 	msg "dropping to a shell; fix it, then 'exit' to retry or power off"
@@ -26,13 +26,13 @@ rescue() {
 	exec /init
 }
 
-SYSTEM=LABEL=ETA_SYSTEM DATA=LABEL=ETA_DATA MODE=ram SHELL_STOP=
+SYSTEM=LABEL=ODE_SYSTEM DATA=LABEL=ODE_DATA MODE=ram SHELL_STOP=
 for arg in $(cat /proc/cmdline); do
 	case $arg in
-	eta.system=*) SYSTEM=${arg#eta.system=} ;;
-	eta.data=*) DATA=${arg#eta.data=} ;;
-	eta.mode=*) MODE=${arg#eta.mode=} ;;
-	eta.shell) SHELL_STOP=1 ;;
+	ode.system=*) SYSTEM=${arg#ode.system=} ;;
+	ode.data=*) DATA=${arg#ode.data=} ;;
+	ode.mode=*) MODE=${arg#ode.mode=} ;;
+	ode.shell) SHELL_STOP=1 ;;
 	esac
 done
 
@@ -111,7 +111,7 @@ if [ "$MODE" = disk ]; then
 	mkdir -p /newroot/mnt/rpi-ram/system
 	mount --move /system /newroot/mnt/rpi-ram/system
 fi
-[ -n "$SHELL_STOP" ] && rescue "eta.shell: stopped before switch_root (/newroot is ready)"
+[ -n "$SHELL_STOP" ] && rescue "ode.shell: stopped before switch_root (/newroot is ready)"
 
 umount /proc /sys
 mount --move /dev /newroot/dev

@@ -1,7 +1,7 @@
 # Raspberry Pi 4, Gentoo arm64 audio endpoint
 arm_64bit=1
 kernel=kernel8.img
-# RAM boot: this initramfs copies the system (ETA_SYSTEM/root.sqfs) into RAM
+# RAM boot: this initramfs copies the system (ODE_SYSTEM/root.sqfs) into RAM
 initramfs initramfs8 followkernel
 
 # Headless: no KMS overlay and no onboard audio, so the only ALSA card is your

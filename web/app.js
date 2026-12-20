@@ -1,6 +1,6 @@
 "use strict";
 
-// ETA Audio control panel: a sidebar of tabs, one per endpoint plus System. Each
+// ODE control panel: a sidebar of tabs, one per endpoint plus System. Each
 // endpoint's tab carries its on/off switch and status; the selected tab shows all
 // of that endpoint's options in one panel.
 
@@ -936,7 +936,7 @@ async function start() {
   try {
     const s = await api("/api/session");
     $("host").textContent = s.hostname;
-    document.title = `${s.hostname} · ETA Audio`;
+    document.title = `${s.hostname} · ODE`;
     defaultPassword = s.defaultPassword;
     if (s.authenticated) showApp();
     else showLogin(s.passwordSet ? "" : "No password is set. Run rpi-audio-web-passwd over SSH.");

@@ -35,7 +35,7 @@ src_install() {
 	keepdir /etc/rpi-audio
 
 	insinto /usr/share/rpi-audio-web
-	doins "${FILESDIR}"/{index.html,app.js,app.css,endpoints.json,eta-lockup.svg,eta-icon.svg}
+	doins "${FILESDIR}"/{index.html,app.js,app.css,endpoints.json,ode-lockup.svg,ode-icon.svg}
 	insinto /usr/share/rpi-audio-web/vendor
 	doins "${FILESDIR}"/vendor/{xterm.js,xterm.css,addon-fit.js,LICENSE.xterm}
 

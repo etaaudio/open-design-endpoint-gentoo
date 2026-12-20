@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-# The system runs from RAM; this keeps settings on the ETA_DATA partition.
+# The system runs from RAM; this keeps settings on the ODE_DATA partition.
 # Saves when something changed (checked every few minutes) and at shutdown.
 # It is in the boot runlevel, so it stops after every endpoint has stopped.
 

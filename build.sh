@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a Gentoo arm64 (OpenRC) SD card image for the Raspberry Pi 4 with a DS3231
+# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the Raspberry Pi 4 with a DS3231
 # real time clock and a set of network audio endpoints.
 #
 # Run as root on an arm64 Linux host (GitHub's ubuntu-24.04-arm runner, a Pi 5, an
@@ -10,14 +10,14 @@
 #   JOBS                 parallel jobs (default: nproc)
 #   WORK                 scratch dir (default: ./work)        binpkgs/ and distfiles/ in it are reused
 #   OUT                  output dir  (default: ./out)
-#   IMAGE_HOSTNAME       hostname, also the name every endpoint announces (default: gentoo-audio)
+#   IMAGE_HOSTNAME       hostname, also the name every endpoint announces (default: ode)
 #   ADMIN_USER           login user in wheel+audio (default: audio)
 #   ADMIN_PASSWORD       its password, expired on first login (default: audio)
 #   SSH_AUTHORIZED_KEY   an SSH public key for ADMIN_USER
 #   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "eta-rx roonbridge" (default: eta-rx)
 #   WEB_PASSWORD         control panel password, flagged as a default to change (default: ADMIN_PASSWORD)
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image; it then sits in RAM too (default: 0)
-#   DATA_MB              initial size of the ETA_DATA settings partition; it grows on first boot (default: 64)
+#   DATA_MB              initial size of the ODE_DATA settings partition; it grows on first boot (default: 64)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
 set -euo pipefail
 
@@ -26,7 +26,7 @@ WORK=${WORK:-$HERE/work}
 OUT=${OUT:-$HERE/out}
 ROOT=$WORK/rootfs
 JOBS=${JOBS:-$(nproc)}
-IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-gentoo-audio}
+IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-ode}
 ADMIN_USER=${ADMIN_USER:-audio}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
 WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
@@ -137,8 +137,8 @@ install -m 0644 "$HERE/boot/cmdline.txt" "$ROOT/boot/cmdline.txt"
 # the system runs from RAM (see the initramfs); nothing is mounted from the card.
 # /boot can be mounted by hand to change config.txt.
 cat > "$ROOT/etc/fstab" <<EOF
-# The system runs from RAM: the initramfs copies ETA_SYSTEM/root.sqfs into RAM and
-# rpi-persist keeps settings on ETA_DATA. Nothing here is mounted at boot.
+# The system runs from RAM: the initramfs copies ODE_SYSTEM/root.sqfs into RAM and
+# rpi-persist keeps settings on ODE_DATA. Nothing here is mounted at boot.
 # <fs>          <mountpoint>  <type>  <opts>                              <dump> <pass>
 LABEL=BOOT      /boot         vfat    noauto,noatime,umask=0077            0 0
 EOF
@@ -150,8 +150,8 @@ rm -f "$ROOT/etc/resolv.conf"   # dhcpcd writes it at boot
 
 # ---------------------------------------------------------------- 5. disk image
 # p1 BOOT (FAT32): firmware, kernel, initramfs
-# p2 ETA_SYSTEM (ext4): root.sqfs, the whole system, copied into RAM at boot
-# p3 ETA_DATA (ext4): saved settings (persist.tar); grows to fill the card on first boot
+# p2 ODE_SYSTEM (ext4): root.sqfs, the whole system, copied into RAM at boot
+# p3 ODE_DATA (ext4): saved settings (persist.tar); grows to fill the card on first boot
 log "Assembling the SD card image"
 IMG_DIR=$WORK/img
 rm -rf "$IMG_DIR"
@@ -171,11 +171,11 @@ log "root.sqfs: ${SQFS_MB} MB (this much RAM holds the system)"
 # room for a second root.sqfs during a future in-place update
 SYSTEM_MB=$(( SQFS_MB * 2 + 64 ))
 truncate -s "${SYSTEM_MB}M" "$IMG_DIR/system.img"
-mkfs.ext4 -q -L ETA_SYSTEM -m 0 -E root_owner=0:0 -d "$IMG_DIR/system" "$IMG_DIR/system.img"
+mkfs.ext4 -q -L ODE_SYSTEM -m 0 -E root_owner=0:0 -d "$IMG_DIR/system" "$IMG_DIR/system.img"
 truncate -s "${DATA_MB}M" "$IMG_DIR/data.img"
-mkfs.ext4 -q -L ETA_DATA -m 0 -E root_owner=0:0 -d "$IMG_DIR/data" "$IMG_DIR/data.img"
+mkfs.ext4 -q -L ODE_DATA -m 0 -E root_owner=0:0 -d "$IMG_DIR/data" "$IMG_DIR/data.img"
 
-NAME=gentoo-rpi4-audio-$(date -u +%Y%m%d)
+NAME=ode-rpi4-$(date -u +%Y%m%d)
 DISK=$OUT/$NAME.img
 rm -f "$DISK" "$DISK.xz"
 truncate -s $(( 1 + BOOT_MB + SYSTEM_MB + DATA_MB ))M "$DISK"

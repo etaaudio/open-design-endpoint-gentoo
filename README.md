@@ -1,6 +1,6 @@
-# Gentoo audio endpoint for the Raspberry Pi 4
+# ODE: a free audio OS for the Raspberry Pi 4
 
-This builds an SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), the Raspberry Pi kernel and firmware, a DS3231 real time clock, and these network audio endpoints:
+ODE is a network audio endpoint OS, built on Gentoo. This builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), the Raspberry Pi kernel and firmware, a DS3231 real time clock, and these network audio endpoints:
 
 | Tile | Package | OpenRC service | Source |
 |---|---|---|---|
@@ -28,9 +28,9 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 
 ## First boot
 
-1. Flash `gentoo-rpi4-audio-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
+1. Flash `ode-rpi4-*.img.xz` with Raspberry Pi Imager or `xz -dc … | dd`.
 2. Boot it on wired Ethernet. The settings partition grows to fill the card on first boot.
-3. Log in with `ssh audio@gentoo-audio.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
+3. Log in with `ssh audio@ode.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
 4. ETA needs no setup: connect the Pi's Ethernet port toward the sender and plug in the DAC. Each time ETA starts, `eta-autoconfig` finds the port (eth0) and the DAC (a USB DAC, then a DAC HAT, else the Pi's own output) with ETA's own `eta-setup` detection and writes `/etc/eta-rx.conf`, so a DAC plugged in later is picked up when ETA restarts. To keep a hand-edited `/etc/eta-rx.conf`, delete its first line (the "automatic config" marker). `eta-setup check` over SSH says what is wrong if it doesn't play.
 
 ## Runs from RAM
@@ -40,24 +40,24 @@ At boot the whole system is copied into RAM and the SD card is no longer read. T
 | Partition | Contents |
 |---|---|
 | `BOOT` (FAT32, 256 MB) | firmware, kernel, `initramfs8`, `config.txt` |
-| `ETA_SYSTEM` (ext4) | `root.sqfs`: the whole system, compressed (xz) and read-only, plus its checksum |
-| `ETA_DATA` (ext4) | `persist.tar` (and `persist.tar.old`): your settings; grows to fill the card on first boot |
+| `ODE_SYSTEM` (ext4) | `root.sqfs`: the whole system, compressed (xz) and read-only, plus its checksum |
+| `ODE_DATA` (ext4) | `persist.tar` (and `persist.tar.old`): your settings; grows to fill the card on first boot |
 
 1. The initramfs copies `root.sqfs` into RAM, checks it against `root.sqfs.sha256`, and unmounts the card. If the Pi doesn't have enough free RAM for the image plus at least 256 MB (or a third of RAM), it runs the image from the card instead and says so on the console.
 2. It unpacks your saved settings into a RAM layer on top of the image (overlayfs), then starts the system from that.
-3. Everything written while running stays in RAM. `rpi-persist` writes your settings back to `ETA_DATA`: right after a change in the control panel (switches, settings, password), every 10 minutes if anything else changed, and at shutdown. It writes only when something really changed, as one file plus the previous copy.
+3. Everything written while running stays in RAM. `rpi-persist` writes your settings back to `ODE_DATA`: right after a change in the control panel (switches, settings, password), every 10 minutes if anything else changed, and at shutdown. It writes only when something really changed, as one file plus the previous copy.
 
 What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and librespot's cache, minus things that are not settings (DHCP leases, clock drift, logs, caches). What is not kept: logs (capped at 4 MB in RAM), and anything installed with `emerge`: the system is an appliance, so new packages go into the next image.
 
 - `rpi-persist status` shows the boot mode and when settings were last saved; `sudo rpi-persist save` saves now.
 - After changing your SSH password, run `sudo rpi-persist save` (or wait 10 minutes) before pulling the power.
 - `/boot` is not mounted. To edit `config.txt`: `sudo mount /boot`, edit, `sudo umount /boot`.
-- Kernel command line: `eta.mode=disk` runs the image from the card; `eta.shell` stops in a shell just before the system starts.
+- Kernel command line: `ode.mode=disk` runs the image from the card; `ode.shell` stops in a shell just before the system starts.
 - The image size (and so the RAM it takes) is printed at the end of the build. The Gentoo package tree is left out by default; `KEEP_PORTAGE_TREE=1` keeps it, in RAM.
 
 ## Control panel
 
-Open `http://gentoo-audio.local/` (or the Pi's IP address) from any device on your network. A sidebar on the left lists every endpoint with its status and its own on/off switch, plus System at the bottom. Selecting one opens all of its options in one panel on the right, with its status, Restart, and a Save / Undo bar. A gold dot next to a name means unsaved changes. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
+Open `http://ode.local/` (or the Pi's IP address) from any device on your network. A sidebar on the left lists every endpoint with its status and its own on/off switch, plus System at the bottom. Selecting one opens all of its options in one panel on the right, with its status, Restart, and a Save / Undo bar. A gold dot next to a name means unsaved changes. On means the OpenRC service is in the default runlevel and running now; off stops it and takes it out of the runlevel. If an endpoint fails to start, the switch goes back to off and the page shows the error.
 
 Nothing loads before you log in: the panel serves only its login page (the terminal's files and every setting need a login). After that, each tab reads its settings only when you open it, or when its endpoint is on; the 5-second refresh re-reads only the tab that's open, and the monitor, network status and terminal run only while their tab is open. Endpoints you switched on still start at boot, so they play without anyone logged in.
 
@@ -99,7 +99,7 @@ The **System** tab shows the network as it is now (each port's address, link spe
   Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
 
-The panel uses the ETA logo and colours (indigo, lavender and gold) from [etaaudio/ETA](https://github.com/etaaudio/ETA) `docs/images/logo`. The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ETA wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
+The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in ETA's colours (indigo, lavender and gold, from [etaaudio/ETA](https://github.com/etaaudio/ETA)); ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
 

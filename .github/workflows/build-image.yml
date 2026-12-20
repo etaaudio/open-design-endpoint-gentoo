@@ -5,7 +5,7 @@ on:
     inputs:
       hostname:
         description: Hostname (also the name every audio endpoint announces)
-        default: gentoo-audio
+        default: ode
   push:
     tags: ['v*']
 
@@ -41,7 +41,7 @@ jobs:
 
       - name: Build
         env:
-          IMAGE_HOSTNAME: ${{ inputs.hostname || 'gentoo-audio' }}
+          IMAGE_HOSTNAME: ${{ inputs.hostname || 'ode' }}
           SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}

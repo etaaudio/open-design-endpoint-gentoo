@@ -1,16 +1,16 @@
 #!/bin/sh
 # Keep settings across reboots on a system that runs from RAM.
 #
-#   rpi-persist save      write changed settings to the ETA_DATA partition
+#   rpi-persist save      write changed settings to the ODE_DATA partition
 #   rpi-persist status    show the boot mode and when settings were last saved
-#   rpi-persist grow      grow ETA_DATA to the end of the SD card (first boot)
+#   rpi-persist grow      grow ODE_DATA to the end of the SD card (first boot)
 #
 # Settings are the files changed in RAM under SAVE_PATHS. They are written as one
 # tar file, only when its checksum differs from the last one saved, so the card
 # is mounted and written rarely: when you change something, and at shutdown.
 set -euf   # -f: the exclude patterns below must reach tar unexpanded
 RAM=/mnt/rpi-ram
-DATA_LABEL=ETA_DATA
+DATA_LABEL=ODE_DATA
 SAVE_PATHS="etc var/lib var/roon var/cache/librespot home root"
 # changes that are not settings: leases, clock drift, seeds, logs, caches
 EXCLUDES="--exclude=etc/mtab --exclude=etc/resolv.conf --exclude=etc/adjtime

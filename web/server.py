@@ -59,8 +59,8 @@ STATIC = {  # path -> (file, content type)
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
-    "/eta-lockup.svg": ("eta-lockup.svg", "image/svg+xml"),
-    "/favicon.svg": ("eta-icon.svg", "image/svg+xml"),
+    "/ode-lockup.svg": ("ode-lockup.svg", "image/svg+xml"),
+    "/favicon.svg": ("ode-icon.svg", "image/svg+xml"),
     # the browser terminal (Performance tab), loaded only when a terminal is opened
     "/vendor/xterm.js": ("vendor/xterm.js", "text/javascript; charset=utf-8"),
     "/vendor/xterm.css": ("vendor/xterm.css", "text/css; charset=utf-8"),

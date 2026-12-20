@@ -70,7 +70,17 @@ id sendspin >/dev/null 2>&1 || useradd -r -d /var/lib/sendspin -s /sbin/nologin 
 # ---------------------------------------------------------------- system config
 log "Configuring the system"
 echo "$IMAGE_HOSTNAME" > /etc/hostname
-/usr/share/rpi-audio/make-banners.sh   # ETA-branded /etc/issue and /etc/motd
+/usr/share/rpi-audio/make-banners.sh   # ODE /etc/issue and /etc/motd
+# The system's name: ODE, built on Gentoo (ID_LIKE keeps tools that check for Gentoo working)
+rm -f /etc/os-release
+cat > /etc/os-release <<OSREL
+NAME="ODE"
+ID=ode
+ID_LIKE=gentoo
+PRETTY_NAME="ODE (free audio OS for the Raspberry Pi 4)"
+VERSION_ID=$(date -u +%Y%m%d)
+ANSI_COLOR="38;2;199;194;245"
+OSREL
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 printf '0.0 0 0.0\n0\nUTC\n' > /etc/adjtime
 sed -i 's/^keymap=.*/keymap="us"/' /etc/conf.d/keymaps
@@ -100,7 +110,7 @@ rc-update add sysklogd default
 # RTC: hwclock reads the DS3231 at boot and writes it back at shutdown (conf.d/hwclock)
 rc-update del swclock boot 2>/dev/null || true
 rc-update add hwclock boot
-rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ETA_DATA
+rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ODE_DATA
 
 # ETA: the package wrote /etc/eta-rx.conf for this build machine (its port and sound
 # card). Drop it: on the Pi, eta-autoconfig detects the port and DAC at every boot,
