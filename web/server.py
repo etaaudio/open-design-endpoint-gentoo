@@ -45,6 +45,8 @@ SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
 PASSWORD_FILE = STATE / "password"
 DEFAULT_MARKER = STATE / "password-is-default"
+THEME_FILE = STATE / "theme"
+THEMES = ("ode", "wireframe", "walnut", "studio")   # app.css; the first is the default
 SERVICE_USER = os.environ.get("AUDIO_WEB_USER", "rpi-audio-web")
 INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
 RUNLEVEL_DIR = Path(os.environ.get("AUDIO_WEB_RUNLEVEL", "/etc/runlevels/default"))
@@ -62,6 +64,7 @@ STATIC = {  # path -> (file, content type)
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/ode-lockup.svg": ("ode-lockup.svg", "image/svg+xml"),
     "/favicon.svg": ("ode-icon.svg", "image/svg+xml"),
     # the browser terminal (Performance tab), loaded only when a terminal is opened
@@ -101,6 +104,14 @@ def check_password(password: str) -> bool:
         return False
     got = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(iterations))
     return hmac.compare_digest(got.hex(), digest)
+
+
+def read_theme() -> str:
+    try:
+        t = THEME_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return THEMES[0]
+    return t if t in THEMES else THEMES[0]
 
 
 def write_password(password: str, default: bool = False) -> None:
@@ -426,6 +437,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "hostname": socket.gethostname(),
                 "defaultPassword": DEFAULT_MARKER.exists(),
                 "passwordSet": PASSWORD_FILE.exists(),
+                "theme": read_theme(),
             })
         if path == "/api/endpoints":
             if not self.authed():
@@ -539,6 +551,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 pass  # rpi-persist's periodic save picks it up
             SESSIONS.drop()  # log every other browser out
             return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": self.cookie(SESSIONS.create(), SESSION_TTL)})
+
+        if path == "/api/theme":
+            theme = data.get("theme")
+            if theme not in THEMES:
+                return self.error(HTTPStatus.BAD_REQUEST, "unknown theme")
+            tmp = THEME_FILE.with_suffix(".tmp")
+            tmp.write_text(theme + "\n", encoding="utf-8")
+            os.replace(tmp, THEME_FILE)
+            try:  # the system runs from RAM: put it on the card, without making the page wait
+                subprocess.Popen([*SVCCTL, "save"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass  # rpi-persist's periodic save picks it up
+            return self.send(HTTPStatus.OK, {"theme": theme})
 
         if path == "/api/performance":
             try:

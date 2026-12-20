@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ODE</title>
 <meta name="theme-color" content="#14122f">
+<script src="/theme.js"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
@@ -12,7 +13,7 @@
 <body>
 <header>
   <div class="brand">
-    <img src="/ode-lockup.svg" alt="ODE" width="190" height="46">
+    <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 634 154" width="190" height="46" role="img" aria-label="ODE"><g transform="translate(100,77) scale(1.0)"><g fill="none" stroke-linecap="round"><circle r="70" class="ring" stroke-width="3.45"/><circle r="44" class="ring" stroke-width="2.3" opacity="0.7"/><path d="M-90 0 C-70 -22 -48 -22 -28 0 S12 22 30 0 S70 -22 90 0" transform="scale(0.72)" class="wave" stroke-width="6.4"/></g></g><path fill-rule="evenodd" d="M244 77a56 48 0 1 0 112 0a56 48 0 1 0-112 0ZM261.5 77a38.5 32.8 0 1 0 77 0a38.5 32.8 0 1 0-77 0ZM380 29H424a56 48 0 0 1 0 96H380ZM397.4 44.2H424a38.5 32.8 0 0 1 0 65.6H397.4Z" class="word"/><path d="M243.44 125.0H343.9657142857143V109.77714285714285H260.85714285714283V83.17142857142858H334.36571428571426V67.94857142857143H260.85714285714283V44.22285714285714H342.5942857142857V29.0H243.44Z" transform="translate(260,0)" class="word"/></svg>
     <div class="titles">
       <h1>Audio endpoints</h1>
       <p class="host" id="host"></p>
@@ -164,6 +165,13 @@
         <p class="muted">Then open <strong class="tls-url2"></strong>. Plain <code>http://</code> keeps working, and
           moves to HTTPS by itself on a device that trusts the Pi.</p>
       </details>
+    </section>
+
+    <section class="netnow themesec" aria-label="Appearance">
+      <h3 class="group">Appearance</h3>
+      <p class="muted">How this panel looks, on every device that opens it. Saved on the Pi.</p>
+      <div class="theme-cards" id="theme-cards" role="radiogroup" aria-label="Theme"></div>
+      <p class="muted theme-msg" id="theme-msg"></p>
     </section>
 
     <section class="netnow updsec" aria-label="Updates">

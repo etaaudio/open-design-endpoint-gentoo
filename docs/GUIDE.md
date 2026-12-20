@@ -112,6 +112,10 @@ The **System** tab shows the network as it is now (each port's address, link spe
 
 The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in ETA's colours (indigo, lavender and gold, from [etaaudio/ETA](https://github.com/etaaudio/ETA)); ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
 
+## Appearance
+
+*System → Appearance* picks how the control panel looks: **ODE violet** (the default), **Wireframe** (ETA's site: black, cream and bronze line work), **Walnut** (warm minimal browns) or **Studio** (brass on a dotted grid). The choice is saved on the Pi (`/var/lib/rpi-audio-web/theme`), so every device that opens the panel sees it. The themes are in `web/app.css`.
+
 ## Updates
 
 *System → Updates* in the control panel. With **Check for updates once a day** on (the default), the panel fetches the newest release's manifest for this board, `ode-<board>-update.json`, and its signature. It shows a newer version when there is one. Nothing is downloaded or installed until you click **Install and restart**. With it off, the Pi doesn't contact the update server.

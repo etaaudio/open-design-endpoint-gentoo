@@ -49,6 +49,67 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// ------------------------------------------------------------------ themes (System > Appearance)
+// The ids match app.css and server.py; the Pi stores the choice, this browser remembers it
+// for theme.js so the next visit starts in the right colours.
+const THEMES = [
+  { id: "ode", name: "ODE violet", desc: "Indigo and lavender, the ODE default." },
+  { id: "wireframe", name: "Wireframe", desc: "ETA's site: black, cream and bronze line work." },
+  { id: "walnut", name: "Walnut", desc: "Warm minimal: deep brown, cream, hairlines." },
+  { id: "studio", name: "Studio", desc: "Rack gear: brass rules on a dotted grid." },
+];
+let theme = document.documentElement.getAttribute("data-theme") || "ode";
+
+function applyTheme(id) {
+  if (!THEMES.some((t) => t.id === id)) id = "ode";
+  theme = id;
+  document.documentElement.setAttribute("data-theme", id);
+  try { localStorage.setItem("ode-theme", id); } catch (e) { /* storage blocked */ }
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  if (bg) document.querySelector('meta[name="theme-color"]').content = bg;
+  document.querySelectorAll(".theme-card").forEach((c) => c.setAttribute("aria-checked", String(c.dataset.theme === id)));
+  terms.forEach((t) => { t.xterm.options.theme = termColours(); });
+}
+
+function themeCard(t) {
+  const card = el("div", { className: "theme-card", role: "radio", tabIndex: 0 },
+    el("div", { className: "tp-panel", ariaHidden: "true" },
+      el("div", { className: "tp-side" }),
+      el("div", { className: "tp-main" },
+        el("span", { className: "tp-label", textContent: "Output" }),
+        el("span", { className: "tp-bar" }, el("i")),
+        el("span", { className: "tp-btn" }))),
+    el("span", { className: "tp-name", textContent: t.name }),
+    el("span", { className: "tp-desc", textContent: t.desc }));
+  card.dataset.theme = t.id;
+  card.setAttribute("aria-checked", String(t.id === theme));
+  const pick = () => chooseTheme(t.id);
+  card.addEventListener("click", pick);
+  card.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+  return card;
+}
+
+async function chooseTheme(id) {
+  if (id === theme) return;
+  const before = theme;
+  applyTheme(id);
+  const msg = $("theme-msg");
+  msg.textContent = "Saving…";
+  try {
+    await api("/api/theme", { theme: id });
+    msg.textContent = "Saved on the Pi.";
+  } catch (e) {
+    applyTheme(before);
+    msg.textContent = `Not saved: ${e.message}`;
+  }
+}
+
+// the terminal's colours, from the theme in use when it opens
+function termColours() {
+  const v = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return { background: v("--field"), foreground: v("--text"), cursor: v("--accent-soft"), selectionBackground: v("--card-edge") };
+}
+
 // ------------------------------------------------------------------ tabs
 // a tab row: the tab itself (name + status) and, for endpoints, its on/off switch
 function addTab(id, label, panel, withSwitch) {
@@ -318,6 +379,7 @@ function buildSystem() {
   panel.querySelector("#upd-auto").addEventListener("change", (ev) => updateAction({ check: ev.target.checked }));
   panel.querySelector("#upd-check").addEventListener("click", () => updateAction({ action: "check" }, "Checking…"));
   panel.querySelector("#upd-install").addEventListener("click", installUpdate);
+  panel.querySelector("#theme-cards").append(...THEMES.map(themeCard));
 }
 
 // ------------------------------------------------------------------ updates (System tab)
@@ -627,7 +689,7 @@ async function openTerminal(id, label) {
   const xterm = new window.Terminal({
     cursorBlink: false, fontSize: 13, scrollback: 0,
     fontFamily: '"Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace',
-    theme: { background: "#110f29", foreground: "#f1effc", cursor: "#c7c2f5", selectionBackground: "#2e2a6e" },
+    theme: termColours(),
   });
   const fit = new window.FitAddon.FitAddon();
   xterm.loadAddon(fit);
@@ -1052,6 +1114,7 @@ async function start() {
     if (tls && await upgradeToHttps(tls.port)) return;
     $("login-tls").hidden = !tls || !tls.ready || location.protocol === "https:";
     const s = await api("/api/session");
+    applyTheme(s.theme);
     $("host").textContent = s.hostname;
     document.title = `${s.hostname} · ODE`;
     defaultPassword = s.defaultPassword;
