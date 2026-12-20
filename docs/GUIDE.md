@@ -4,7 +4,7 @@ The technical guide: how ODE is built, how it runs, and every setting. New to Li
 
 ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3, 4 and 5, built on Gentoo. This project builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
 
-**First release: ETA and AirPlay**, with btop and htop as system monitors. The other endpoints below are packaged and ready, and return by uncommenting their lines in `config/portage/sets/rpi4-audio`. The control panel lists every endpoint; the ones not on the image are shown as not installed, with an install prompt (installing add-ons from the panel comes in a later release).
+**The image ships ETA**, with btop and htop as system monitors. Every other endpoint below is an **add-on module**: compiled for the board with the image, but kept out of its root (see [Lean root and add-on modules](#lean-root-and-add-on-modules)). The control panel lists every endpoint; the ones not installed are shown with an install prompt.
 
 | Tile | Package | OpenRC service | Source |
 |---|---|---|---|
@@ -29,7 +29,7 @@ On a fresh image ETA is on and ready, and the other installed endpoints are off;
 
 The build has two stages, so a release compiles nothing:
 
-- **Stage 1, packages** (`scripts/build-packages.sh`, workflow **Build ODE packages**): a Gentoo stage3 in a chroot, every package compiled for the board's own CPU (`-mcpu=cortex-a53` on the Pi 3, `cortex-a72` on the Pi 4, `cortex-a76` on the Pi 5; no generic binary packages) plus the real-time kernel. The result is saved as a snapshot, and the compiled packages are kept, both in a pre-release named `packages-<board>` (release files don't expire). It runs only when its inputs change: Portage config, the overlay, the build script or the board's settings (`scripts/packages-key.sh` hashes them). Then only what changed is compiled. A first build from nothing takes longer than one 6-hour GitHub job, so it stops cleanly, stores its packages and continues in a second and third pass.
+- **Stage 1, packages** (`scripts/build-packages.sh`, workflow **Build ODE packages**): a Gentoo stage3 in a chroot, every package compiled for the board's own CPU (`-mcpu=cortex-a53` on the Pi 3, `cortex-a72` on the Pi 4, `cortex-a76+crypto` on the Pi 5; see [Compiled for each board's CPU](#compiled-for-each-boards-cpu); no generic binary packages), the add-on modules included, plus the real-time kernel. The result is saved as a snapshot, and the compiled packages are kept, both in a pre-release named `packages-<board>` (release files don't expire). It runs only when its inputs change: Portage config, the overlay, the build script or the board's settings (`scripts/packages-key.sh` hashes them). Then only what changed is compiled. A first build from nothing takes longer than one 6-hour GitHub job, so it stops cleanly, stores its packages and continues in a second and third pass.
 - **Stage 2, image** (`scripts/configure.sh`): unpacks the snapshot, installs the control panel from this checkout, sets up users and services, and writes the image and the update files. Minutes. A release whose packages are out of date waits for stage 1 first.
 
 Run **Build ODE packages** by hand with *force* to pick up Gentoo's newest package versions when nothing here changed. Everything runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated; Ubuntu is only the build host. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
@@ -63,7 +63,42 @@ What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and libre
 - After changing your SSH password, run `sudo rpi-persist save` (or wait 10 minutes) before pulling the power.
 - `/boot` is not mounted. To edit `config.txt`: `sudo mount /boot`, edit, `sudo umount /boot`. The running slot's files are in `/boot/a/` or `/boot/b/` (`cat /mnt/rpi-ram/slot`).
 - Kernel command line: `ode.mode=disk` runs the image from the card; `ode.shell` stops in a shell just before the system starts.
-- The image size (and so the RAM it takes) is printed at the end of the build. The Gentoo package tree is left out by default; `KEEP_PORTAGE_TREE=1` keeps it, in RAM.
+- The image size (and so the RAM it takes) is printed at the end of the build. The Gentoo package tree is left out by default; `KEEP_PORTAGE_TREE=1` keeps it, in RAM (and keeps the whole stage-1 system: `LEAN_ROOT=0`).
+
+## Lean root and add-on modules
+
+`root.sqfs` lives in RAM, so it holds only what the base system runs. `scripts/lean-root.sh` (stage 2, after `configure.sh`) works on the copy of the stage-1 snapshot that becomes the image; the snapshot itself keeps everything.
+
+**The base** is the `@rpi4-audio` set (ETA, the control panel, networking, SSH, Avahi, chrony, syslog, Wi-Fi, ALSA tools, btop, htop and the tools the panel, updates and `rpi-persist` call: openssl, tar, zstd, xz, util-linux, e2fsprogs...), Gentoo's `@system` minus its toolchain and package manager, every `acct-user`/`acct-group` (the add-ons' accounts are created in advance), the owners of every service in a runlevel, and everything those need at run time (installed `RDEPEND`/`PDEPEND`). Of GCC only `libstdc++`, `libgcc_s`, `libatomic` and `libgomp` stay. Everything else leaves the root: the add-on players, compilers, headers, Perl, Portage and its database, man/info/doc pages, static libraries, translations but English, Python's test suite and its `-O`/`-OO` bytecode, the udev hardware database and rare terminal descriptions. The list of base packages is in `/usr/share/rpi-audio/base-packages`. The script then checks that every program and library still finds its libraries, that the tools above still run and that the panel's Python modules load; anything newly broken stops the build. `LEAN_ROOT=0` keeps everything.
+
+**Add-on modules**: one Portage set per endpoint, `config/portage/sets/ode-addon-<id>`, with the ids of `web/endpoints.json`; `@ode-addons` lists them all. Stage 1 compiles each set on its own (one that fails leaves only itself out). A module is
+
+    (run-time dependency closure of its set, as installed) − (the base system's packages)
+
+packed with its files as configured in stage 2 (plus files no package owns: Sendspin's `/opt/sendspin` venv and init script) into `/var/tmp/ode-modules/<id>.tar`, with its package list in `<id>.packages`. Libraries two add-ons share (soxr, FLAC...) are in both modules. These files sit in the build root, outside `root.sqfs`.
+
+| id | set | packages |
+|---|---|---|
+| `roon` | `ode-addon-roon` | `media-sound/roonbridge` |
+| `lyrion` | `ode-addon-lyrion` | `media-sound/squeezelite` |
+| `music-assistant` | `ode-addon-music-assistant` | `media-libs/portaudio` + `/opt/sendspin` |
+| `airplay` | `ode-addon-airplay` | `media-sound/shairport-sync`, `media-sound/nqptp` |
+| `spotify` | `ode-addon-spotify` | `media-sound/librespot` |
+| `hqplayer` | `ode-addon-hqplayer` | `media-sound/networkaudiod` |
+| `tune` | `ode-addon-tune` | `media-sound/tune-bridge` |
+| `upnp` | `ode-addon-upnp` | `media-sound/upmpdcli`, `media-sound/mpd` |
+
+## Compiled for each board's CPU
+
+`config/portage/make.conf` is written for the Pi 4; `build.sh` adjusts it per board:
+
+| Board | `-mcpu` | `CPU_FLAGS_ARM` (beyond NEON, VFP, CRC32) | Also |
+|---|---|---|---|
+| Pi 3 (BCM2837, Cortex-A53 r0p4) | `cortex-a53` | none | Cortex-A53 errata 835769 and 843419 worked around (`-mfix-cortex-a53-835769`, `--fix-cortex-a53-843419`, the same for Rust) |
+| Pi 4 (BCM2711, Cortex-A72) | `cortex-a72` | none | |
+| Pi 5 (BCM2712, Cortex-A76) | `cortex-a76+crypto` | `aes sha1 sha2 asimddp asimdhp` | |
+
+The Pi 3's and Pi 4's chips have no ARMv8 crypto extension, so they never get `+crypto`. Everything is `-O2`, except the audio DSP libraries (soxr, libsamplerate, alsa-lib, FLAC), which get `-O3` (`package.env`): the same arithmetic (no `-ffast-math`), no LTO, and nothing that adds buffering or latency. `build-packages.sh` rebuilds a package whose installed copy was built at another `-O` level, as a cached binary package would otherwise bring the old flags back. The kernel is built with `-mcpu` of the board only.
 
 ## Control panel
 
@@ -165,9 +200,11 @@ Per-endpoint options are in `/etc/conf.d/{squeezelite,librespot,tune-bridge}`, `
 build.sh                    host driver: stage 1 (packages, snapshot), stage 2 (image, update files)
 scripts/build-packages.sh   stage 1, in the chroot: sync, compile everything for the CPU, kernel
 scripts/configure.sh        stage 2, in the chroot: control panel, users, services, initramfs
+scripts/lean-root.sh        stage 2, in the chroot: pack the add-on modules, trim the root to the base
 scripts/packages-key.sh     what stage 1 depends on (same key: nothing to compile)
 scripts/ci-store.sh         the build cache in GitHub releases (packages-<board>)
-config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
+config/portage/             make.conf, USE, keywords, licenses, binhost, package.env; sets: @rpi4-audio
+                            (the base), @ode-addon-<id> (one per add-on), @ode-addons (all of them)
 overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
 rootfs/                     files copied into / (chrony config, initramfs, rpi-persist, update key and commit service, banners)
 web/                        the control panel (server.py, svcctl, page, init script, sudoers)
