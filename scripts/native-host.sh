@@ -17,7 +17,7 @@ say() { printf '  [native] %s\n' "$*" >&2; }
 c() { chroot "$X" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 
 want=$(cat "$X/.ode-cross")
-[ "$(cat "$N/.ode-native" 2>/dev/null)" = "$want" ] && [ -x "$N/bin/gcc" ] && exit 0
+[ "$(cat "$N/.ode-native" 2>/dev/null)" = "$want" ] && [ -L "$N/bin/gcc" ] && exit 0   # (its links resolve only in the build root)
 say "packaging the native toolchain for the build root ($want)"
 c emerge --noreplace --quiet-build dev-util/patchelf >&2
 rm -rf "${N:?}"; mkdir -p "$N"
