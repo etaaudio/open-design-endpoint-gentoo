@@ -65,7 +65,6 @@ STATIC = {  # path -> (file, content type)
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
-    "/ode-lockup.svg": ("ode-lockup.svg", "image/svg+xml"),
     "/favicon.svg": ("ode-icon.svg", "image/svg+xml"),
     # the browser terminal (Performance tab), loaded only when a terminal is opened
     "/vendor/xterm.js": ("vendor/xterm.js", "text/javascript; charset=utf-8"),

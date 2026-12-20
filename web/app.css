@@ -23,8 +23,6 @@
   --warn: #e8c872;
   --bad: #f07a6a;
   --bad-text: #f6b3a9;
-  --logo: #c7c2f5;
-  --logo-wave: #e8c872;
   --tick: #8f86f2;
   --backdrop:
     linear-gradient(rgba(143, 134, 242, .05) 1px, transparent 1px) 0 0 / 40px 40px,
@@ -343,8 +341,6 @@ button.link:hover { color: var(--accent-soft); }
   --gold: #d9a441;
   --warn: #d9a441;
   --muted: #a08d73;
-  --logo: #f6eddd;
-  --logo-wave: #b48a57;
   --tick: #b48a57;
   --backdrop:
     linear-gradient(rgba(180, 138, 87, .045) 1px, transparent 1px) 0 0 / 40px 40px,
@@ -392,8 +388,6 @@ button.link:hover { color: var(--accent-soft); }
   --gold: #e3b260;
   --warn: #e3b260;
   --muted: #ad977f;
-  --logo: #ead2aa;
-  --logo-wave: #c38d55;
   --backdrop: radial-gradient(1100px 520px at 10% -10%, rgba(195, 141, 85, .08), transparent 60%);
   --radius: 8px;
   --radius-sm: 6px;
@@ -425,8 +419,6 @@ button.link:hover { color: var(--accent-soft); }
   --gold: #e2b24f;
   --warn: #e2b24f;
   --muted: #a3927a;
-  --logo: #e2c88f;
-  --logo-wave: #c19a4b;
   --backdrop: radial-gradient(rgba(193, 154, 75, .13) 1px, transparent 1.5px) 0 0 / 22px 22px;
   --radius: 4px;
   --radius-sm: 3px;
@@ -440,12 +432,10 @@ button.link:hover { color: var(--accent-soft); }
 }
 [data-theme="studio"] .stat-value, [data-theme="studio"] .core-num { font-family: var(--mono); }
 
-/* the logo is drawn inline so it takes the theme's colours */
-.logo { height: 50px; width: auto; display: block; }
-.logo .ring { stroke: var(--logo); }
-.logo .wave { stroke: var(--logo-wave); }
-.logo .word { fill: var(--logo); }
-@media (max-width: 760px) { .logo { height: 40px; } }
+/* the name in the header, in plain type until ODE has a new logo */
+.wordmark { font-size: 34px; font-weight: 600; letter-spacing: .14em; line-height: 1; color: var(--text); }
+:is([data-theme="wireframe"], [data-theme="ode"]) .wordmark { font-family: var(--mono); font-weight: 500; }
+@media (max-width: 760px) { .wordmark { font-size: 28px; } }
 
 /* System > Appearance: one card per theme, drawn in its own colours */
 .theme-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; max-width: 900px; }

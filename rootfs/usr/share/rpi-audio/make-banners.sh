@@ -22,14 +22,14 @@ art() {
 # console, before login: agetty fills in \4 (IPv4 address) and \l (tty)
 {
 	art '~~~~~~~~~~~~~~~~~~~~~~~~'   # the console font has no ∿
-	printf '  ODE · $board audio endpoint · %s%s%s\n' "$L" "$host" "$R"
+	printf '  ODE · Open Design Endpoint · $board · %s%s%s\n' "$L" "$host" "$R"
 	printf '  Control panel: %shttp://\\4/%s  or  http://%s.local/\n\n' "$G" "$R" "$host"
 } > /etc/issue
 
 # SSH, after login
 {
 	art '∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿'
-	printf '  %s%s%s · ODE, $board audio endpoint\n\n' "$L" "$host" "$R"
+	printf '  %s%s%s · ODE, Open Design Endpoint · $board\n\n' "$L" "$host" "$R"
 	printf '  %sControl panel%s   http://%s.local/\n' "$M" "$R" "$host"
 	printf '  %sEndpoints%s       sudo rc-status default\n' "$M" "$R"
 	printf '  %sLogs%s            sudo tail -f /var/log/messages\n' "$M" "$R"

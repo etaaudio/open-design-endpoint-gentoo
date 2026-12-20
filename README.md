@@ -1,6 +1,8 @@
-# ODE: a free audio player OS for the Raspberry Pi
+# ODE: Open Design Endpoint
 
-ODE turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on an SD card, connect the Pi to your router and your DAC (or speakers), and play to it from your phone or computer. Everything is set up from a web page, so you never need to type a Linux command.
+A free audio player OS for the Raspberry Pi.
+
+ODE (Open Design Endpoint) turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on an SD card, connect the Pi to your router and your DAC (or speakers), and play to it from your phone or computer. Everything is set up from a web page, so you never need to type a Linux command.
 
 ![The ODE control panel](docs/screenshots/airplay.png)
 

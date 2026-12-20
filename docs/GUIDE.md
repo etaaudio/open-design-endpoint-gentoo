@@ -2,7 +2,7 @@
 
 The technical guide: how ODE is built, how it runs, and every setting. New to Linux? Start with the [README](../README.md) instead.
 
-ODE is a network audio endpoint OS for the Raspberry Pi 4 and 5, built on Gentoo. This project builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
+ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3, 4 and 5, built on Gentoo. This project builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
 
 **First release: ETA and AirPlay**, with btop and htop as system monitors. The other endpoints below are packaged and ready, and return by uncommenting their lines in `config/portage/sets/rpi4-audio`. The control panel shows only what's installed.
 
@@ -110,7 +110,7 @@ The **System** tab shows the network as it is now (each port's address, link spe
   Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
 
-The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in the colours of the chosen theme (see Appearance; the browser tab icon uses Wireframe's cream and bronze); ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
+The panel's header shows the name, ODE · Open Design Endpoint, in plain type until ODE has a new logo; the browser tab icon is `web/ode-icon.svg`; ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
 
 ## Appearance
 

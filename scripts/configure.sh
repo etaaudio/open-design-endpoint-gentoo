@@ -28,13 +28,13 @@ log "Configuring the system"
 echo "$IMAGE_HOSTNAME" > /etc/hostname
 echo "$BOARD_NAME" > /usr/share/rpi-audio/board   # the banners name the board
 /usr/share/rpi-audio/make-banners.sh   # ODE /etc/issue and /etc/motd
-# The system's name: ODE, built on Gentoo (ID_LIKE keeps tools that check for Gentoo working)
+# The system's name: ODE (Open Design Endpoint), built on Gentoo (ID_LIKE keeps tools that check for Gentoo working)
 rm -f /etc/os-release
 cat > /etc/os-release <<OSREL
 NAME="ODE"
 ID=ode
 ID_LIKE=gentoo
-PRETTY_NAME="ODE (free audio OS for the $BOARD_NAME)"
+PRETTY_NAME="ODE, Open Design Endpoint (free audio OS for the $BOARD_NAME)"
 VERSION="${ODE_VERSION#v}"
 VERSION_ID="${ODE_VERSION#v}"
 BUILD_ID=$(date -u +%Y%m%d)
