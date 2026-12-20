@@ -22,43 +22,52 @@ env-update && source /etc/profile
 # The two Rust packages ship as templates with an empty CRATES list. Fill it from
 # each project's Cargo.lock with pycargoebuild, generating the lock file first when
 # upstream doesn't commit one (OAAT doesn't), and keep it in files/ for the ebuild.
-log "Generating CRATES for the Rust packages"
-# virtual/rust is gone from Gentoo (Rust is slotted now); the prebuilt toolchain is
-# enough to make lockfiles, and the cargo eclass picks its own Rust for the builds.
-emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild dev-lang/rust-bin
-if ! command -v cargo >/dev/null; then
-	eselect rust update >/dev/null 2>&1 || true
-fi
-if ! command -v cargo >/dev/null; then
-	c=$(ls -d /usr/lib/rust/*/bin/cargo* /usr/bin/cargo-* 2>/dev/null | sort -V | tail -n1)
-	[ -n "$c" ] || { echo "no cargo after installing rust-bin" >&2; exit 1; }
-	ln -sf "$c" /usr/local/bin/cargo
-fi
-cargo --version
+# Endpoints this image ships: the uncommented lines of the package set
+in_set() { grep -qE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio; }
 
-cargo_template() {   # <category/pkg> <ebuild> <src tarball url> <top dir in tarball>
-	local pkg=$1 ebuild=$2 url=$3 top=$4 tmp
-	tmp=$(mktemp -d)
-	curl -fsSL "$url" | tar xz -C "$tmp"
-	if [ ! -e "$tmp/$top/Cargo.lock" ]; then
-		( cd "$tmp/$top" && cargo generate-lockfile )
-		mkdir -p "$OVERLAY/$pkg/files"
-		cp "$tmp/$top/Cargo.lock" "$OVERLAY/$pkg/files/${ebuild%.ebuild}-Cargo.lock"
+# Rust endpoints (Tune, Spotify) need their crate lists filled in; skipped when the
+# image ships neither.
+if in_set media-sound/tune-bridge || in_set media-sound/librespot; then
+	log "Generating CRATES for the Rust packages"
+	# virtual/rust is gone from Gentoo (Rust is slotted now); the prebuilt toolchain is
+	# enough to make lockfiles, and the cargo eclass picks its own Rust for the builds.
+	emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild dev-lang/rust-bin
+	if ! command -v cargo >/dev/null; then
+		eselect rust update >/dev/null 2>&1 || true
 	fi
-	# a workspace (several crates under one root): pycargoebuild wants its members,
-	# all of them, so the offline build has every crate the lockfile names
-	local dirs
-	dirs=$(cd "$tmp/$top" && cargo metadata --no-deps --format-version 1 --offline 2>/dev/null \
-		| python3 -c 'import json,os,sys; m=json.load(sys.stdin); ids=set(m["workspace_members"]); print("\n".join(sorted({os.path.dirname(p["manifest_path"]) for p in m["packages"] if p["id"] in ids})))')
-	[ -n "$dirs" ] || dirs="$tmp/$top"
-	# shellcheck disable=SC2086
-	pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/$pkg/$ebuild" $dirs
-	rm -rf "$tmp"
-}
-cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
-	https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
-cargo_template media-sound/librespot librespot-0.8.0.ebuild \
-	https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
+	if ! command -v cargo >/dev/null; then
+		c=$(ls -d /usr/lib/rust/*/bin/cargo* /usr/bin/cargo-* 2>/dev/null | sort -V | tail -n1)
+		[ -n "$c" ] || { echo "no cargo after installing rust-bin" >&2; exit 1; }
+		ln -sf "$c" /usr/local/bin/cargo
+	fi
+	cargo --version
+
+	cargo_template() {   # <category/pkg> <ebuild> <src tarball url> <top dir in tarball>
+		local pkg=$1 ebuild=$2 url=$3 top=$4 tmp
+		tmp=$(mktemp -d)
+		curl -fsSL "$url" | tar xz -C "$tmp"
+		if [ ! -e "$tmp/$top/Cargo.lock" ]; then
+			( cd "$tmp/$top" && cargo generate-lockfile )
+			mkdir -p "$OVERLAY/$pkg/files"
+			cp "$tmp/$top/Cargo.lock" "$OVERLAY/$pkg/files/${ebuild%.ebuild}-Cargo.lock"
+		fi
+		# a workspace (several crates under one root): pycargoebuild wants its members,
+		# all of them, so the offline build has every crate the lockfile names
+		local dirs
+		dirs=$(cd "$tmp/$top" && cargo metadata --no-deps --format-version 1 --offline 2>/dev/null \
+			| python3 -c 'import json,os,sys; m=json.load(sys.stdin); ids=set(m["workspace_members"]); print("\n".join(sorted({os.path.dirname(p["manifest_path"]) for p in m["packages"] if p["id"] in ids})))')
+		[ -n "$dirs" ] || dirs="$tmp/$top"
+		# shellcheck disable=SC2086
+		pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/$pkg/$ebuild" $dirs
+		rm -rf "$tmp"
+	}
+	in_set media-sound/tune-bridge && \
+	cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
+		https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
+	in_set media-sound/librespot && \
+	cargo_template media-sound/librespot librespot-0.8.0.ebuild \
+		https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
+fi
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)
 log "Writing overlay Manifests"
@@ -159,17 +168,23 @@ echo "  kernel $KREL: PREEMPT_RT, HZ=1000, $KCFLAGS"
 log "Installing the firmware and audio endpoints"
 emerge --noreplace --quiet-build @rpi4-audio
 
-# System monitors to compare (Performance tab: browser terminals). bandwhich and
-# below have no arm64 keyword in ::gentoo, so they're tried on their own; if one doesn't
-# build, the image goes on without it and the panel doesn't offer it.
-for p in net-analyzer/bandwhich sys-process/below; do
-	emerge --noreplace --quiet-build "$p" || log "WARNING: $p did not build on arm64; left out"
-done
+# More system monitors, for a later release: bandwhich and below have no arm64 keyword
+# in ::gentoo, so they're tried on their own and left out if they don't build. Off for
+# the first release (OPTIONAL_MONITORS=1 turns them on).
+if [ "${OPTIONAL_MONITORS:-0}" = 1 ]; then
+	for p in net-analyzer/bandwhich sys-process/below; do
+		emerge --noreplace --quiet-build "$p" || log "WARNING: $p did not build on arm64; left out"
+	done
+fi
 
-log "Installing the Sendspin (Music Assistant) player into /opt/sendspin"
-python3 -m venv /opt/sendspin
-/opt/sendspin/bin/pip install --no-cache-dir --quiet "sendspin==${SENDSPIN_VERSION}"
-id sendspin >/dev/null 2>&1 || useradd -r -d /var/lib/sendspin -s /sbin/nologin -G audio sendspin
+if in_set media-libs/portaudio; then
+	log "Installing the Sendspin (Music Assistant) player into /opt/sendspin"
+	python3 -m venv /opt/sendspin
+	/opt/sendspin/bin/pip install --no-cache-dir --quiet "sendspin==${SENDSPIN_VERSION}"
+	id sendspin >/dev/null 2>&1 || useradd -r -d /var/lib/sendspin -s /sbin/nologin -G audio sendspin
+else
+	rm -f /etc/init.d/sendspin /etc/conf.d/sendspin   # its init script comes from rootfs/
+fi
 
 # ---------------------------------------------------------------- system config
 log "Configuring the system"

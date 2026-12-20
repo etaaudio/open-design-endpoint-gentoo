@@ -72,8 +72,16 @@ ENDPOINT_ID = re.compile(r"^/api/endpoints/([a-z0-9-]+)$")
 SETTINGS_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/settings$")
 
 
+INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
+
+
 def load_endpoints():
-    return json.loads((SHARE / "endpoints.json").read_text(encoding="utf-8"))
+    """The endpoints this image has: each needs all its services' init scripts.
+    (Without an init.d at all, e.g. a development copy, list everything.)"""
+    endpoints = json.loads((SHARE / "endpoints.json").read_text(encoding="utf-8"))
+    if not INITD.is_dir():
+        return endpoints
+    return [e for e in endpoints if all((INITD / s).exists() for s in e["services"])]
 
 
 # ------------------------------------------------------------------ passwords
@@ -231,7 +239,8 @@ def performance_view(endpoints):
             "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED],
             "monitors": [{"id": k, "label": m["label"], "lang": m["lang"], "shows": m["shows"],
                           "net": bool(m.get("net")), "installed": k in installed}
-                         for k, m in monitors.MONITORS.items() for installed in [webterm.available()]]}
+                         for installed in [webterm.available()]
+                         for k, m in monitors.MONITORS.items() if k in installed]}   # only what this image has
 
 
 def svcctl(*args, stdin=""):

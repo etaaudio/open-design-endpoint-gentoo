@@ -9,25 +9,30 @@ sys-fs/e2fsprogs
 media-sound/alsa-utils
 app-editors/nano
 
-# Roon: Roon Bridge endpoint
-media-sound/roonbridge
-# Lyrion: Squeezebox player
-media-sound/squeezelite
-# AirPlay 2 (pulls in nqptp)
-media-sound/shairport-sync
-# Spotify Connect
-media-sound/librespot
-# HQPlayer: NAA endpoint
-media-sound/networkaudiod
-# Tune: OAAT endpoint (tune-bridge)
-media-sound/tune-bridge
-# UPnP/DLNA & OpenHome renderer
-media-sound/upmpdcli
-media-sound/mpd
+# Audio endpoints. The first release ships ETA and AirPlay; the others are ready and
+# come back by uncommenting their lines (the control panel shows only what's installed).
 # ETA receiver
 media-sound/eta-receiver::eta
+# AirPlay 2 (pulls in nqptp)
+media-sound/shairport-sync
+# --- later releases ---
+# Roon: Roon Bridge endpoint
+#media-sound/roonbridge
+# Lyrion: Squeezebox player
+#media-sound/squeezelite
+# Spotify Connect
+#media-sound/librespot
+# HQPlayer: NAA endpoint
+#media-sound/networkaudiod
+# Tune: OAAT endpoint (tune-bridge)
+#media-sound/tune-bridge
+# UPnP/DLNA & OpenHome renderer
+#media-sound/upmpdcli
+#media-sound/mpd
 # Music Assistant Sendspin player: pip venv in /opt/sendspin, needs PortAudio
-media-libs/portaudio
+#media-libs/portaudio
+
+# Python, for the control panel
 dev-lang/python
 
 # Web control panel on port 80: switch the endpoints on and off
@@ -40,12 +45,13 @@ sys-apps/iproute2
 sys-firmware/raspberrypi-wifi-ucode
 net-wireless/wpa_supplicant
 net-wireless/wireless-regdb
-# System monitors (Performance tab: browser terminals only); each runs
-# only when opened or given a console. bandwhich and below: chroot-build.sh, optional.
+# System monitors (Performance tab: browser terminals only); each runs only while
+# its tab is open. The first release ships btop and htop; the others are ready
+# (web/monitors.py) and come back by uncommenting.
 sys-process/btop
 sys-process/htop
-sys-process/bottom
-net-analyzer/nethogs
+#sys-process/bottom
+#net-analyzer/nethogs
 net-misc/chrony
 app-admin/sysklogd
 # RAM boot: static busybox for the initramfs
