@@ -1,4 +1,4 @@
-name: Build ODE packages (Pi 3, Pi 4, Pi 5)
+name: Build ODE packages
 
 # Compiles what changed, for each board's own CPU, whenever the package inputs change on
 # main, so that releases (build-image.yml) only assemble. Run it by hand with "force" to
@@ -29,7 +29,7 @@ on:
         default: false
       boards:
         description: Boards, as a JSON list
-        default: '["rpi3", "rpi4", "rpi5"]'
+        default: '["rpi4"]'   # Pi 4 first; add "rpi3", "rpi5" once its image works
 
 permissions:
   contents: write
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: ${{ fromJSON(inputs.boards || '["rpi3", "rpi4", "rpi5"]') }}
+        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
     uses: ./.github/workflows/packages-board.yml
     with:
       board: ${{ matrix.board }}

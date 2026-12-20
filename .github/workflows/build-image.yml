@@ -1,4 +1,4 @@
-name: Build ODE images (Pi 3, Pi 4, Pi 5)
+name: Build ODE images
 
 # A release: make sure each board's packages are current (usually nothing to do), then
 # assemble each board's image from its stored snapshot in minutes, with the signed
@@ -9,6 +9,9 @@ on:
       hostname:
         description: Hostname (also the name every audio endpoint announces)
         default: ode
+      boards:
+        description: Boards, as a JSON list
+        default: '["rpi4"]'   # Pi 4 first; add "rpi3", "rpi5" once its image works
   push:
     tags: ['v*']
 
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [rpi3, rpi4, rpi5]
+        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
     uses: ./.github/workflows/packages-board.yml
     with:
       board: ${{ matrix.board }}
@@ -32,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [rpi3, rpi4, rpi5]
+        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     env:

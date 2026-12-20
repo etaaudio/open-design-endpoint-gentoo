@@ -1,18 +1,24 @@
-name: Test build of a branch (Pi 4, Pi 5)
+name: Test build of a branch
 
 # A whole build (both stages) of a branch, to see a change to the build or the kernels work
 # before it reaches main. It reads the stored packages (scripts/ci-store.sh) but never writes
 # them, signs the update files with a throwaway key instead of ODE's, and publishes nothing:
 # the kernel packages and the signed manifest are workflow artifacts for a week.
+#
+# Started by hand (Actions → Test build of a branch → Run workflow, or
+# `gh workflow run build-branch.yml --ref <branch>`), never by a push: a whole build costs
+# hours of runner time. Pi 4 only unless you list more boards. A newer run of the same
+# branch cancels the older one.
 on:
-  push:
-    branches-ignore: [main]
-    paths:
-      - build.sh
-      - scripts/**
-      - rootfs/usr/share/rpi-audio/**
-      - web/updates.py
-      - .github/workflows/build-branch.yml
+  workflow_dispatch:
+    inputs:
+      boards:
+        description: Boards, as a JSON list
+        default: '["rpi4"]'
+
+concurrency:
+  group: branch-build-${{ github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -23,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [rpi4, rpi5]
+        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     env:
