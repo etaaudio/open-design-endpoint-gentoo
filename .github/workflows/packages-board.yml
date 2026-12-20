@@ -1,8 +1,17 @@
 name: Packages for one board (called by build-packages.yml and build-image.yml)
 
 # Stage 1 for one board, only when its inputs changed: scripts/packages-key.sh hashes
-# them, and the stored snapshot records the key it was built from. Up to three passes,
-# for a first build from nothing; a pass continues only if the previous ran out of time.
+# them, and the stored snapshot records the key it was built from.
+#
+#   check      seconds: lint (scripts/lint.sh), the key, and which Gentoo to build with:
+#              the stage3 and tree commit the stored packages were built from (pin.txt),
+#              so only what changed here is compiled; the newest with "force".
+#   preflight  minutes: a dry run of everything stage 1 installs (scripts/preflight.sh).
+#              The long compile starts only if it passes.
+#   kernel     the kernel, compiled on its own runner while pass 1 compiles the packages;
+#              pass 1 picks it up at the end (and compiles it itself if it never comes).
+#   pass1..3   the packages: up to three passes for a first build from nothing; a pass
+#              continues only if the previous ran out of time.
 on:
   workflow_call:
     inputs:
@@ -12,6 +21,10 @@ on:
       force:
         type: boolean
         default: false
+      store:
+        description: "release prefix for the stored packages (packages-test for a branch's test runs)"
+        type: string
+        default: packages
     outputs:
       ready:
         description: "true when a snapshot for the current inputs is stored"
@@ -19,6 +32,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   check:
@@ -26,11 +40,16 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
       fresh: ${{ steps.key.outputs.fresh }}
+      stage3: ${{ steps.pin.outputs.stage3 }}
+      tree: ${{ steps.pin.outputs.tree }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      STORE: ${{ inputs.store }}
     steps:
       - uses: actions/checkout@v4
+      - name: Lint (shell, Python, JSON)
+        run: bash scripts/lint.sh
       - name: Compare with the stored snapshot
         id: key
         run: |
@@ -44,19 +63,110 @@ jobs:
             echo "fresh=false" >> "$GITHUB_OUTPUT"
             echo "Inputs changed (stored: ${stored:-none}, now: $key): building stage 1."
           fi
+      - name: Which Gentoo to build with
+        id: pin
+        if: steps.key.outputs.fresh != 'true'
+        run: |
+          base=https://distfiles.gentoo.org/releases/arm64/autobuilds
+          pin=$(./scripts/ci-store.sh pin "${{ inputs.board }}")
+          stage3=$(sed -n 's/^stage3=//p' <<<"$pin"); tree=$(sed -n 's/^tree=//p' <<<"$pin")
+          if [ "${{ inputs.force }}" = true ]; then
+            why="forced: the newest"; stage3=; tree=
+          elif [ -z "$stage3" ] || [ -z "$tree" ]; then
+            why="nothing stored yet: the newest"; stage3=; tree=
+          elif ! curl -fsIL -o /dev/null "$base/$stage3"; then
+            why="the stored stage3 is gone from the mirror: the newest"; stage3=; tree=
+          else
+            why="as the stored packages were built"
+          fi
+          if [ -z "$stage3" ]; then
+            stage3=$(curl -fsSL "$base/latest-stage3-arm64-openrc.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-openrc-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
+            tree=$(git ls-remote https://github.com/gentoo-mirror/gentoo refs/heads/master | cut -f1)
+          fi
+          [ -n "$stage3" ] && [ -n "$tree" ] || { echo "::error::could not resolve the stage3 and Gentoo tree"; exit 1; }
+          echo "Gentoo for this build ($why): stage3 $stage3, tree $tree"
+          echo "stage3=$stage3" >> "$GITHUB_OUTPUT"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
 
-  pass1:
+  preflight:
     needs: check
     if: needs.check.outputs.fresh != 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      BOARD: ${{ inputs.board }}
+      ODE_STAGE3: ${{ needs.check.outputs.stage3 }}
+      ODE_TREE: ${{ needs.check.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl gnupg xz-utils zstd git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio openssl
+      - name: Dry run of stage 1
+        run: sudo --preserve-env=BOARD,ODE_STAGE3,ODE_TREE STAGE=preflight bash ./build.sh
+
+  kernel:
+    needs: check
+    if: needs.check.outputs.fresh != 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      STORE: ${{ inputs.store }}
+      BOARD: ${{ inputs.board }}
+      ODE_STAGE3: ${{ needs.check.outputs.stage3 }}
+      ODE_TREE: ${{ needs.check.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl gnupg xz-utils zstd git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio openssl
+      - name: Compile the kernel
+        id: build
+        run: |
+          mkdir -p work/binpkgs/.side
+          ./scripts/ci-store.sh index "$BOARD" > work/binpkgs/.side/index.txt
+          sudo --preserve-env=BOARD,ODE_STAGE3,ODE_TREE STAGE=kernel bash ./build.sh
+      - name: Hand it over
+        if: always()
+        run: |
+          mkdir -p side
+          if [ "${{ steps.build.outcome }}" = success ]; then
+            sudo cp work/binpkgs/kernel/*.tar side/ 2>/dev/null || true
+            touch side/kernel.done
+          else
+            touch side/kernel.failed
+          fi
+          ls -l side
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: side-${{ inputs.board }}-kernel
+          path: side/
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 3
+
+  pass1:
+    needs: [check, preflight]
+    if: needs.check.outputs.fresh != 'true'
     uses: ./.github/workflows/build-pass.yml
-    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 1 }
+    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 1, store: "${{ inputs.store }}",
+            stage3: "${{ needs.check.outputs.stage3 }}", tree: "${{ needs.check.outputs.tree }}", kernel_wait: 240 }
   pass2:
     needs: [check, pass1]
     if: always() && needs.pass1.outputs.timedout == 'true'
     uses: ./.github/workflows/build-pass.yml
-    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 2 }
+    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 2, store: "${{ inputs.store }}",
+            stage3: "${{ needs.check.outputs.stage3 }}", tree: "${{ needs.check.outputs.tree }}" }
   pass3:
     needs: [check, pass2]
     if: always() && needs.pass2.outputs.timedout == 'true'
     uses: ./.github/workflows/build-pass.yml
-    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 3 }
+    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 3, store: "${{ inputs.store }}",
+            stage3: "${{ needs.check.outputs.stage3 }}", tree: "${{ needs.check.outputs.tree }}" }

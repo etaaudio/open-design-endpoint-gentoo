@@ -12,11 +12,18 @@
 #   fetch-snapshot   -> $WORK/rootfs-<board>.tar.zst
 #   push-snapshot <key>  <- $WORK/rootfs-<board>.tar.zst, then key.txt
 #   key              print the stored key (empty if none)
+#   pin              print the stored Gentoo inputs (stage3=, tree=), empty if none
+#   push-pin <file>  store them (written with the snapshot: the inputs it was built from)
+#   index            print the list of stored package files (binpkgs-index.txt)
+#   await-kernel <min>  (CI, in the background) wait for this run's kernel job, then put
+#                    its kernel in $WORK/binpkgs/kernel and mark $WORK/binpkgs/.side/kernel.*
 #
+# STORE (default packages) names the releases: a branch's test runs use packages-test,
+# so they never touch the packages that releases are made from.
 # Needs gh with GH_TOKEN (contents: write).
 set -euo pipefail
 cmd=$1 board=$2
-tag=packages-$board
+tag=${STORE:-packages}-$board
 WORK=${WORK:-work}
 PART=1900m
 
@@ -24,7 +31,7 @@ assets() { gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null 
 
 ensure_release() {
 	gh release view "$tag" >/dev/null 2>&1 && return
-	gh release create "$tag" --prerelease --title "Build cache: $board" --notes \
+	gh release create "$tag" --prerelease --title "Build cache: $board${STORE:+ ($STORE)}" --notes \
 		"Compiled packages and the stage-1 system for the $board, used by ODE's image builds. Not an ODE release: download ODE from the latest release instead."
 }
 
@@ -57,8 +64,13 @@ fetch-packages)
 	sudo du -sh "$WORK/binpkgs" ;;
 push-packages)
 	ensure_release
-	sudo tar -C "$WORK/binpkgs" -cf "$WORK/binpkgs.tar" .
+	# .side/: this run's hand-over from the parallel kernel job, not worth keeping
+	sudo tar -C "$WORK/binpkgs" --exclude=./.side -cf "$WORK/binpkgs.tar" .
 	upload binpkgs "$WORK/binpkgs.tar"
+	# what is in it, so a parallel job can see what's cached without the whole download
+	sudo find "$WORK/binpkgs" -path "$WORK/binpkgs/.side" -prune -o -type f -printf '%P\n' \
+		| sort > "$WORK/binpkgs-index.txt"
+	gh release upload "$tag" "$WORK/binpkgs-index.txt" --clobber
 	rm -f "$WORK/binpkgs.tar" ;;
 fetch-snapshot)
 	download rootfs "$WORK/rootfs-$board.tar.zst" || { echo "no stage-1 snapshot stored for $board"; exit 3; }
@@ -68,7 +80,40 @@ push-snapshot)
 	upload rootfs "$WORK/rootfs-$board.tar.zst"
 	echo "$3" > "$WORK/key.txt"
 	gh release upload "$tag" "$WORK/key.txt" --clobber ;;
-key)
-	assets | grep -qx key.txt && gh release download "$tag" -p key.txt -O - 2>/dev/null || true ;;
-*) echo "usage: ci-store.sh fetch-packages|push-packages|fetch-snapshot|push-snapshot <key>|key <board>" >&2; exit 2 ;;
+key|pin|index)
+	f=$cmd.txt; [ "$cmd" = index ] && f=binpkgs-index.txt
+	assets | grep -qx "$f" && gh release download "$tag" -p "$f" -O - 2>/dev/null || true ;;
+await-kernel)
+	# the kernel job uploads artifact side-<board>-kernel: its kernel tar and kernel.done,
+	# or kernel.failed. Available while this run is still going.
+	sudo rm -rf "$WORK/binpkgs/.side"
+	end=$(( $(date +%s) + ${3:-240} * 60 ))
+	while [ "$(date +%s)" -lt "$end" ]; do
+		id=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?name=side-$board-kernel" \
+			-q '.artifacts[0].id // empty' 2>/dev/null || true)
+		if [ -n "$id" ]; then
+			d=$(mktemp -d)
+			gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$d/a.zip"
+			( cd "$d" && unzip -q a.zip && rm a.zip )
+			sudo mkdir -p "$WORK/binpkgs/kernel" "$WORK/binpkgs/.side"
+			for t in "$d"/*.tar; do
+				[ -e "$t" ] || continue
+				sudo cp "$t" "$WORK/binpkgs/kernel/.${t##*/}.part"   # whole files only
+				sudo mv "$WORK/binpkgs/kernel/.${t##*/}.part" "$WORK/binpkgs/kernel/${t##*/}"
+			done
+			for m in kernel.done kernel.failed; do
+				[ -e "$d/$m" ] && sudo touch "$WORK/binpkgs/.side/$m"
+			done
+			echo "$(date -u +%H:%M:%S) kernel job handed over: $(ls "$d" | tr '\n' ' ')"
+			rm -rf "$d"
+			exit 0
+		fi
+		sleep 60
+	done
+	echo "gave up waiting for the kernel job" ;;
+push-pin)
+	ensure_release
+	cp "$3" "$WORK/pin.txt"
+	gh release upload "$tag" "$WORK/pin.txt" --clobber ;;
+*) echo "usage: ci-store.sh fetch-packages|push-packages|fetch-snapshot|push-snapshot <key>|key|pin|push-pin <file>|index <board>" >&2; exit 2 ;;
 esac

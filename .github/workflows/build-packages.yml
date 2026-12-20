@@ -11,6 +11,10 @@ on:
       - overlay/**
       - scripts/build-packages.sh
       - scripts/packages-key.sh
+      - scripts/build-kernel.sh
+      - scripts/preflight.sh
+      - scripts/ci-store.sh
+      - scripts/lint.sh
       - build.sh
       - .github/workflows/build-packages.yml
       - .github/workflows/packages-board.yml
@@ -21,12 +25,18 @@ on:
         description: Rebuild even if nothing changed (newest Gentoo packages)
         type: boolean
         default: false
+      boards:
+        description: Boards, as a JSON list
+        default: '["rpi3", "rpi4", "rpi5"]'
 
 permissions:
   contents: write
+  actions: read
 
+# Run from any branch but main (a test of the build itself), the packages go to the
+# packages-test-<board> releases and never touch the ones releases are made from.
 concurrency:
-  group: packages
+  group: ${{ github.ref_name == 'main' && 'packages' || format('packages-{0}', github.ref_name) }}
   cancel-in-progress: false
 
 jobs:
@@ -34,8 +44,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [rpi3, rpi4, rpi5]
+        board: ${{ fromJSON(inputs.boards || '["rpi3", "rpi4", "rpi5"]') }}
     uses: ./.github/workflows/packages-board.yml
     with:
       board: ${{ matrix.board }}
       force: ${{ inputs.force || false }}
+      store: ${{ github.ref_name == 'main' && 'packages' || 'packages-test' }}

@@ -17,6 +17,21 @@ on:
       pass:
         type: number
         default: 1
+      store:
+        type: string
+        default: packages
+      stage3:
+        description: "the stage3 to start from (ODE_STAGE3)"
+        type: string
+        default: ""
+      tree:
+        description: "the Gentoo tree commit (ODE_TREE)"
+        type: string
+        default: ""
+      kernel_wait:
+        description: "minutes to wait for the kernel job's kernel (0: no kernel job)"
+        type: number
+        default: 0
     outputs:
       built:
         description: "true when this pass finished stage 1 and stored the snapshot"
@@ -27,6 +42,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   pass:
@@ -39,6 +55,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       BOARD: ${{ inputs.board }}
+      STORE: ${{ inputs.store }}
+      ODE_STAGE3: ${{ inputs.stage3 }}
+      ODE_TREE: ${{ inputs.tree }}
+      KERNEL_WAIT: ${{ inputs.kernel_wait }}
     steps:
       - uses: actions/checkout@v4
 
@@ -73,10 +93,15 @@ jobs:
         # stop at 5 h 20 min, leaving time to store the packages (exit 124: out of time)
         run: |
           set +e
-          sudo --preserve-env=BOARD STAGE=packages timeout --kill-after=2m 320m bash ./build.sh
+          # the kernel job's kernel is dropped into work/binpkgs/kernel when it's ready
+          if [ "$KERNEL_WAIT" -gt 0 ]; then
+            ./scripts/ci-store.sh await-kernel "$BOARD" "$KERNEL_WAIT" > work-await-kernel.log 2>&1 &
+          fi
+          sudo --preserve-env=BOARD,ODE_STAGE3,ODE_TREE,KERNEL_WAIT STAGE=packages timeout --kill-after=2m 320m bash ./build.sh
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           [ "$rc" = 124 ] && echo "::warning::Out of time for this pass; the next pass continues from the stored packages."
+          cat work-await-kernel.log 2>/dev/null
           exit "$rc"
 
       - name: Store the packages
@@ -88,7 +113,10 @@ jobs:
       - name: Store the snapshot
         id: snapshot
         if: steps.build.outcome == 'success'
-        run: ./scripts/ci-store.sh push-snapshot "$BOARD" "${{ inputs.key }}"
+        run: |
+          # the Gentoo it was built from first: the key marks the snapshot complete
+          cp work/pin.txt pin-built.txt && ./scripts/ci-store.sh push-pin "$BOARD" pin-built.txt
+          ./scripts/ci-store.sh push-snapshot "$BOARD" "${{ inputs.key }}"
 
       - name: Fail if stage 1 failed
         if: steps.build.outcome != 'success'
