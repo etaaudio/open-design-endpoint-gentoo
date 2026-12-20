@@ -58,7 +58,8 @@ jobs:
           ./scripts/ci-store.sh fetch-snapshot "$BOARD"
 
       - name: Fetch the stage-1 packages (the add-on modules are made from them)
-        run: ./scripts/ci-store.sh fetch-packages "$BOARD" || echo "::warning::No stored packages: this release has no add-ons"
+        run: |
+          ./scripts/ci-store.sh fetch-packages "$BOARD" || echo "::warning::No stored packages, so this release has no add-ons"
 
       - name: Assemble the image
         env:

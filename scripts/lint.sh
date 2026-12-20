@@ -33,6 +33,13 @@ while IFS= read -r -d '' f; do
 	python3 -m json.tool "$f" >/dev/null 2>/tmp/lint.err || bad "$f: $(cat /tmp/lint.err)"
 done < <(git ls-files -z -- '*.json')
 
+# workflow files: a YAML error makes GitHub fail the run before any job starts
+if python3 -c 'import yaml' 2>/dev/null; then
+	while IFS= read -r -d '' f; do
+		python3 -c 'import sys,yaml; yaml.safe_load(open(sys.argv[1]))' "$f" 2>/tmp/lint.err \
+			|| bad "$f: $(tail -n 3 /tmp/lint.err)"
+	done < <(git ls-files -z -- '.github/workflows/*.yml')
+fi
 
 [ "$fail" = 0 ] && echo "lint: all good"
 exit "$fail"
