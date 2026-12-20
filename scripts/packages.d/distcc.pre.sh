@@ -10,8 +10,8 @@ if [ -n "${ODE_DISTCC:-}" ]; then
 		log "Compiling with the host's native gcc $ODE_DISTCC_GCC (distcc, $ODE_DISTCC)"
 		# Just the client. Its ebuild would pull ~20 more packages (desktop and Python build
 		# tools, all compiled under emulation) for parts we don't use: install what it needs
-		# to run, popt and its account, then distcc itself without the rest.
-		emerge --oneshot --noreplace --quiet-build dev-libs/popt acct-user/distcc
+		# to build and run, popt, libiberty (binutils-libs) and its account, then distcc itself without the rest.
+		emerge --oneshot --noreplace --quiet-build dev-libs/popt sys-libs/binutils-libs acct-user/distcc
 		USE="-zeroconf -gtk -gssapi -xinetd" emerge --oneshot --noreplace --nodeps --quiet-build sys-devel/distcc
 		export DISTCC_HOSTS=$ODE_DISTCC DISTCC_DIR=/var/tmp/.distcc
 		mkdir -p "$DISTCC_DIR"
