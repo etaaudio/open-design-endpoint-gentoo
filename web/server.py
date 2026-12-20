@@ -40,6 +40,8 @@ import webterm  # noqa: E402
 import monitors  # noqa: E402
 import tlscerts  # noqa: E402
 import updates  # noqa: E402
+import features  # noqa: E402  (web/features/: optional parts, one file each)
+features.server = sys.modules[__name__]
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -85,8 +87,10 @@ def load_endpoints():
 
 
 def is_installed(e) -> bool:
-    """An endpoint is installed when all its services' init scripts are."""
-    return all((INITD / s).exists() for s in e["services"])
+    """An endpoint is installed when all its services' init scripts are (and no feature
+    says otherwise)."""
+    return all((INITD / s).exists() for s in e["services"]) and \
+        all(check(e) for check in features.each("installed"))
 
 
 # ------------------------------------------------------------------ passwords
@@ -228,6 +232,7 @@ def endpoint_view(endpoints, with_settings=()):
         if e["id"] in with_settings and state["installed"]:
             values = audiosettings.read_values(e)
             item["settings"] = [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])]
+        features.call("endpoint_view", e, item)
         view.append(item)
     return view
 
@@ -417,6 +422,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.gate():
             return
         path = self.path.split("?", 1)[0]
+        if path in ("/features.js", "/features.css"):   # every feature's, together
+            ext = path.rsplit(".", 1)[1]
+            return self.send(HTTPStatus.OK, features.bundle(ext),
+                             "text/javascript; charset=utf-8" if ext == "js" else "text/css; charset=utf-8")
         if path in STATIC:
             name, ctype = STATIC[path]
             # before login only the login page is served; the terminal's files come after
@@ -477,6 +486,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/monitor":
                 return self.send(HTTPStatus.OK, perfsettings.monitor())
             return self.send(HTTPStatus.OK, performance_view(self.endpoints))
+        if self.feature_route("GET", path):
+            return
         self.error(HTTPStatus.NOT_FOUND, "not found")
 
     do_HEAD = do_GET
@@ -676,7 +687,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(HTTPStatus.OK, endpoint_view([e for e in self.endpoints if e["id"] == eid])[0])
             return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, eid))   # on: with its settings
 
+        if self.feature_route("POST", path, data):
+            return
         self.error(HTTPStatus.NOT_FOUND, "not found")
+
+    def feature_route(self, method, path, data=None) -> bool:
+        """A route from web/features/; True when one answered."""
+        for pattern, fn in features.routes(method):
+            m = pattern.match(path)
+            if m:
+                if not self.authed():
+                    self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+                else:
+                    fn(self, m, data)
+                return True
+        return False
 
 
 class DualStackServer(http.server.ThreadingHTTPServer):

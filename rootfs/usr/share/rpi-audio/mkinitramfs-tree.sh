@@ -20,6 +20,8 @@ mkdir -p "$OUT"/bin "$OUT"/proc "$OUT"/sys "$OUT"/dev "$OUT"/lib/modules
 cp /bin/busybox "$OUT"/bin/busybox
 ln -s busybox "$OUT"/bin/sh
 install -m 0755 "$SRC"/init "$OUT"/init
+mkdir -p "$OUT"/hooks     # optional parts' boot hooks (init, docs/MODULES.md)
+for h in "$SRC"/hooks/*.sh; do [ -f "$h" ] && install -m 0644 "$h" "$OUT"/hooks/; done
 
 # filesystems the init needs; built-in ones show up as "builtin" and are skipped
 : > "$OUT"/lib/modules/order

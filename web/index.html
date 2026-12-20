@@ -8,7 +8,9 @@
 <script src="/theme.js"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/features.css">
 <script src="/app.js" defer></script>
+<script src="/features.js" defer></script>
 </head>
 <body>
 <header>
@@ -63,7 +65,7 @@
       <p class="install-lead"><strong class="install-name"></strong> isn't installed on this Pi.</p>
       <p class="muted install-what"></p>
       <button type="button" class="install-btn" disabled>Install</button>
-      <small class="muted">Installing from here comes in an upcoming ODE update. Each add-on will be
+      <small class="muted install-note">Installing from here comes in an upcoming ODE update. Each add-on will be
         signed and checksummed, like ODE's updates.</small>
     </section>
     <form class="options" novalidate>
@@ -228,6 +230,8 @@
         <button type="submit">Change password</button>
       </footer>
     </form>
+
+    <div id="feature-sections"></div>   <!-- sections from web/features/ -->
 
     <section class="netnow supportsec" aria-label="Support ODE">
       <h3 class="group">Support ODE</h3>

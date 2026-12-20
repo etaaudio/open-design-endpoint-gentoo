@@ -141,3 +141,6 @@ fi
 # ---------------------------------------------------------------- RAM boot
 log "Assembling the initramfs"
 /usr/share/rpi-audio/mkinitramfs-tree.sh /var/tmp/initramfs
+
+# optional parts (scripts/configure.d/, docs/MODULES.md)
+for f in /root/configure.d/*.sh; do [ -f "$f" ] && . "$f"; done

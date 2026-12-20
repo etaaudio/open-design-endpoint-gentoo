@@ -11,5 +11,6 @@ board=$1
 	echo "board=$board"
 	sed -n "/^$board)/,/;;/p" build.sh
 	grep '^ETA_VERSION=' build.sh
-	git ls-files -s config overlay scripts/build-packages.sh scripts/build-kernel.sh | grep -v 'overlay/www-apps/rpi-audio-web/'
+	git ls-files -s config overlay scripts/build-packages.sh scripts/build-kernel.sh \
+		scripts/packages.d scripts/kernel.d | grep -v 'overlay/www-apps/rpi-audio-web/'
 } | sha256sum | cut -c1-16

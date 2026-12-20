@@ -157,6 +157,9 @@ if in_set media-libs/portaudio; then
 else
 	rm -f /etc/init.d/sendspin /etc/conf.d/sendspin   # its init script comes from rootfs/
 fi
+# optional parts (scripts/packages.d/, docs/MODULES.md)
+for f in /root/packages.d/*.sh; do [ -f "$f" ] && . "$f"; done
+
 # Last, so a kernel compiled by the parallel CI job (KERNEL_WAIT) has the most time to
 # arrive; without one it is compiled here.
 bash /root/build-kernel.sh

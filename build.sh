@@ -45,6 +45,20 @@
 #                        Stage 1 writes the two it used to $WORK/pin.txt; CI keeps them, so
 #                        a later build compiles only what changed here, not Gentoo's updates.
 #   KERNEL_WAIT          minutes to wait for a kernel compiled by a parallel job (CI)
+#   Optional parts of the build document their own options in scripts/build.d/.
+#
+# Optional parts (kernel choices, add-ons...) add files instead of editing this one or
+# the chroot scripts (docs/MODULES.md):
+#   scripts/build.d/*.sh      sourced here after the options; may set their own options,
+#                             add CHROOT_ENV+=(NAME=value) and SQFS_EXCLUDE+=('pattern'),
+#                             and add functions to HOOKS_configured (the system is set
+#                             up in $ROOT), HOOKS_boot (the boot files are in $BOOTFS;
+#                             before root.sqfs) and HOOKS_release ($OUT has the image;
+#                             file_json, sign_file and $WORK/manifest.d/<key>.json add
+#                             to the signed update manifest)
+#   scripts/packages.d/*.sh   sourced in the chroot at the end of stage 1
+#   scripts/kernel.d/*.sh     sourced by build-kernel.sh after the standard kernel
+#   scripts/configure.d/*.sh  sourced at the end of configure.sh
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -89,6 +103,27 @@ SNAPSHOT=${SNAPSHOT:-$WORK/rootfs-$BOARD.tar.zst}
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
+# ---------------------------------------------------------------- optional parts
+CHROOT_ENV=() SQFS_EXCLUDE=() HOOKS_configured=() HOOKS_boot=() HOOKS_release=()
+run_hooks() { local fn hooks="HOOKS_$1[@]"; for fn in "${!hooks}"; do "$fn"; done; }
+file_json() {   # <name in the manifest> <file>
+	printf '"%s": {"url": "%s", "size": %s, "sha256": "%s"}' "$1" \
+		"$RELEASES_URL/download/$ODE_VERSION/${2##*/}" "$(stat -c %s "$2")" \
+		"$(sha256sum "$2" | cut -d' ' -f1)"
+}
+sign_file() {   # <file>: writes <file>.sig with UPDATE_SIGNING_KEY, checked like the Pi does
+	local keyfile
+	[ -n "$UPDATE_SIGNING_KEY" ] || return 1
+	keyfile=$(mktemp); chmod 600 "$keyfile"
+	printf '%s\n' "$UPDATE_SIGNING_KEY" > "$keyfile"
+	openssl pkeyutl -sign -rawin -inkey "$keyfile" -in "$1" -out "$1.sig"
+	rm -f "$keyfile"
+	openssl pkeyutl -verify -pubin -inkey "$ROOT/usr/share/rpi-audio/update-key.pem" -rawin \
+		-in "$1" -sigfile "$1.sig" >/dev/null \
+		|| die "the signature of ${1##*/} does not match the key built into the image"
+}
+for f in "$HERE"/scripts/build.d/*.sh; do [ -f "$f" ] && . "$f"; done
+
 case $STAGE in packages|image|all|kernel|preflight) ;; *) die "STAGE must be packages, image, all, kernel or preflight" ;; esac
 [ "$(id -u)" = 0 ] || die "run as root (the chroot and file ownership need it)"
 for t in curl gpg xz zstd tar git sfdisk mkfs.vfat mkfs.ext4 mcopy truncate od mksquashfs cpio gzip openssl sha256sum; do
@@ -115,6 +150,11 @@ bind() { mkdir -p "$2"; mount --rbind "$1" "$2"; mount --make-rslave "$2"; MOUNT
 in_chroot() {
 	install -m 0755 "$HERE/scripts/$1" "$ROOT/root/$1"
 	install -m 0755 "$HERE/scripts/build-kernel.sh" "$ROOT/root/build-kernel.sh"
+	local d
+	for d in packages kernel configure; do   # the optional parts' chroot steps
+		rm -rf "$ROOT/root/$d.d"; mkdir -p "$ROOT/root/$d.d"
+		cp "$HERE/scripts/$d.d/"*.sh "$ROOT/root/$d.d/" 2>/dev/null || true
+	done
 	cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
 	mkdir -p "$ROOT/proc"; mount -t proc proc "$ROOT/proc"; MOUNTS+=("$ROOT/proc")
 	bind /sys "$ROOT/sys"
@@ -132,9 +172,11 @@ in_chroot() {
 		BOARD="$BOARD" BOARD_NAME="$BOARD_NAME" MCPU="$MCPU" DEFCONFIG="$DEFCONFIG" \
 		KIMG="$KIMG" KLOCAL="$KLOCAL" DTB="$DTB" \
 		KERNEL_WAIT="${KERNEL_WAIT:-0}" KERNEL_ONLY="${KERNEL_ONLY:-0}" \
+		"${CHROOT_ENV[@]}" \
 		/bin/bash "/root/$1"
 	cleanup; MOUNTS=()
-	rm -f "$ROOT/root/$1" "$ROOT/root/build-kernel.sh" "$ROOT/etc/resolv.conf"
+	rm -rf "$ROOT/root/$1" "$ROOT/root/build-kernel.sh" "$ROOT/etc/resolv.conf" \
+		"$ROOT"/root/{packages,kernel,configure}.d
 }
 
 # files that go into the root (units are enabled in the chroot). tar, not cp: the
@@ -305,6 +347,7 @@ if [ "$STAGE" = image ]; then
 fi
 log "Setting the system up (chroot)"
 in_chroot configure.sh
+run_hooks configured
 
 # ---------------------------------------------------------------- boot partition
 # Firmware at the top; this system's kernel, initramfs, device trees, overlays and
@@ -343,6 +386,8 @@ EOF
 [ -x "$ROOT/var/tmp/initramfs/init" ] || die "the chroot did not assemble the initramfs"
 ( cd "$ROOT/var/tmp/initramfs" &&
 	find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -9 ) > "$BOOTFS/a/initramfs8"
+mkdir -p "$WORK/manifest.d"; rm -f "$WORK/manifest.d/"*.json
+run_hooks boot
 
 # ---------------------------------------------------------------- disk image
 # p1 BOOT (FAT32): firmware, config.txt, slots a/ and b/
@@ -359,7 +404,7 @@ mcopy -s -i "$IMG_DIR/boot.img" "$BOOTFS"/* ::/
 log "Compressing the system into root.sqfs"
 mksquashfs "$ROOT" "$IMG_DIR/system/a/root.sqfs" -noappend -comp xz -b 1M -no-progress -wildcards \
 	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' 'usr/src/*' \
-	'var/cache/binpkgs/*' 'var/cache/distfiles/*' '.stage3-openrc-done'
+	'var/cache/binpkgs/*' 'var/cache/distfiles/*' '.stage3-openrc-done' "${SQFS_EXCLUDE[@]}"
 ( cd "$IMG_DIR/system/a" && sha256sum root.sqfs > root.sqfs.sha256 )
 SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/a/root.sqfs") / 1048576 + 1 ))
 log "root.sqfs: ${SQFS_MB} MB (this much RAM holds the system)"
@@ -397,29 +442,23 @@ if [ -n "$UPDATE_SIGNING_KEY" ]; then
 	cp "$IMG_DIR/system/a/root.sqfs" "$OUT/$U-root.sqfs"
 	tar -C "$BOOTFS" --owner=0 --group=0 --numeric-owner --sort=name -cf "$OUT/$U-boot.tar" \
 		--exclude=./config.txt .
-	file_json() {   # <name in the manifest> <file>
-		printf '"%s": {"url": "%s", "size": %s, "sha256": "%s"}' "$1" \
-			"$RELEASES_URL/download/$ODE_VERSION/${2##*/}" "$(stat -c %s "$2")" \
-			"$(sha256sum "$2" | cut -d' ' -f1)"
-	}
 	{
 		printf '{\n  "format": 1,\n  "board": "%s",\n  "version": "%s",\n  "date": "%s",\n' \
 			"$BOARD" "$ODE_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		printf '  "notes": "%s",\n' "$RELEASES_URL/tag/$ODE_VERSION"
-		printf '  "files": {\n    %s,\n    %s\n  }\n}\n' \
+		printf '  "files": {\n    %s,\n    %s\n  }' \
 			"$(file_json root.sqfs "$OUT/$U-root.sqfs")" "$(file_json boot.tar "$OUT/$U-boot.tar")"
+		for part in "$WORK/manifest.d/"*.json; do   # from the optional parts (HOOKS_boot)
+			[ -f "$part" ] || continue
+			k=${part##*/}; printf ',\n  "%s": %s' "${k%.json}" "$(cat "$part")"
+		done
+		printf '\n}\n'
 	} > "$OUT/$U-update.json"
-	keyfile=$(mktemp); chmod 600 "$keyfile"
-	printf '%s\n' "$UPDATE_SIGNING_KEY" > "$keyfile"
-	openssl pkeyutl -sign -rawin -inkey "$keyfile" -in "$OUT/$U-update.json" -out "$OUT/$U-update.json.sig"
-	rm -f "$keyfile"
-	# check it the way the Pi will, with the public key in the image
-	openssl pkeyutl -verify -pubin -inkey "$ROOT/usr/share/rpi-audio/update-key.pem" -rawin \
-		-in "$OUT/$U-update.json" -sigfile "$OUT/$U-update.json.sig" >/dev/null \
-		|| die "the update signature does not match the key built into the image"
+	sign_file "$OUT/$U-update.json"
 else
 	log "No UPDATE_SIGNING_KEY: skipping the update files"
 fi
+run_hooks release
 rm -rf "$IMG_DIR"
 
 log "Compressing"

@@ -348,6 +348,11 @@ def _install():
             _write_atomic(boot / "config.txt", _with_slot(config, new))
     shutil.rmtree(stage, ignore_errors=True)
 
+    # 3b. features that keep files made for each version (add-ons) get the new version's
+    #     now, so its first boot has them (best effort: web/features/)
+    import features   # noqa: PLC0415
+    features.call("before_restart", m["version"])
+
     # 4. remember what we're doing (saved with the settings), then restart into it
     PENDING.write_text(json.dumps({"version": m["version"], "from": me["version"], "slot": new,
                                    "old_slot": old, "tryboot": tryboot, "time": int(time.time())}),

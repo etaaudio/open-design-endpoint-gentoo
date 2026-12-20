@@ -12,6 +12,15 @@
 # ode.slot=a|b (which system: the boot partition's slot dir writes it into its cmdline.txt),
 # ode.mode=ram|disk (disk: run the squashfs from the card, still with a RAM
 # overlay), ode.shell (stop in a shell before switching root).
+#
+# Optional parts add a file to hooks/ (docs/MODULES.md) instead of editing this one. Each
+# is sourced at start and adds functions to the points it needs:
+#   HOOKS_system    the card's system partition is at /system, this slot's files in
+#                   /system/$SLOT (copy what's needed into /ram before it's let go)
+#   HOOKS_lower     the system is mounted at /lower: put more layers in front of LOWER
+#   HOOKS_data      ODE_DATA is at /ram/data and the settings are back in /ram/upper;
+#                   set KEEP_DATA=1 to keep it mounted (read-only) instead of unmounting
+#   HOOKS_accounts  the saved accounts are merged (merge_accounts <file> <new copy>)
 PATH=/bin
 export PATH
 busybox mount -t proc proc /proc
@@ -25,6 +34,13 @@ rescue() {
 	msg "dropping to a shell; fix it, then 'exit' to retry or power off"
 	setsid cttyhack sh
 	exec /init
+}
+
+HOOKS_system= HOOKS_lower= HOOKS_data= HOOKS_accounts= KEEP_DATA=
+for h in /hooks/*.sh; do [ -f "$h" ] && . "$h"; done
+run_hooks() { # $1: the point; a hook that fails is reported, the boot goes on
+	eval "list=\$HOOKS_$1"
+	for fn in $list; do "$fn" || msg "$1: $fn failed"; done
 }
 
 SYSTEM=LABEL=ODE_SYSTEM DATA=LABEL=ODE_DATA MODE=ram SHELL_STOP= SLOT=a
@@ -51,7 +67,7 @@ waitfor() { # $1: LABEL=... -> prints the device once it shows up (10 s)
 }
 
 sysdev=$(waitfor "$SYSTEM") || rescue "no system partition ($SYSTEM)"
-mkdir -p /ram /system /lower /newroot /data
+mkdir -p /ram /system /lower /newroot
 mount -t ext4 -o ro,noatime "$sysdev" /system || rescue "cannot mount $sysdev"
 SQ=/system/$SLOT/root.sqfs
 [ -f "$SQ" ] || rescue "$SLOT/root.sqfs is missing on $sysdev"
@@ -74,34 +90,39 @@ if [ "$MODE" = ram ]; then
 		have=$(sha256sum /ram/root.sqfs | cut -d' ' -f1)
 		[ "$want" = "$have" ] || rescue "root.sqfs checksum mismatch: the SD card may be damaged"
 	fi
+	run_hooks system
 	umount /system   # from here on the card is not read
 	SQFS=/ram/root.sqfs
 else
 	SQFS=$SQ
+	run_hooks system
 fi
 echo "$MODE" > /ram/mode
 echo "$SLOT" > /ram/slot
 mount -t squashfs -o loop,ro "$SQFS" /lower || rescue "cannot mount the squashfs"
-mkdir -p /ram/upper /ram/work
+LOWER=/lower
+run_hooks lower
+mkdir -p /ram/upper /ram/work /ram/data
 
 # saved settings -> upper layer (GNU tar from the system, for overlayfs xattrs)
 if datadev=$(waitfor "$DATA"); then
-	if mount -t ext4 -o ro,noatime "$datadev" /data; then
+	if mount -t ext4 -o ro,noatime "$datadev" /ram/data; then
 		for f in persist.tar persist.tar.old; do
-			[ -s "/data/$f" ] || continue
+			[ -s "/ram/data/$f" ] || continue
 			mount --bind /ram/upper /lower/mnt
 			if chroot /lower tar --xattrs --xattrs-include='trusted.overlay.*' --numeric-owner \
-					-xpf - -C /mnt < "/data/$f"; then
+					-xpf - -C /mnt < "/ram/data/$f"; then
 				umount /lower/mnt
 				msg "restored settings from $f"
-				sha256sum "/data/$f" | cut -d' ' -f1 > /ram/persist.sha
+				sha256sum "/ram/data/$f" | cut -d' ' -f1 > /ram/persist.sha
 				break
 			fi
 			umount /lower/mnt
 			msg "$f is unreadable, trying the previous copy"
 			rm -rf /ram/upper; mkdir -p /ram/upper
 		done
-		umount /data
+		run_hooks data
+		[ -n "$KEEP_DATA" ] || umount /ram/data
 	fi
 else
 	msg "no data partition ($DATA): settings will not be kept"
@@ -110,8 +131,8 @@ fi
 # Saved settings include /etc/passwd, group, shadow and gshadow; after an update the
 # new system may bring accounts (and group members) of its own. Add those, keeping
 # everything the saved copies already have.
-for f in passwd shadow group gshadow; do
-	[ -f "/ram/upper/etc/$f" ] && [ -f "/lower/etc/$f" ] || continue
+merge_accounts() { # $1: passwd|shadow|group|gshadow  $2: a copy with accounts to add
+	f=$1
 	grp=0; case $f in group|gshadow) grp=4 ;; esac   # the members field
 	awk -F: -v OFS=: -v grp=$grp '
 		NR == FNR { line[$1] = $0; order[++n] = $1; next }
@@ -126,12 +147,17 @@ for f in passwd shadow group gshadow; do
 			line[$1] = out; for (x in seen) delete seen[x]
 		}
 		END { for (i = 1; i <= n; i++) print line[order[i]] }
-	' "/ram/upper/etc/$f" "/lower/etc/$f" > "/ram/upper/etc/$f.new" &&
+	' "/ram/upper/etc/$f" "$2" > "/ram/upper/etc/$f.new" &&
 		cat "/ram/upper/etc/$f.new" > "/ram/upper/etc/$f"
 	rm -f "/ram/upper/etc/$f.new"
+}
+for f in passwd shadow group gshadow; do
+	[ -f "/ram/upper/etc/$f" ] && [ -f "/lower/etc/$f" ] || continue
+	merge_accounts "$f" "/lower/etc/$f"
 done
+run_hooks accounts
 
-mount -t overlay overlay -o lowerdir=/lower,upperdir=/ram/upper,workdir=/ram/work /newroot ||
+mount -t overlay overlay -o lowerdir=$LOWER,upperdir=/ram/upper,workdir=/ram/work /newroot ||
 	rescue "cannot mount the overlay"
 mkdir -p /newroot/mnt/rpi-ram
 mount --move /ram /newroot/mnt/rpi-ram          # rpi-persist saves from .../upper

@@ -13,10 +13,15 @@
 #   KERNEL_ONLY=1   build (or find) the cached tar and stop; don't install it (the side job)
 #   KERNEL_WAIT=N   the side job is compiling it: wait up to N minutes for its tar to
 #                   appear in /var/cache/binpkgs/kernel before compiling it here
+#
+# Other kernels (optional parts) are scripts/kernel.d/*.sh, sourced after this one with
+# KSRC, KFRAG, KCFLAGS and the cache dir; they cache their own tars next to KCACHE, so
+# the side job hands them over too.
 set -euo pipefail
 source /etc/profile
 log() { printf '\n\033[1;34m--> %s\033[0m\n' "$*"; }
 SIDE=/var/cache/binpkgs/.side
+kernel_parts() { local f; for f in /root/kernel.d/*.sh; do [ -f "$f" ] && . "$f"; done; cd /; }
 
 if [ "${KERNEL_ONLY:-0}" = 1 ] && [ ! -e /var/db/repos/gentoo/.ode-tree ]; then
 	emerge-webrsync -q   # on its own (build.sh STAGE=kernel) without a pinned tree
@@ -40,6 +45,7 @@ echo "  ${KSRC##*/}, key $KEY"
 
 if [ "${KERNEL_ONLY:-0}" = 1 ] && grep -qx "kernel/${KCACHE##*/}" "$SIDE/index.txt" 2>/dev/null; then
 	echo "  already among the stored packages: nothing to compile"
+	kernel_parts
 	exit 0
 fi
 
@@ -55,7 +61,7 @@ fi
 
 if [ -f "$KCACHE" ]; then
 	echo "  cached: ${KSRC##*/} ($KEY)"
-	[ "${KERNEL_ONLY:-0}" = 1 ] && exit 0
+	[ "${KERNEL_ONLY:-0}" = 1 ] && { kernel_parts; exit 0; }
 	tar -C / -xpf "$KCACHE"
 else
 	mkdir -p /usr/share/rpi-audio
@@ -88,9 +94,10 @@ else
 	mv "$KCACHE.tmp" "$KCACHE"
 	make -s clean
 	cd /
-	[ "${KERNEL_ONLY:-0}" = 1 ] && exit 0
+	[ "${KERNEL_ONLY:-0}" = 1 ] && { kernel_parts; exit 0; }
 fi
 KREL=$(cat /usr/share/rpi-audio/kernel.release)
 grep -qx CONFIG_PREEMPT_RT=y "/boot/config-$KREL" || { echo "kernel $KREL is not PREEMPT_RT" >&2; exit 1; }
 depmod "$KREL"
 echo "  kernel $KREL: PREEMPT_RT, HZ=1000, $KCFLAGS"
+kernel_parts

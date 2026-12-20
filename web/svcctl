@@ -14,6 +14,7 @@
                                     (in the background; progress in /run/ode-update)
     svcctl update-finish            at boot: settle a pending update (ode-update-commit)
     svcctl update-tryboot           end of shutdown: restart into the new slot once
+    svcctl help                     these, and the commands web/features/ add
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ODE_DATA partition (in the background, so the page doesn't wait).
@@ -37,6 +38,7 @@ import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import tlscerts  # noqa: E402
 import updates  # noqa: E402
+import features  # noqa: E402  (web/features/: optional parts, one file each)
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
@@ -192,6 +194,14 @@ def main():
     if sys.argv[1:] == ["save"]:
         persist()
         return
+    extra = features.commands()            # a feature's own commands (web/features/)
+    if sys.argv[1:] == ["help"]:
+        print(__doc__.split("\n\n")[1])
+        for name, (_, text) in sorted(extra.items()):
+            print(f"    svcctl {name:<24}{text}")
+        return
+    if sys.argv[1:2] and sys.argv[1] in extra:
+        return extra[sys.argv[1]][0](sys.argv[2:], persist)
     if sys.argv[1:] == ["network"]:
         return network()
     if sys.argv[1:] == ["performance"]:

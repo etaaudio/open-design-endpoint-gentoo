@@ -12,6 +12,8 @@ on:
       - scripts/build-packages.sh
       - scripts/packages-key.sh
       - scripts/build-kernel.sh
+      - scripts/packages.d/**
+      - scripts/kernel.d/**
       - scripts/preflight.sh
       - scripts/ci-store.sh
       - scripts/lint.sh
