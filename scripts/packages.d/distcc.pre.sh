@@ -8,7 +8,8 @@ if [ -n "${ODE_DISTCC:-}" ]; then
 		log "WARNING: the native compiler is gcc $ODE_DISTCC_GCC, this build uses $gcc_next: no distcc"
 	else
 		log "Compiling with the host's native gcc $ODE_DISTCC_GCC (distcc, $ODE_DISTCC)"
-		emerge --oneshot --noreplace --quiet-build sys-devel/distcc
+		# just the client: no zeroconf (avahi and its perl), GTK monitor, GSSAPI or xinetd
+		USE="-zeroconf -gtk -gssapi -xinetd" emerge --oneshot --noreplace --with-bdeps=n --quiet-build sys-devel/distcc
 		export DISTCC_HOSTS=$ODE_DISTCC DISTCC_DIR=/var/tmp/.distcc
 		mkdir -p "$DISTCC_DIR"
 		printf 'int ode(int a){return a*3;}\n' > /tmp/ode-distcc.c
