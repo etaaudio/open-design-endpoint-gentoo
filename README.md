@@ -32,7 +32,7 @@ You can also build on any arm64 Linux machine with `sudo ./build.sh`. The enviro
 
 1. Flash the image for your board, `ode-rpi4-*.img.xz` (Pi 4) or `ode-rpi5-*.img.xz` (Pi 5), with Raspberry Pi Imager or `xz -dc … | dd`. Each is compiled for its own CPU and has its own real-time kernel; they don't swap between boards.
 2. Boot it on wired Ethernet. The settings partition grows to fill the card on first boot.
-3. Log in with `ssh audio@ode.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
+3. Log in with `ssh ode@ode.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
 4. ETA needs no setup: connect the Pi's Ethernet port toward the sender and plug in the DAC. Each time ETA starts, `eta-autoconfig` finds the port (eth0) and the DAC (a USB DAC, then a DAC HAT, else the Pi's own output) with ETA's own `eta-setup` detection and writes `/etc/eta-rx.conf`, so a DAC plugged in later is picked up when ETA restarts. To keep a hand-edited `/etc/eta-rx.conf`, delete its first line (the "automatic config" marker). `eta-setup check` over SSH says what is wrong if it doesn't play.
 
 ## Runs from RAM

@@ -11,7 +11,7 @@
 #   WORK                 scratch dir (default: ./work)        binpkgs/ and distfiles/ in it are reused
 #   OUT                  output dir  (default: ./out)
 #   IMAGE_HOSTNAME       hostname, also the name every endpoint announces (default: ode)
-#   ADMIN_USER           login user in wheel+audio (default: audio)
+#   ADMIN_USER           login user in wheel+audio (default: ode)
 #   ADMIN_PASSWORD       its password, expired on first login (default: audio)
 #   SSH_AUTHORIZED_KEY   an SSH public key for ADMIN_USER
 #   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "eta-rx roonbridge" (default: eta-rx)
@@ -27,7 +27,7 @@ OUT=${OUT:-$HERE/out}
 ROOT=$WORK/rootfs
 JOBS=${JOBS:-$(nproc)}
 IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-ode}
-ADMIN_USER=${ADMIN_USER:-audio}
+ADMIN_USER=${ADMIN_USER:-ode}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
 WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
 ENABLED_ENDPOINTS=${ENABLED_ENDPOINTS:-eta-rx}

@@ -189,6 +189,7 @@ fi
 # ---------------------------------------------------------------- system config
 log "Configuring the system"
 echo "$IMAGE_HOSTNAME" > /etc/hostname
+echo "$BOARD_NAME" > /usr/share/rpi-audio/board   # the banners name the board
 /usr/share/rpi-audio/make-banners.sh   # ODE /etc/issue and /etc/motd
 # The system's name: ODE, built on Gentoo (ID_LIKE keeps tools that check for Gentoo working)
 rm -f /etc/os-release
@@ -206,16 +207,23 @@ sed -i 's/^keymap=.*/keymap="us"/' /etc/conf.d/keymaps
 
 # admin user; root stays locked
 groupadd -f wheel
-id "$ADMIN_USER" >/dev/null 2>&1 || useradd -m -G wheel,audio -s /bin/bash "$ADMIN_USER"
+if ! id "$ADMIN_USER" >/dev/null 2>&1; then
+	# a name that is already a group (e.g. "audio") gets that group, not a new one
+	if getent group "$ADMIN_USER" >/dev/null; then
+		useradd -m -g "$ADMIN_USER" -G wheel,audio -s /bin/bash "$ADMIN_USER"
+	else
+		useradd -m -U -G wheel,audio -s /bin/bash "$ADMIN_USER"
+	fi
+fi
 echo "$ADMIN_USER:$ADMIN_PASSWORD" | chpasswd
 chage -d 0 "$ADMIN_USER"
 passwd -l root
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel
 chmod 0440 /etc/sudoers.d/wheel
 if [ -n "$SSH_AUTHORIZED_KEY" ]; then
-	install -d -m 0700 -o "$ADMIN_USER" -g "$ADMIN_USER" "/home/$ADMIN_USER/.ssh"
+	install -d -m 0700 -o "$ADMIN_USER" -g "$(id -gn "$ADMIN_USER")" "/home/$ADMIN_USER/.ssh"
 	echo "$SSH_AUTHORIZED_KEY" > "/home/$ADMIN_USER/.ssh/authorized_keys"
-	chown "$ADMIN_USER:$ADMIN_USER" "/home/$ADMIN_USER/.ssh/authorized_keys"
+	chown "$ADMIN_USER:$(id -gn "$ADMIN_USER")" "/home/$ADMIN_USER/.ssh/authorized_keys"
 	chmod 0600 "/home/$ADMIN_USER/.ssh/authorized_keys"
 fi
 
@@ -238,7 +246,6 @@ if [ "$BOARD" = rpi5 ]; then
 else
 	rc-update del hwclock boot 2>/dev/null || true
 fi
-echo "$BOARD_NAME" > /usr/share/rpi-audio/board
 rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ODE_DATA
 
 # ETA: the package wrote /etc/eta-rx.conf for this build machine (its port and sound
@@ -256,7 +263,7 @@ for svc in $ENABLED_ENDPOINTS; do
 done
 # UPnP: Gentoo's upmpdcli init script reads only /etc/conf.d/upmpdcli; have it load
 # the control panel's settings too (upmpdcli takes UPMPD_* from the environment)
-grep -q /etc/rpi-audio/upmpdcli.conf /etc/conf.d/upmpdcli 2>/dev/null ||
+[ -e /etc/init.d/upmpdcli ] && ! grep -q /etc/rpi-audio/upmpdcli.conf /etc/conf.d/upmpdcli 2>/dev/null &&
 	printf '%s\n' '[ -r /etc/rpi-audio/upmpdcli.conf ] && . /etc/rpi-audio/upmpdcli.conf' >> /etc/conf.d/upmpdcli
 
 # Network: dhcpcd gives eth0 (and wlan0) addresses; the System tab can set a fixed
