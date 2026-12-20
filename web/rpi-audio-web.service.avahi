@@ -6,4 +6,8 @@
     <type>_http._tcp</type>
     <port>80</port>
   </service>
+  <service>
+    <type>_https._tcp</type>
+    <port>443</port>
+  </service>
 </service-group>

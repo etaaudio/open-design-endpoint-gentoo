@@ -24,6 +24,7 @@ except ImportError:  # not on Windows, where the tests run
 import re
 import secrets
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -37,6 +38,7 @@ import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import webterm  # noqa: E402
 import monitors  # noqa: E402
+import tlscerts  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -277,6 +279,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.client_address[0], fmt % args))
 
+    def is_tls(self) -> bool:
+        return isinstance(self.connection, ssl.SSLSocket)
+
+    def host_name(self) -> str:
+        host = self.headers.get("Host", "")
+        name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+        return name.strip("[]").lower()
+
+    def cookie(self, value: str, max_age: int) -> str:
+        secure = "; Secure" if self.is_tls() else ""
+        return f"{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+
     def send(self, status, body=b"", ctype="application/json", headers=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body).encode()
@@ -290,12 +304,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy",
                          # xterm.js adds a <style> element for its colours; scripts stay 'self' only
                          "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
-                         "connect-src 'self'; frame-ancestors 'none'")
+                         f"connect-src 'self'{self.https_probe()}; frame-ancestors 'none'")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def https_probe(self) -> str:
+        """Over plain HTTP the page checks whether this device trusts the Pi's
+        certificate (a request to the same host over HTTPS), and moves there if so."""
+        if self.is_tls() or not HTTPS_PORT:
+            return ""
+        name = self.host_name()
+        if not re.fullmatch(r"[a-z0-9.-]+|[0-9a-f:]+", name or ""):
+            return ""
+        host = f"[{name}]" if ":" in name else name
+        return f" https://{host}" + (f":{HTTPS_PORT}" if HTTPS_PORT != 443 else "")
 
     def error(self, status, message):
         self.send(status, {"error": message})
@@ -339,6 +364,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path.startswith("/vendor/") and not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             return self.send(HTTPStatus.OK, (SHARE / name).read_bytes(), ctype)
+        # HTTPS: the Pi's CA certificate (public, needed before a device trusts it)
+        if path == "/ode-ca.crt":
+            try:
+                body = tlscerts.CA_CRT.read_bytes()
+            except OSError:
+                return self.error(HTTPStatus.NOT_FOUND, "no certificate yet")
+            host = re.sub(r"[^A-Za-z0-9-]", "", socket.gethostname()) or "ode"
+            return self.send(HTTPStatus.OK, body, "application/x-x509-ca-cert",
+                             headers={"Content-Disposition": f'attachment; filename="ODE-{host}-CA.crt"'})
+        if path == "/api/tls-ping":     # the HTTP page's check that this device trusts it
+            return self.send(HTTPStatus.NO_CONTENT)
+        if path == "/api/tls":
+            return self.send(HTTPStatus.OK, {**TLS_INFO.get(), "https": self.is_tls(), "port": HTTPS_PORT})
         if path == "/api/session":
             return self.send(HTTPStatus.OK, {
                 "authenticated": self.authed(),
@@ -430,13 +468,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not ok:
                 time.sleep(1)
                 return self.error(HTTPStatus.UNAUTHORIZED, "wrong password")
-            cookie = f"{COOKIE}={SESSIONS.create()}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
-            return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": cookie})
+            return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": self.cookie(SESSIONS.create(), SESSION_TTL)})
 
         if path == "/api/logout":
             SESSIONS.drop(self.token())
             return self.send(HTTPStatus.OK, {"ok": True},
-                             headers={"Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
+                             headers={"Set-Cookie": self.cookie("", 0)})
 
         if not self.authed():
             return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
@@ -454,8 +491,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except (OSError, subprocess.SubprocessError):
                 pass  # rpi-persist's periodic save picks it up
             SESSIONS.drop()  # log every other browser out
-            cookie = f"{COOKIE}={SESSIONS.create()}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
-            return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": cookie})
+            return self.send(HTTPStatus.OK, {"ok": True}, headers={"Set-Cookie": self.cookie(SESSIONS.create(), SESSION_TTL)})
 
         if path == "/api/performance":
             try:
@@ -548,10 +584,79 @@ class DualStackServer(http.server.ThreadingHTTPServer):
         super().server_bind()
 
 
+class TLSServer(DualStackServer):
+    """The same panel over HTTPS. The handshake runs in the request's own thread, so
+    a slow or refusing client never holds up the others."""
+    ctx = None
+
+    def finish_request(self, request, client_address):
+        request.settimeout(15)
+        try:
+            conn = self.ctx.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            return          # e.g. a browser that doesn't trust the certificate yet
+        conn.settimeout(None)
+        try:
+            self.RequestHandlerClass(conn, client_address, self)
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+
+HTTPS_PORT = 0
+
+
+class TlsInfo:
+    """What the System tab shows; read again when the certificate changes."""
+    def __init__(self):
+        self._lock, self._mtime, self._info = threading.Lock(), None, {"ready": False}
+
+    def get(self):
+        try:
+            mtime = tlscerts.CRT.stat().st_mtime
+        except OSError:
+            mtime = None
+        with self._lock:
+            if mtime != self._mtime:
+                self._mtime, self._info = mtime, tlscerts.info()
+            return dict(self._info)
+
+
+TLS_INFO = TlsInfo()
+
+
+def tls_context():
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(tlscerts.CRT, tlscerts.KEY)
+    return ctx
+
+
+def tls_upkeep(ctx):
+    """Keep the certificate right as the Pi's addresses or name change: ask the root
+    helper to issue a new one (svcctl tls), then use it for new connections."""
+    loaded = tlscerts.CRT.stat().st_mtime
+    while True:
+        time.sleep(60)
+        try:
+            if tlscerts.wanted_names() != tlscerts.cert_names(tlscerts.CRT):
+                subprocess.run([*SVCCTL, "tls"], capture_output=True, timeout=60)
+            mtime = tlscerts.CRT.stat().st_mtime
+            if mtime != loaded:
+                ctx.load_cert_chain(tlscerts.CRT, tlscerts.KEY)
+                loaded = mtime
+        except Exception as e:   # noqa: BLE001  keep serving whatever happens here
+            print(f"tls: {e}", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bind", default=os.environ.get("AUDIO_WEB_BIND", "::"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("AUDIO_WEB_PORT", "80")))
+    ap.add_argument("--tls-port", type=int, default=int(os.environ.get("AUDIO_WEB_TLS_PORT", "443")),
+                    help="HTTPS port, with the Pi's own certificate (0: HTTP only)")
     ap.add_argument("--user", help="after binding, drop root privileges to this user")
     ap.add_argument("--set-password", action="store_true", help="read a new password from stdin and exit")
     ap.add_argument("--default", action="store_true", help="with --set-password: mark it as the factory default")
@@ -571,11 +676,27 @@ def main():
         print(f"password saved to {PASSWORD_FILE}")
         return
 
+    global HTTPS_PORT
     Handler.endpoints = load_endpoints()
     server = DualStackServer((args.bind, args.port), Handler)
+    tls_server = None
+    if args.tls_port:
+        try:   # as root, before dropping privileges: make the CA and certificate if needed
+            if tlscerts.ensure() and os.path.exists("/usr/sbin/rpi-persist"):
+                subprocess.Popen(["/usr/sbin/rpi-persist", "save"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            TLSServer.ctx = tls_context()
+            tls_server = TLSServer((args.bind, args.tls_port), Handler)
+            HTTPS_PORT = args.tls_port
+        except (OSError, RuntimeError, ssl.SSLError) as e:
+            print(f"HTTPS off: {e}", file=sys.stderr)
     if args.user:
         drop_privileges(args.user)
-    print(f"rpi-audio-web on [{args.bind}]:{args.port}, {len(Handler.endpoints)} endpoints", file=sys.stderr)
+    print(f"rpi-audio-web on [{args.bind}]:{args.port}" + (f", https {HTTPS_PORT}" if HTTPS_PORT else "")
+          + f", {len(Handler.endpoints)} endpoints", file=sys.stderr)
+    if tls_server:
+        threading.Thread(target=tls_server.serve_forever, daemon=True).start()
+        threading.Thread(target=tls_upkeep, args=(TLSServer.ctx,), daemon=True).start()
     server.serve_forever()
 
 

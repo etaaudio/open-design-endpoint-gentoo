@@ -31,7 +31,7 @@ src_install() {
 	doexe "${FILESDIR}"/svcctl
 	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/svcctl
 	insinto /usr/lib/rpi-audio-web
-	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,monitors,webterm}.py
+	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,monitors,tlscerts,webterm}.py
 	keepdir /etc/rpi-audio
 
 	insinto /usr/share/rpi-audio-web

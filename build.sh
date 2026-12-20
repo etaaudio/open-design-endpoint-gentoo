@@ -100,8 +100,11 @@ rm -rf "$WORK/eta-src" "$ROOT/var/db/repos/eta"
 git clone -q --depth 1 --branch "v$ETA_VERSION" https://github.com/etaaudio/ETA "$WORK/eta-src"
 cp -a "$WORK/eta-src/packaging/gentoo" "$ROOT/var/db/repos/eta"
 
-# files that go into the root before packages are installed (units are enabled in the chroot)
-cp -a "$HERE/rootfs/." "$ROOT/"
+# files that go into the root before packages are installed (units are enabled in the chroot).
+# tar, not cp: the stage3 has merged /usr (/usr/sbin is a link to bin), and those links
+# must stay; the files belong to root, not to whoever checked out the repository.
+tar -C "$HERE/rootfs" --owner=0 --group=0 --numeric-owner -cf - . \
+	| tar -C "$ROOT" --keep-directory-symlink --no-overwrite-dir -xpf -
 install -m 0755 "$HERE/scripts/chroot-build.sh" "$ROOT/root/chroot-build.sh"
 
 # ---------------------------------------------------------------- 3. build inside the chroot

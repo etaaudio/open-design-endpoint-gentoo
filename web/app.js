@@ -91,7 +91,7 @@ function select(id, focus = false) {
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
   if (id === "performance") { loadPerformance(); loadMonitor(); }
-  else if (id === "system") loadNetwork();
+  else if (id === "system") { loadNetwork(); loadTls(); }
   else if (!panels.get(id).built) loadSettings(id);
   // phones: the panel is below the tab list, so bring it into view
   if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
@@ -932,8 +932,52 @@ async function showApp() {
   pollTimer = setInterval(refresh, 5000);
 }
 
+// ---- HTTPS: over plain HTTP, move to HTTPS if this device trusts the Pi's certificate.
+// A no-cors request only succeeds when the TLS handshake does, i.e. the CA is trusted.
+async function upgradeToHttps(port) {
+  if (location.protocol !== "http:" || !port) return false;
+  const host = location.hostname.includes(":") ? `[${location.hostname}]` : location.hostname;
+  const origin = `https://${host}${port === 443 ? "" : `:${port}`}`;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 2500);
+  try {
+    await fetch(`${origin}/api/tls-ping`, { mode: "no-cors", cache: "no-store", signal: ctl.signal });
+    location.replace(origin + location.pathname + location.search + location.hash);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadTls() {
+  try {
+    const t = await api("/api/tls");
+    // the address in the browser if the certificate covers it, else the Pi's .local name
+    const names = t.names || [];
+    const host = names.includes(location.hostname) ? location.hostname : (names[0] || location.hostname);
+    const url = `https://${host}${t.port && t.port !== 443 ? `:${t.port}` : ""}/`;
+    $("tls-url").textContent = url;
+    for (const n of document.querySelectorAll(".tls-url2")) n.textContent = url;
+    $("tls-fp").textContent = t.ready ? t.fingerprint : "not made yet";
+    for (const n of document.querySelectorAll(".tls-ca")) n.textContent = t.ca || "ODE local CA";
+    $("tls-download").hidden = !t.ready;
+    const state = $("tls-state");
+    state.textContent = t.https ? "on: this page is encrypted" : t.port ? "not yet on this device" : "off";
+    state.className = `tls-state ${t.https ? "on" : "off"}`;
+    return t;
+  } catch {
+    return null;
+  }
+}
+
 async function start() {
   try {
+    const tls = await fetch("/api/tls", { headers: { "X-Requested-With": "rpi-audio-web" } })
+      .then((r) => r.ok ? r.json() : null).catch(() => null);
+    if (tls && await upgradeToHttps(tls.port)) return;
+    $("login-tls").hidden = !tls || !tls.ready || location.protocol === "https:";
     const s = await api("/api/session");
     $("host").textContent = s.hostname;
     document.title = `${s.hostname} · ODE`;

@@ -34,6 +34,9 @@
     <label>Password <input type="password" id="login-password" autocomplete="current-password" required autofocus></label>
     <button type="submit">Log in</button>
     <p class="muted" id="login-msg"></p>
+    <p class="muted login-tls" id="login-tls" hidden>Not encrypted yet.
+      <a href="/ode-ca.crt" download>Get this Pi's certificate</a>, trust it once on this device
+      (System → Secure connection explains how), and the panel opens over HTTPS without warnings.</p>
   </form>
 </section>
 
@@ -126,6 +129,41 @@
       <h3 class="group">Network now</h3>
       <div class="netcards" id="net-ports"></div>
       <p class="muted netroute" id="net-route"></p>
+    </section>
+
+    <section class="netnow tlssec" aria-label="Secure connection">
+      <h3 class="group">Secure connection (HTTPS) <span class="tls-state" id="tls-state"></span></h3>
+      <p class="muted">This Pi has its own certificate authority, made on its first start and never shared.
+        Trust it once on each phone or computer and the panel opens at
+        <strong id="tls-url"></strong> with no warnings. It can only vouch for <code>.local</code> names and
+        home-network addresses, so trusting it can't affect any other website.</p>
+      <div class="tls-row">
+        <a class="button" href="/ode-ca.crt" download id="tls-download">Download the certificate</a>
+        <span class="muted">Fingerprint (SHA-256), to compare on your device:<br><code id="tls-fp">…</code></span>
+      </div>
+      <details class="tls-how">
+        <summary>How to trust it, device by device</summary>
+        <dl>
+          <dt>iPhone, iPad</dt>
+          <dd>Open the download in Safari, Allow; Settings → Profile Downloaded → Install. Then Settings → General →
+            About → Certificate Trust Settings and switch on full trust for “<span class="tls-ca"></span>”.</dd>
+          <dt>Mac</dt>
+          <dd>Double-click the file: it opens Keychain Access (System keychain). Double-click the certificate →
+            Trust → “When using this certificate: Always Trust”.</dd>
+          <dt>Windows</dt>
+          <dd>Double-click the file → Install Certificate → Local Machine → “Place all certificates in the following
+            store” → Trusted Root Certification Authorities. Firefox uses it too once
+            <code>security.enterprise_roots.enabled</code> is on (the default on Windows).</dd>
+          <dt>Android</dt>
+          <dd>Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate, and pick the
+            file. Chrome trusts it; some other apps don't.</dd>
+          <dt>Linux</dt>
+          <dd>Copy it to <code>/usr/local/share/ca-certificates/</code> and run <code>sudo update-ca-certificates</code>
+            (Firefox and Chrome: import it under their certificate settings → Authorities).</dd>
+        </dl>
+        <p class="muted">Then open <strong class="tls-url2"></strong>. Plain <code>http://</code> keeps working, and
+          moves to HTTPS by itself on a device that trusts the Pi.</p>
+      </details>
     </section>
 
     <form class="options" id="network-form" novalidate>

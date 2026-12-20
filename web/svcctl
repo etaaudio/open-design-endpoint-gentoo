@@ -7,6 +7,7 @@
     svcctl network                  hostname, Ethernet and Wi-Fi as a JSON object on stdin
     svcctl performance              CPU, cores and affinity as JSON on stdin
     svcctl tune                     apply the performance settings (at boot: rpi-tune)
+    svcctl tls                      issue the panel's HTTPS certificate again if needed
     svcctl reboot                   restart the Pi (settings are saved first, at shutdown)
 
 The system runs from RAM; after every change this asks rpi-persist to save the
@@ -29,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (root-owned, next to this file)
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
+import tlscerts  # noqa: E402
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
@@ -86,6 +88,11 @@ def network_apply(parts):
             run(BANNERS)
         if is_started("avahi-daemon"):   # announce the new .local name
             run("rc-service", "avahi-daemon", "restart")
+        try:   # the panel's certificate names the host: issue it again (the panel picks it up)
+            if tlscerts.ensure(settings["hostname"]):
+                persist()
+        except RuntimeError:
+            pass
     if "wifi" in parts:
         if settings["wifi"]:
             run("rc-update", "add", "rpi-wifi", RUNLEVEL)
@@ -186,6 +193,13 @@ def main():
         drop_screen_services()
         for err in perfsettings.apply_all(list(endpoints.values())):
             print(f"rpi-tune: {err}", file=sys.stderr)
+        return
+    if sys.argv[1:] == ["tls"]:   # the panel's certificate: new hostname or address
+        try:
+            if tlscerts.ensure():
+                persist()
+        except RuntimeError as e:
+            sys.exit(str(e))
         return
     if sys.argv[1:] == ["reboot"]:
         persist()
