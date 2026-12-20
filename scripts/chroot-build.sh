@@ -55,7 +55,7 @@ emerge --update --deep --newuse --with-bdeps=y --quiet-build @world
 log "Installing the kernel, firmware and audio endpoints"
 emerge --noreplace --quiet-build @rpi4-audio
 
-# System monitors to compare (Performance tab: web terminal, HDMI screen). bandwhich and
+# System monitors to compare (Performance tab: browser terminals). bandwhich and
 # below have no arm64 keyword in ::gentoo, so they're tried on their own; if one doesn't
 # build, the image goes on without it and the panel doesn't offer it.
 for p in net-analyzer/bandwhich sys-process/below; do
@@ -128,13 +128,8 @@ install -d -m 0755 /etc/wpa_supplicant
 
 # Performance tab: rpi-tune applies its settings after the endpoints start.
 rc-update add rpi-tune default
-# Monitors on the HDMI screen: one service per program, a link to rpi-screen; none is
-# in a runlevel until the Performance tab gives it a console.
-for m in btop htop bottom nethogs bandwhich below; do
-	ln -sf rpi-screen "/etc/init.d/rpi-screen.$m"
-done
 # The network monitors read traffic: capabilities on the binary instead of root, and only
-# the rpi-netmon group (the panel's user, and the screen's) may run them.
+# the rpi-netmon group (the panel's user, for its browser terminals) may run them.
 getent group rpi-netmon >/dev/null || groupadd -r rpi-netmon
 usermod -a -G rpi-netmon rpi-audio-web
 for b in /usr/sbin/nethogs /usr/bin/bandwhich; do

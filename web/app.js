@@ -359,54 +359,21 @@ function perfFields(p) {
     ...p.endpoints.map((e) => sel(`aff-${e.id}`, e.name, p.coreSets.map((c) => [c, CORE_LABEL(c)]))),
     el("p", { className: "field-help-row muted", textContent: "ETA isn't listed: it places itself (its polling and interrupt cores are in ETA's tab). Applied at once, and to restarts. Pinning several running endpoints to the same core, or leaving them few cores, makes them compete and can reduce performance." }),
     el("div", { className: "field-warn perf-warn", id: "perf-warn", hidden: true }),
-    el("h3", { className: "group", id: "perf-screen", textContent: "Optional: on a screen plugged into the Pi" }),
-    el("p", { className: "field-help-row muted", textContent: "Only if a monitor is plugged into the Pi's HDMI port; to watch from here, use the terminals at the top. Nothing runs on the screen unless you give it a console. Each program gets its own; with a keyboard on the Pi, Alt+F7 to Alt+F12 switch between them and Alt+F1 goes back to the login console." }),
-    ...p.monitors.map((m) => {
-      const f = sel(`tty-${m.id}`, `${m.label} (${m.lang})`,
-        [["", "Off"], ...p.ttys.map((t) => [t, `tty${t} (Alt+F${t})`])],
-        m.installed ? m.shows : "Not on this image: it didn't build for the Pi.");
-      if (!m.installed) f.querySelector("select").disabled = true;
-      return f;
-    }),
-    sel("screen_front", "The screen shows at boot", [["", "The login console (tty1)"], ...p.monitors.map((m) => [m.id, m.label])],
-      "Only programs that have a console can be picked."),
-    el("h3", { className: "group", textContent: "btop's look on the screen" }),
-    (() => {
-      const box = el("fieldset", { className: "field boxes" },
-        el("legend", { className: "field-label", textContent: "Show" }),
-        ...p.boxes.map((b) => el("label", { className: "inline-check" },
-          el("input", { type: "checkbox", name: `box-${b}` }),
-          { cpu: "CPU", mem: "Memory and disks", net: "Network", proc: "Processes" }[b])));
-      box.dataset.screen = "1";
-      return box;
-    })(),
-    sel("screen_theme", "Colours", p.themes),
-    sel("screen_update", "Refresh", [["500", "Every 0.5 s"], ["1000", "Every second"], ["2000", "Every 2 s"], ["5000", "Every 5 s"]],
-      "Slower uses less CPU."),
   );
-  for (const k of ["screen_theme", "screen_update"]) fields.querySelector(`[name=${k}]`).closest(".field").dataset.screen = "1";
-  fields.querySelector("#perf-screen ~ h3:last-of-type").dataset.screen = "1";
 }
 
 function perfValues() {
   const f = $("perf-form").elements;
   const v = { governor: f.governor.value, cores: Number(f.cores.value), isolated: f.isolated.value,
-    irq_core: f.irq_core.value, affinity: {}, screens: {}, screen_front: f.screen_front.value,
-    screen_boxes: perf.boxes.filter((b) => f[`box-${b}`].checked).join(" "),
-    screen_theme: f.screen_theme.value, screen_update: Number(f.screen_update.value) };
+    irq_core: f.irq_core.value, affinity: {} };
   for (const e of perf.endpoints) if (f[`aff-${e.id}`].value) v.affinity[e.id] = f[`aff-${e.id}`].value;
-  for (const m of perf.monitors) if (f[`tty-${m.id}`].value) v.screens[m.id] = f[`tty-${m.id}`].value;
   return v;
 }
 
 function setPerfValues(s) {
   const f = $("perf-form").elements;
-  for (const k of ["governor", "isolated", "irq_core", "screen_theme"]) f[k].value = s[k];
+  for (const k of ["governor", "isolated", "irq_core"]) f[k].value = s[k];
   f.cores.value = String(s.cores);
-  f.screen_update.value = String(s.screen_update);
-  for (const m of perf.monitors) f[`tty-${m.id}`].value = s.screens[m.id] || "";
-  f.screen_front.value = s.screen_front;
-  for (const b of perf.boxes) f[`box-${b}`].checked = s.screen_boxes.split(" ").includes(b);
   for (const e of perf.endpoints) f[`aff-${e.id}`].value = s.affinity[e.id] || "";
   $("perf-form").dataset.saved = JSON.stringify(perfValues());
 }
@@ -414,14 +381,6 @@ function setPerfValues(s) {
 function perfEdited() {
   const form = $("perf-form");
   const v = perfValues();
-  for (const n of form.querySelectorAll("[data-screen]")) n.hidden = !v.screens.btop;
-  // one program per console, and the boot screen only from programs that have one
-  for (const m of perf.monitors) {
-    for (const opt of form.elements[`tty-${m.id}`].options)
-      opt.disabled = !!opt.value && Object.entries(v.screens).some(([id, t]) => id !== m.id && t === opt.value);
-  }
-  for (const opt of form.elements.screen_front.options) opt.disabled = !!opt.value && !v.screens[opt.value];
-  if (form.elements.screen_front.selectedOptions[0]?.disabled) { form.elements.screen_front.value = ""; v.screen_front = ""; }
   // a parked core can't be picked for anything
   for (const opt of form.querySelectorAll("select option")) {
     const sel = opt.parentElement.name;

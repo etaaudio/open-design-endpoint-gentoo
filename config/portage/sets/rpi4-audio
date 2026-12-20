@@ -41,7 +41,7 @@ sys-apps/iproute2
 sys-firmware/raspberrypi-wifi-ucode
 net-wireless/wpa_supplicant
 net-wireless/wireless-regdb
-# System monitors (Performance tab: web terminal and HDMI screen consoles); each runs
+# System monitors (Performance tab: browser terminals only); each runs
 # only when opened or given a console. bandwhich and below: chroot-build.sh, optional.
 sys-process/btop
 sys-process/htop

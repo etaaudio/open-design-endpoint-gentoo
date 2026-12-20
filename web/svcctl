@@ -5,7 +5,7 @@
     svcctl set <endpoint-id>        settings as a JSON object on stdin
     svcctl save                     write changed settings to the SD card now
     svcctl network                  hostname, Ethernet and Wi-Fi as a JSON object on stdin
-    svcctl performance              CPU, cores, affinity, screen monitor as JSON on stdin
+    svcctl performance              CPU, cores and affinity as JSON on stdin
     svcctl tune                     apply the performance settings (at boot: rpi-tune)
     svcctl reboot                   restart the Pi (settings are saved first, at shutdown)
 
@@ -29,7 +29,6 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (root-owned, next to this file)
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
-import monitors  # noqa: E402
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
@@ -122,26 +121,21 @@ def edit_cmdline(clean):
             run("umount", "/boot")
 
 
-def screen_monitors(clean, before):
-    """Each monitor on the console picked for it (rpi-screen.<id>); the others stopped."""
-    look_changed = any(clean[k] != before[k] for k in ("screen_boxes", "screen_theme", "screen_update"))
-    # stop first, so a console handed from one program to another is free
-    for mid in monitors.MONITORS:
-        svc = f"rpi-screen.{mid}"
-        if mid not in clean["screens"] and (is_started(svc) or os.path.exists(f"/etc/runlevels/{RUNLEVEL}/{svc}")):
-            run("rc-service", svc, "stop")
-            run("rc-update", "del", svc, RUNLEVEL)
-    for mid, tty in clean["screens"].items():
-        svc = f"rpi-screen.{mid}"
-        changed = (tty != before["screens"].get(mid)
-                   or (clean["screen_front"] == mid) != (before["screen_front"] == mid)
-                   or (mid == "btop" and look_changed))
-        run("rc-update", "add", svc, RUNLEVEL)
-        if changed or not is_started(svc):
-            run("rc-service", svc, "restart")
-    if clean["screen_front"] != before["screen_front"]:
-        front = clean["screens"].get(clean["screen_front"], "1")
-        run("chvt", front)
+def drop_screen_services():
+    """Nothing runs on the Pi's own screen any more: take out what older versions put in
+    the runlevel (rpi-screen-monitor, rpi-screen.<monitor>), kept in the saved settings."""
+    rl = f"/etc/runlevels/{RUNLEVEL}"
+    try:
+        names = [n for n in os.listdir(rl) if n == "rpi-screen-monitor" or n.startswith("rpi-screen.")]
+    except OSError:
+        return
+    for n in names:
+        try:
+            os.unlink(os.path.join(rl, n))
+        except OSError:
+            pass
+    if names:
+        persist()
 
 
 def performance(endpoints):
@@ -160,7 +154,6 @@ def performance(endpoints):
     except OSError as e:
         errors.append(f"boot settings: {e}")
     errors += perfsettings.apply_all(list(endpoints.values()))
-    screen_monitors(clean, before)
     persist()
     print(json.dumps({"errors": errors}))
 
@@ -190,6 +183,7 @@ def main():
     if sys.argv[1:] == ["performance"]:
         return performance(endpoints)
     if sys.argv[1:] == ["tune"]:
+        drop_screen_services()
         for err in perfsettings.apply_all(list(endpoints.values())):
             print(f"rpi-tune: {err}", file=sys.stderr)
         return

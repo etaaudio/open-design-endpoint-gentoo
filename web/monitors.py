@@ -1,14 +1,12 @@
-"""The system monitors the control panel offers: in the browser terminal and on the
-Pi's HDMI screen, each on a console (tty) of its own.
+"""The system monitors the control panel offers in its browser terminals (webterm.py).
 
-Used by the web server (webterm.py: which programs a terminal may run) and by the
-root helper (svcctl, via perfsettings: which program goes on which console). The
-argv here is fixed: neither the page nor the settings can change what runs.
+The argv here is fixed: the page can only pick a monitor, never change what runs.
+Nothing runs on the Pi's own screen.
 """
 import shutil
 
 # id -> label, language, what it shows, argv. "net": reads network traffic, so the
-# binary carries capabilities and only the rpi-netmon group may run it (chroot-build.sh).
+# binary carries capabilities and only the rpi-netmon group (the panel's user) may run it.
 MONITORS = {
     "btop": {"label": "btop", "lang": "C++", "argv": ["btop", "--utf-force"],
              "shows": "CPU per core, memory, network, disks and processes, with graphs"},
@@ -39,9 +37,6 @@ highlight_base_name=1
 tree_view=0
 color_scheme=0
 """
-
-# consoles for the HDMI screen: tty1-6 are the login consoles
-TTYS = ["7", "8", "9", "10", "11", "12"]
 
 
 def installed(which=shutil.which) -> dict:

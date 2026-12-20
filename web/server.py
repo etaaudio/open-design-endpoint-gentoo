@@ -225,12 +225,11 @@ def performance_view(endpoints):
     available = p._read(p.SYS / "devices/system/cpu/cpu0/cpufreq/scaling_available_governors").split()
     return {"settings": p.read_settings(), "rebootNeeded": p.reboot_needed(),
             "governors": [g for g in p.GOVERNORS if not g[0] or not available or g[0] in available],
-            "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS, "themes": p.THEMES, "boxes": p.SCREEN_BOXES,
+            "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS,
             "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED],
             "monitors": [{"id": k, "label": m["label"], "lang": m["lang"], "shows": m["shows"],
                           "net": bool(m.get("net")), "installed": k in installed}
-                         for k, m in monitors.MONITORS.items() for installed in [webterm.available()]],
-            "ttys": monitors.TTYS}
+                         for k, m in monitors.MONITORS.items() for installed in [webterm.available()]]}
 
 
 def svcctl(*args, stdin=""):
