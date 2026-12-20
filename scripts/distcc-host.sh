@@ -39,7 +39,12 @@ if [ ! -x "$X/usr/bin/emerge" ]; then
 	EOF
 fi
 
-mnt() { mountpoint -q "$2" || { mkdir -p "$2"; mount "${@:3}" "$1" "$2"; }; }
+# rslave: unmounting these later must not take the host's own /dev/pts, /sys/... with them
+mnt() {
+	mountpoint -q "$2" && return 0
+	mkdir -p "$2"; mount "${@:3}" "$1" "$2"
+	case " ${*:3} " in *" --rbind "*) mount --make-rslave "$2" ;; esac
+}
 mnt proc "$X/proc" -t proc
 mnt /sys "$X/sys" --rbind
 mnt /dev "$X/dev" --rbind
