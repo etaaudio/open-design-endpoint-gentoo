@@ -25,11 +25,11 @@ RDEPEND="
 "
 
 src_install() {
-	python_scriptinto /usr/lib/rpi-audio-web
-	python_doscript "${FILESDIR}"/server.py
+	# Plain files, not python_doscript: that would put server.py under
+	# /usr/lib/python-exec, away from the modules it imports from its own dir.
 	exeinto /usr/lib/rpi-audio-web
-	doexe "${FILESDIR}"/svcctl
-	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/svcctl
+	doexe "${FILESDIR}"/{server.py,svcctl}
+	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/{server.py,svcctl}
 	insinto /usr/lib/rpi-audio-web
 	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,monitors,tlscerts,webterm}.py
 	keepdir /etc/rpi-audio
