@@ -1,7 +1,7 @@
 # Before stage 1 compiles, after distcc.pre.sh: compile with the native toolchain that
 # build.d/native.sh mounted, once it is shown to be the same compiler as the emulated one
-# (same predefined macros for C and C++, same machine code, links and runs). Then it is
-# first on PATH and distcc is off, since nothing is left for distcc to do.
+# (same predefined macros for C and C++, same machine code, links and runs). Then every
+# compiler and binutils call goes to it, through the folder Portage puts first on PATH.
 # docs/MODULES.md
 if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 	nb=$ODE_NATIVE/bin F="-O2 -pipe -mcpu=$MCPU" ok=1 why=
@@ -16,7 +16,13 @@ if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 		rm -rf "$d"
 	fi
 	if [ -n "$ok" ]; then
-		export PATH=$nb:$PATH FEATURES="${FEATURES:-} -distcc"
+		# Portage takes PATH from env.d and ignores ours, but puts FEATURES=distcc's
+		# masquerade folder first for every package: its links now lead to the native
+		# toolchain instead of distcc (build-kernel.sh has it first on PATH too).
+		mkdir -p /usr/lib/distcc; [ -e /usr/lib/distcc/bin ] || ln -s . /usr/lib/distcc/bin
+		for n in "$nb"/*; do ln -sfn "$n" "/usr/lib/distcc/${n##*/}"; done
+		case " ${FEATURES:-} " in *" distcc "*) ;; *) export FEATURES="${FEATURES:-} distcc" ;; esac
+		case ":$PATH:" in *:/usr/lib/distcc/bin:*) ;; *) export PATH=/usr/lib/distcc/bin:$PATH ;; esac
 		log "Compiling with the native toolchain in the build root ($("$nb/gcc" -dumpfullversion), $ODE_NATIVE)"
 	else
 		log "WARNING: native toolchain not used ($why): distcc or emulation"
