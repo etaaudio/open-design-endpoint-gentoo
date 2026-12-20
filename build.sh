@@ -31,6 +31,9 @@
 #   ENABLED_ENDPOINTS    endpoint services on at first boot, e.g. "eta-rx roonbridge" (default: eta-rx)
 #   WEB_PASSWORD         control panel password, flagged as a default to change (default: ADMIN_PASSWORD)
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image; it then sits in RAM too (default: 0)
+#   LEAN_ROOT            1: the root holds only what the base system runs, no add-on players,
+#                        toolchain, Portage or docs (scripts/lean-root.sh); 0 keeps everything
+#                        (default: 1, or 0 with KEEP_PORTAGE_TREE=1)
 #   DATA_MB              initial size of the ODE_DATA settings partition; it grows on first boot (default: 64)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
 set -euo pipefail
@@ -48,6 +51,8 @@ WEB_PASSWORD=${WEB_PASSWORD:-$ADMIN_PASSWORD}
 ENABLED_ENDPOINTS=${ENABLED_ENDPOINTS:-eta-rx}
 SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
 KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-0}
+[ "$KEEP_PORTAGE_TREE" = 1 ] && LEAN_ROOT=${LEAN_ROOT:-0}
+LEAN_ROOT=${LEAN_ROOT:-1}
 DATA_MB=${DATA_MB:-64}
 MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
 ODE_VERSION=${ODE_VERSION:-dev-$(date -u +%Y%m%d)}
@@ -71,6 +76,23 @@ rpi5) BOARD_NAME="Raspberry Pi 5"; MCPU=cortex-a76; DEFCONFIG=bcm2712_defconfig
       KIMG=kernel_2712.img; KLOCAL=-2712-ode-rt; DTB=bcm2712
       FIRMWARE="" ;;
 *) printf 'BOARD must be rpi3, rpi4 or rpi5\n' >&2; exit 1 ;;
+esac
+# What each board's CPU has, for make.conf (CPU_FLAGS_ARM: packages turn on their NEON,
+# CRC and crypto code; MCPU_EXT: -mcpu feature suffix). Only the Pi 5's BCM2712 has the
+# ARMv8 crypto extension. The Pi 3's Cortex-A53 (r0p4) has errata 835769 and 843419:
+# compiler and linker work around them in everything built for it (CPU_CONF).
+MCPU_EXT=""; CPU_CONF=""
+case $BOARD in
+rpi3) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
+      CPU_CONF='COMMON_FLAGS="${COMMON_FLAGS} -mfix-cortex-a53-835769"
+CFLAGS="${COMMON_FLAGS}"
+CXXFLAGS="${COMMON_FLAGS}"
+LDFLAGS="${LDFLAGS} -Wl,--fix-cortex-a53-843419"
+RUSTFLAGS="${RUSTFLAGS} -C llvm-args=-aarch64-fix-cortex-a53-835769 -C link-arg=-Wl,--fix-cortex-a53-843419"' ;;
+rpi4) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
+      ;;
+rpi5) CPU_FLAGS="aes asimddp asimdhp sha1 sha2 edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
+      MCPU_EXT="+crypto" ;;
 esac
 SNAPSHOT=${SNAPSHOT:-$WORK/rootfs-$BOARD.tar.zst}
 
@@ -114,7 +136,7 @@ in_chroot() {
 		JOBS="$JOBS" IMAGE_HOSTNAME="$IMAGE_HOSTNAME" ADMIN_USER="$ADMIN_USER" \
 		ADMIN_PASSWORD="$ADMIN_PASSWORD" SSH_AUTHORIZED_KEY="$SSH_AUTHORIZED_KEY" \
 		WEB_PASSWORD="$WEB_PASSWORD" ENABLED_ENDPOINTS="$ENABLED_ENDPOINTS" \
-		KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" ODE_VERSION="$ODE_VERSION" \
+		KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" LEAN_ROOT="$LEAN_ROOT" ODE_VERSION="$ODE_VERSION" \
 		UPDATE_URL="$RELEASES_URL/latest/download" \
 		BOARD="$BOARD" BOARD_NAME="$BOARD_NAME" MCPU="$MCPU" DEFCONFIG="$DEFCONFIG" \
 		KIMG="$KIMG" KLOCAL="$KLOCAL" DTB="$DTB" \
@@ -168,6 +190,9 @@ if [ "$STAGE" != image ]; then
 	sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l${JOBS}\"/" "$ROOT/etc/portage/make.conf"
 	# compile for this board's CPU (make.conf is written for the Pi 4's Cortex-A72)
 	sed -i "s/cortex-a72/${MCPU}/g; s/^# Raspberry Pi 4 (Cortex-A72)/# ${BOARD_NAME} (${MCPU})/" "$ROOT/etc/portage/make.conf"
+	sed -i "s/-mcpu=${MCPU}\"/-mcpu=${MCPU}${MCPU_EXT}\"/; s/^CPU_FLAGS_ARM=.*/CPU_FLAGS_ARM=\"${CPU_FLAGS}\"/" \
+		"$ROOT/etc/portage/make.conf"
+	[ -z "$CPU_CONF" ] || printf '\n# %s only (build.sh)\n%s\n' "$BOARD_NAME" "$CPU_CONF" >> "$ROOT/etc/portage/make.conf"
 
 	rm -rf "$ROOT/var/db/repos/rpi4-audio"
 	mkdir -p "$ROOT/var/db/repos"
@@ -209,6 +234,9 @@ if [ "$STAGE" = image ]; then
 fi
 log "Setting the system up (chroot)"
 in_chroot configure.sh
+# add-on modules out to $ROOT/var/tmp/ode-modules/ (not in root.sqfs); the root made lean
+log "Packing the add-on modules and trimming the root (chroot)"
+in_chroot lean-root.sh
 
 # ---------------------------------------------------------------- boot partition
 # Firmware at the top; this system's kernel, initramfs, device trees, overlays and

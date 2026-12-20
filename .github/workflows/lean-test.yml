@@ -1,0 +1,40 @@
+name: lean-root test (temporary, lean-modules branch)
+on:
+  push:
+    branches: [lean-modules]
+    paths: [scripts/lean-root.sh, .github/workflows/lean-test.yml]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: lean-root.sh on a Gentoo stage3
+        run: |
+          docker create -v /var/db/repos/gentoo --name portage gentoo/portage:latest /bin/true
+          cat > t.sh <<'SH'
+          set -eux
+          mkdir -p /etc/portage/sets /usr/lib/rpi-audio-web /usr/share/rpi-audio
+          cp /src/config/portage/sets/* /etc/portage/sets/
+          # a fake add-on made of packages the stage3 has (man-db and its libraries)
+          printf 'sys-apps/man-db\n' > /etc/portage/sets/ode-addon-fake
+          printf '@ode-addon-fake\n' >> /etc/portage/sets/ode-addons
+          # the base set names packages a stage3 lacks: add a few it has
+          printf 'dev-lang/python\nnet-misc/openssh\napp-editors/nano\n' >> /etc/portage/sets/rpi4-audio
+          cp /src/web/*.py /src/web/svcctl /usr/lib/rpi-audio-web/
+          printf '#!/bin/sh\n' > /usr/bin/eta-rx; chmod +x /usr/bin/eta-rx
+          mkdir -p /opt/sendspin/bin; echo x > /opt/sendspin/bin/x; echo x > /etc/init.d/sendspin
+          qlist -IC 2>/dev/null | wc -l || true
+          LEAN_ROOT=1 bash /src/scripts/lean-root.sh
+          ls -la /var/tmp/ode-modules
+          tar -tf /var/tmp/ode-modules/fake.tar | head -20
+          cat /var/tmp/ode-modules/fake.packages
+          test ! -e /usr/bin/man && test ! -e /opt/sendspin && test ! -e /etc/init.d/sendspin
+          test ! -e /usr/bin/gcc && test ! -e /usr/bin/perl && test ! -d /usr/include && test ! -d /var/db/pkg
+          ls -l /usr/lib/gcc/*/*/ || true
+          python3 -c 'import ssl, sqlite3, ctypes; print("python ok")'
+          bash -c 'echo bash ok'; openssl version; tar --version | head -1
+          head -5 /usr/share/rpi-audio/base-packages; wc -l /usr/share/rpi-audio/base-packages
+          du -sh /usr /etc /var 2>/dev/null
+          SH
+          docker run --rm --volumes-from portage -v "$PWD:/src" gentoo/stage3:latest bash /src/t.sh

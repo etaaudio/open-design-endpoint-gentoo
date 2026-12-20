@@ -24,25 +24,25 @@ env-update && source /etc/profile
 # The two Rust packages ship as templates with an empty CRATES list. Fill it from
 # each project's Cargo.lock with pycargoebuild, generating the lock file first when
 # upstream doesn't commit one (OAAT doesn't), and keep it in files/ for the ebuild.
-# Endpoints this image ships: the uncommented lines of the package set
-in_set() { grep -qE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio; }
+# Packages stage 1 builds: the uncommented lines of the base set and the add-on sets
+in_set() { grep -qE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio /etc/portage/sets/ode-addon-*; }
 
-# Rust endpoints (Tune, Spotify) need their crate lists filled in; skipped when the
-# image ships neither.
+# Rust endpoints (Tune, Spotify; both add-ons) need their crate lists filled in. A failure
+# here only leaves those add-ons out (their build fails later), never the base system.
 if in_set media-sound/tune-bridge || in_set media-sound/librespot; then
 	log "Generating CRATES for the Rust packages"
 	# virtual/rust is gone from Gentoo (Rust is slotted now); the prebuilt toolchain is
 	# enough to make lockfiles, and the cargo eclass picks its own Rust for the builds.
-	emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild dev-lang/rust-bin
+	emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild dev-lang/rust-bin ||
+		log "WARNING: no Rust toolchain: the Rust add-ons will not build"
 	if ! command -v cargo >/dev/null; then
 		eselect rust update >/dev/null 2>&1 || true
 	fi
 	if ! command -v cargo >/dev/null; then
 		c=$(ls -d /usr/lib/rust/*/bin/cargo* /usr/bin/cargo-* 2>/dev/null | sort -V | tail -n1)
-		[ -n "$c" ] || { echo "no cargo after installing rust-bin" >&2; exit 1; }
-		ln -sf "$c" /usr/local/bin/cargo
+		if [ -n "$c" ]; then ln -sf "$c" /usr/local/bin/cargo; else echo "no cargo after installing rust-bin" >&2; fi
 	fi
-	cargo --version
+	cargo --version || true
 
 	cargo_template() {   # <category/pkg> <ebuild> <src tarball url> <top dir in tarball>
 		local pkg=$1 ebuild=$2 url=$3 top=$4 tmp
@@ -65,10 +65,10 @@ if in_set media-sound/tune-bridge || in_set media-sound/librespot; then
 	}
 	in_set media-sound/tune-bridge && \
 	cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
-		https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
+		https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9 || log "WARNING: no CRATES for tune-bridge"
 	in_set media-sound/librespot && \
 	cargo_template media-sound/librespot librespot-0.8.0.ebuild \
-		https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
+		https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0 || log "WARNING: no CRATES for librespot"
 fi
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)
@@ -167,8 +167,53 @@ grep -qx CONFIG_PREEMPT_RT=y "/boot/config-$KREL" || { echo "kernel $KREL is not
 depmod "$KREL"
 echo "  kernel $KREL: PREEMPT_RT, HZ=1000, $KCFLAGS"
 
-log "Installing the firmware and audio endpoints"
+log "Installing the firmware and the base system"
 emerge --noreplace --quiet-build @rpi4-audio
+
+# Add-on modules (every player but ETA): compiled and installed here too, so the snapshot
+# has them; scripts/lean-root.sh packs each one and keeps it out of the image's root.
+# One set at a time: an add-on that fails to build leaves only itself out.
+log "Compiling the add-on modules"
+for s in $(grep -oE '^@ode-addon-[a-z0-9-]+' /etc/portage/sets/ode-addons); do
+	emerge --noreplace --quiet-build "$s" || log "WARNING: add-on ${s#@ode-addon-} did not build; left out"
+done
+
+# Packages with their own optimisation level (package.env: -O3 for the audio DSP). A
+# cached binary package keeps the flags it was built with, so rebuild from source any
+# whose installed copy was built at another -O level than package.env now gives it.
+opt_drift() {
+	python3 - <<'PYEOF'
+import glob, re
+import portage
+from portage.dep import Atom
+settings = portage.config(clone=portage.settings)
+vdb = portage.db[portage.root]["vartree"].dbapi
+atoms = set()
+for f in glob.glob("/etc/portage/package.env/*") + glob.glob("/etc/portage/package.env"):
+    try:
+        lines = open(f).read().splitlines()
+    except OSError:   # a directory
+        continue
+    for line in lines:
+        w = line.split("#", 1)[0].split()
+        if w:
+            atoms.add(w[0])
+def last_o(flags):
+    o = re.findall(r"(?<!\S)-O\S*", flags)
+    return o[-1] if o else "-O2"
+for a in sorted(atoms):
+    for cpv in vdb.match(Atom(a)):
+        settings.setcpv(cpv, mydb=vdb)
+        if last_o(settings.get("CFLAGS", "")) != last_o(vdb.aux_get(cpv, ["CFLAGS"])[0]):
+            print(f"={cpv}")
+PYEOF
+}
+drift=$(opt_drift) || { log "WARNING: could not check the package.env flags"; drift=""; }
+if [ -n "$drift" ]; then
+	echo "  rebuilding for their package.env flags:" $drift
+	# shellcheck disable=SC2086
+	emerge --oneshot --usepkg=n --quiet-build $drift
+fi
 
 # More system monitors, for a later release: bandwhich and below have no arm64 keyword
 # in ::gentoo, so they're tried on their own and left out if they don't build. Off for

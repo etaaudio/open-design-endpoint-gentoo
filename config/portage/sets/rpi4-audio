@@ -1,3 +1,4 @@
+# ODE base system: what the image's root holds (with what these need to run).
 # Boot and base system
 sys-boot/raspberrypi-firmware
 net-misc/openssh
@@ -9,28 +10,12 @@ sys-fs/e2fsprogs
 media-sound/alsa-utils
 app-editors/nano
 
-# Audio endpoints. The first release ships ETA and AirPlay; the others are ready and
-# come back by uncommenting their lines (the control panel shows only what's installed).
+# Audio: ETA is the only player in the base system. Every other player is an add-on
+# module, one Portage set each (sets/ode-addon-<endpoint id>, ids from web/endpoints.json):
+# stage 1 compiles them too (@ode-addons), and scripts/lean-root.sh packs each one and
+# keeps it out of the image's root.
 # ETA receiver
 media-sound/eta-receiver::eta
-# AirPlay 2 (pulls in nqptp)
-media-sound/shairport-sync
-# --- later releases ---
-# Roon: Roon Bridge endpoint
-#media-sound/roonbridge
-# Lyrion: Squeezebox player
-#media-sound/squeezelite
-# Spotify Connect
-#media-sound/librespot
-# HQPlayer: NAA endpoint
-#media-sound/networkaudiod
-# Tune: OAAT endpoint (tune-bridge)
-#media-sound/tune-bridge
-# UPnP/DLNA & OpenHome renderer
-#media-sound/upmpdcli
-#media-sound/mpd
-# Music Assistant Sendspin player: pip venv in /opt/sendspin, needs PortAudio
-#media-libs/portaudio
 
 # Python, for the control panel
 dev-lang/python
@@ -56,3 +41,17 @@ net-misc/chrony
 app-admin/sysklogd
 # RAM boot: static busybox for the initramfs
 sys-apps/busybox
+# Run-time tools the control panel (svcctl, updates.py, tlscerts.py), rpi-persist and the
+# init scripts call. Most come with Gentoo's @system; they're named here because
+# scripts/lean-root.sh keeps only what the base needs, and drops @system's toolchain.
+dev-libs/openssl
+app-misc/ca-certificates
+app-arch/tar
+app-arch/zstd
+app-arch/xz-utils
+app-arch/gzip
+sys-apps/util-linux
+sys-apps/coreutils
+sys-apps/kmod
+sys-apps/shadow
+sys-libs/timezone-data

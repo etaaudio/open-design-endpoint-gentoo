@@ -1,0 +1,4 @@
+# Music Assistant: Sendspin player. A pip venv in /opt/sendspin (build-packages.sh makes
+# it); PortAudio is what it needs from Portage. lean-root.sh adds /opt/sendspin and its
+# init script to the module.
+media-libs/portaudio

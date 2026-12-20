@@ -1,0 +1,10 @@
+# Every add-on module, for stage 1 (build-packages.sh compiles each set on its own, so one
+# that fails to build leaves only itself out). One line per sets/ode-addon-<endpoint id>.
+@ode-addon-roon
+@ode-addon-lyrion
+@ode-addon-music-assistant
+@ode-addon-airplay
+@ode-addon-spotify
+@ode-addon-hqplayer
+@ode-addon-tune
+@ode-addon-upnp

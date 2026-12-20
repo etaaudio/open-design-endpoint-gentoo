@@ -134,9 +134,7 @@ log "Cleaning up"
 rm -rf /var/tmp/portage/* /var/log/portage/* /root/.cache /root/.cargo
 rm -f /etc/ssh/ssh_host_*
 rm -f /etc/machine-id /var/lib/dbus/machine-id   # regenerated per device at first boot
-if [ "$KEEP_PORTAGE_TREE" != 1 ]; then
-	rm -rf /var/db/repos/gentoo
-fi
+# the Gentoo tree (the profile) goes in scripts/lean-root.sh, which still needs it
 
 # ---------------------------------------------------------------- RAM boot
 log "Assembling the initramfs"
