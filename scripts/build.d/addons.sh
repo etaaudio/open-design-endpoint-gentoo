@@ -1,6 +1,7 @@
 # Add-on players (docs/ADDONS.md): every player but ETA, one signed squashfs module each,
 # made from the stage-1 packages by scripts/build-addons.sh and listed in the signed
-# ode-$BOARD-addons.json. docs/MODULES.md
+# ode-$BOARD-addons.json, right after configure.sh, while the system still has Portage.
+# docs/MODULES.md
 #
 #   ADDONS   add-on modules to build: all (default), none, or ids from addons/catalog
 ADDONS=${ADDONS:-all}
@@ -20,4 +21,4 @@ addons_build() {
 	rm -rf "${WORK:?}/addon-tree"
 }
 HOOKS_prepare+=(addons_keep_tree)
-HOOKS_release+=(addons_build)
+HOOKS_configured+=(addons_build)   # before anything trims the system (build.d/ runs in name order)
