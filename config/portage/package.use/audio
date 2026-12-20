@@ -5,3 +5,6 @@ net-dns/avahi dbus mdnsresponder-compat -gtk -qt5 -python
 media-sound/mpd alsa curl flac id3tag libsamplerate libsoxr mpg123 opus vorbis zeroconf -pipewire
 # the RAM-boot initramfs runs a static busybox
 sys-apps/busybox static -pam
+# ...whose static link needs libcrypt as a static library too
+virtual/libcrypt static-libs
+sys-libs/libxcrypt static-libs
