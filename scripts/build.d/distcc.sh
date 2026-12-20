@@ -1,7 +1,7 @@
 # Native compilers on an x86_64 host (docs/MODULES.md). Under qemu every compiler runs
 # emulated; with this, compile jobs go to a native aarch64 cross-compiler of the same GCC
 # version, built from the same Gentoo tree (scripts/distcc-host.sh), through distcc on
-# 127.0.0.1. Only preprocessing and the build scripts stay emulated: several times faster.
+# 127.0.0.1:3633 (not distcc's usual 3632, which a host distccd may hold). Only preprocessing and the build scripts stay emulated: several times faster.
 # Stage 1 and the kernel use it (scripts/packages.d/distcc.pre.sh); the packages come out
 # the same. If the versions ever differ, the build compiles the slow way, with a warning.
 #
@@ -19,7 +19,7 @@ distcc_setup() {
 	# stage-1 chroot step ends or the build stops. Never rm -rf $WORK/cross while mounted.
 	MOUNTS+=("$WORK/cross/proc" "$WORK/cross/sys" "$WORK/cross/dev")
 	if [ -n "$v" ]; then
-		CHROOT_ENV+=("ODE_DISTCC=127.0.0.1/$JOBS" "ODE_DISTCC_GCC=$v")
+		CHROOT_ENV+=("ODE_DISTCC=127.0.0.1:3633/$JOBS" "ODE_DISTCC_GCC=$v")
 	else
 		log "WARNING: no native compilers (scripts/distcc-host.sh failed): compiling under emulation"
 	fi

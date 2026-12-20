@@ -87,9 +87,9 @@ done
 sleep 1
 mkdir -p "$X/run" "$X/var/log"
 touch "$X/var/log/distccd.log"; c chown distcc "/var/log/distccd.log"   # distccd runs as distcc
-c /usr/bin/distccd --daemon --user distcc --listen 127.0.0.1 --allow 127.0.0.1 \
+c /usr/bin/distccd --daemon --user distcc --listen 127.0.0.1 --port 3633 --allow 127.0.0.1 \
 	--jobs "$J" --nice 5 --pid-file /run/distccd.pid --log-file /var/log/distccd.log
 sleep 1
 kill -0 "$(cat "$X/run/distccd.pid")" 2>/dev/null || { say "distccd did not start"; exit 1; }
-say "distccd serving $T-gcc on 127.0.0.1 ($J jobs)"
+say "distccd serving $T-gcc on 127.0.0.1:3633 ($J jobs)"
 echo "$gcc_v"
