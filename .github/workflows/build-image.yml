@@ -1,4 +1,4 @@
-name: Build Pi 4 image
+name: Build ODE image (Pi 4)
 
 on:
   workflow_dispatch:
@@ -54,7 +54,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gentoo-rpi4-audio
+          name: ode-rpi4
           path: out/*
           compression-level: 0
 
