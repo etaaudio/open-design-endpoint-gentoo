@@ -159,6 +159,7 @@ h1 { font-size: 19px; font-weight: 600; color: var(--accent-soft); letter-spacin
 .sys-body .fields { flex: none; overflow: visible; }
 .sys-body .savebar { position: sticky; bottom: 0; z-index: 1; }
 .sys-body .options + .options { border-top: 1px solid var(--card-edge); }
+.sys-body .supportsec { border-top: 1px solid var(--card-edge); padding-bottom: 28px; }
 .netnow { padding: 24px 28px 4px; }
 .netnow .group { font-size: 15px; color: var(--accent-soft); margin-bottom: 14px; }
 .netcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
