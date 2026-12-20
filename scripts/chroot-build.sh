@@ -23,7 +23,18 @@ env-update && source /etc/profile
 # each project's Cargo.lock with pycargoebuild, generating the lock file first when
 # upstream doesn't commit one (OAAT doesn't), and keep it in files/ for the ebuild.
 log "Generating CRATES for the Rust packages"
-emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild virtual/rust
+# virtual/rust is gone from Gentoo (Rust is slotted now); the prebuilt toolchain is
+# enough to make lockfiles, and the cargo eclass picks its own Rust for the builds.
+emerge --oneshot --noreplace --quiet-build app-portage/pycargoebuild dev-lang/rust-bin
+if ! command -v cargo >/dev/null; then
+	eselect rust update >/dev/null 2>&1 || true
+fi
+if ! command -v cargo >/dev/null; then
+	c=$(ls -d /usr/lib/rust/*/bin/cargo* /usr/bin/cargo-* 2>/dev/null | sort -V | tail -n1)
+	[ -n "$c" ] || { echo "no cargo after installing rust-bin" >&2; exit 1; }
+	ln -sf "$c" /usr/local/bin/cargo
+fi
+cargo --version
 
 cargo_template() {   # <category/pkg> <ebuild> <src tarball url> <top dir in tarball>
 	local pkg=$1 ebuild=$2 url=$3 top=$4 tmp
