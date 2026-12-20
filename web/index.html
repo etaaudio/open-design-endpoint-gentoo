@@ -79,6 +79,15 @@
       <button type="button" class="secondary" id="perf-reboot-btn" hidden>Restart the Pi</button>
     </header>
     <div class="sys-body">
+      <section class="netnow termsec" aria-label="Terminals">
+        <h3 class="group">Terminals <span class="muted live-note">in your browser, running on the Pi; closing a tab ends its program</span></h3>
+        <div class="term-launch" id="term-launch"></div>
+        <p class="muted term-note" id="term-missing"></p>
+        <div class="term-box" id="term-box" hidden>
+          <div class="term-tabs" id="term-tabs" role="tablist" aria-label="Open terminals"></div>
+          <div class="term-screens" id="term-screens"></div>
+        </div>
+      </section>
       <section class="netnow" aria-label="Live monitor">
         <h3 class="group">Now <span class="muted live-note">updates every 2 seconds while this tab is open</span></h3>
         <div class="stats" id="mon-stats"></div>
@@ -87,19 +96,6 @@
           <thead><tr><th>Process</th><th>Endpoint / service</th><th>Core</th><th class="num">CPU</th><th class="num">Memory</th></tr></thead>
           <tbody id="mon-top"></tbody>
         </table>
-      </section>
-      <section class="netnow termsec" aria-label="Terminal">
-        <h3 class="group">Terminal <span class="muted live-note">runs on the Pi; closing it ends the program</span></h3>
-        <div class="term-launch" id="term-launch"></div>
-        <p class="muted term-note"><span id="term-missing"></span> The same programs can also run on the Pi's own HDMI screen, each on its console:
-          <a href="#perf-screen">HDMI screen</a> below.</p>
-        <div class="term-box" id="term-box" hidden>
-          <div class="term-bar">
-            <span class="dot"></span><span id="term-title"></span>
-            <button type="button" class="secondary" id="term-close">Close terminal</button>
-          </div>
-          <div class="term-screen" id="term-screen"></div>
-        </div>
       </section>
       <form class="options" id="perf-form" novalidate>
         <div class="fields" id="perf-fields"></div>

@@ -334,11 +334,6 @@ function buildPerformance() {
   form.addEventListener("submit", (ev) => { ev.preventDefault(); savePerformance(); });
   panel.querySelector("#perf-revert").addEventListener("click", () => { setPerfValues(perf.settings); perfEdited(); $("perf-msg").textContent = ""; });
   panel.querySelector("#perf-reboot-btn").addEventListener("click", rebootPi);
-  panel.querySelector("#term-close").addEventListener("click", closeTerminal);
-  panel.querySelector('a[href="#perf-screen"]').addEventListener("click", (ev) => {
-    ev.preventDefault();
-    $("perf-screen").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
   monTimer = setInterval(() => { if (current === "performance" && !document.hidden) loadMonitor(); }, 2000);
 }
 
@@ -364,8 +359,8 @@ function perfFields(p) {
     ...p.endpoints.map((e) => sel(`aff-${e.id}`, e.name, p.coreSets.map((c) => [c, CORE_LABEL(c)]))),
     el("p", { className: "field-help-row muted", textContent: "ETA isn't listed: it places itself (its polling and interrupt cores are in ETA's tab). Applied at once, and to restarts. Pinning several running endpoints to the same core, or leaving them few cores, makes them compete and can reduce performance." }),
     el("div", { className: "field-warn perf-warn", id: "perf-warn", hidden: true }),
-    el("h3", { className: "group", id: "perf-screen", textContent: "HDMI screen: a console for each monitor" }),
-    el("p", { className: "field-help-row muted", textContent: "Nothing runs on the screen unless you give it a console. Each program gets its own; with a keyboard on the Pi, Alt+F7 to Alt+F12 switch between them and Alt+F1 goes back to the login console." }),
+    el("h3", { className: "group", id: "perf-screen", textContent: "Optional: on a screen plugged into the Pi" }),
+    el("p", { className: "field-help-row muted", textContent: "Only if a monitor is plugged into the Pi's HDMI port; to watch from here, use the terminals at the top. Nothing runs on the screen unless you give it a console. Each program gets its own; with a keyboard on the Pi, Alt+F7 to Alt+F12 switch between them and Alt+F1 goes back to the login console." }),
     ...p.monitors.map((m) => {
       const f = sel(`tty-${m.id}`, `${m.label} (${m.lang})`,
         [["", "Off"], ...p.ttys.map((t) => [t, `tty${t} (Alt+F${t})`])],
@@ -536,18 +531,22 @@ async function rebootPi() {
   }
 }
 
-// ---- the browser terminal: one program on the Pi, ended when the terminal closes
-let term = null;   // { xterm, ws, fit, onResize }
+// ---- browser terminals: one tab per program, each like a console of its own.
+// The program runs on the Pi for as long as its tab is open; closing the tab ends it.
+const terms = new Map();   // id -> { xterm, ws, fit, tab, screen, label }
+let activeTerm = null;
 
 function termLaunchers(list) {
   const box = $("term-launch");
   const have = (list || []).filter((m) => m.installed);
   const missing = (list || []).filter((m) => !m.installed).map((m) => m.label);
   box.replaceChildren(...have.map((m) => el("div", { className: "term-app" },
-    el("button", { type: "button", className: "secondary", textContent: m.label, onclick: () => openTerminal(m.id, m.label) }),
+    el("button", { type: "button", className: "secondary", id: `term-open-${m.id}`, textContent: `Open ${m.label}`,
+      onclick: () => openTerminal(m.id, m.label) }),
     el("small", { className: "muted", textContent: `${m.lang} · ${m.shows}` }))));
   if (!have.length) box.append(el("p", { className: "muted", textContent: "None of the monitors is installed on this system." }));
-  $("term-missing").textContent = missing.length ? `Not on this image: ${missing.join(", ")}.` : "";
+  $("term-missing").textContent = missing.length ? `Not on this image (they didn't build for the Pi): ${missing.join(", ")}.` : "";
+  $("term-missing").hidden = !missing.length;
 }
 
 function loadScript(src) {
@@ -557,15 +556,42 @@ function loadScript(src) {
   });
 }
 
+function showTerminal(id) {
+  activeTerm = id;
+  for (const [key, t] of terms) {
+    const on = key === id;
+    t.tab.classList.toggle("selected", on);
+    t.tab.setAttribute("aria-selected", String(on));
+    t.screen.hidden = !on;
+  }
+  const t = terms.get(id);
+  if (t) { t.resize(); t.xterm.focus(); }
+}
+
 async function openTerminal(id, label) {
-  if (term) closeTerminal();
-  if (!document.querySelector('link[href="/vendor/xterm.css"]'))
-    document.head.append(el("link", { rel: "stylesheet", href: "/vendor/xterm.css" }));
-  await loadScript("/vendor/xterm.js");
-  await loadScript("/vendor/addon-fit.js");
+  if (terms.has(id)) return showTerminal(id);   // already open: just show it
+  try {
+    if (!document.querySelector('link[href="/vendor/xterm.css"]'))
+      document.head.append(el("link", { rel: "stylesheet", href: "/vendor/xterm.css" }));
+    await loadScript("/vendor/xterm.js");
+    await loadScript("/vendor/addon-fit.js");
+  } catch (e) {
+    return showError(`Terminal: ${e.message}`);
+  }
   $("term-box").hidden = false;
-  $("term-title").textContent = `${label} · connecting…`;
-  $("term-box").className = "term-box";
+  const state = el("span", { className: "term-state", textContent: "connecting…" });
+  const tab = el("div", { className: "term-tab", role: "tab", tabIndex: 0 },
+    el("span", { className: "dot" }),
+    el("span", { className: "term-name", textContent: label }),
+    state,
+    el("button", { type: "button", className: "term-x", title: `Close ${label} (ends it on the Pi)`, "aria-label": `Close ${label}`,
+      textContent: "×", onclick: (ev) => { ev.stopPropagation(); closeTerminal(id); } }));
+  tab.addEventListener("click", () => showTerminal(id));
+  tab.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); showTerminal(id); } });
+  const screen = el("div", { className: "term-screen" });
+  $("term-tabs").append(tab);
+  $("term-screens").append(screen);
+
   const xterm = new window.Terminal({
     cursorBlink: false, fontSize: 13, scrollback: 0,
     fontFamily: '"Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace',
@@ -573,34 +599,46 @@ async function openTerminal(id, label) {
   });
   const fit = new window.FitAddon.FitAddon();
   xterm.loadAddon(fit);
-  xterm.open($("term-screen"));
+  xterm.open(screen);
   fit.fit();
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${scheme}://${location.host}/api/term?app=${encodeURIComponent(id)}&cols=${xterm.cols}&rows=${xterm.rows}`);
   ws.binaryType = "arraybuffer";
   const enc = new TextEncoder();
-  const onResize = () => { fit.fit(); if (ws.readyState === 1) ws.send(JSON.stringify({ resize: [xterm.cols, xterm.rows] })); };
-  term = { xterm, ws, fit, onResize };
-  ws.onopen = () => { $("term-title").textContent = `${label} · running on the Pi`; $("term-box").classList.add("live"); xterm.focus(); onResize(); };
+  const resize = () => {
+    if (screen.hidden) return;
+    fit.fit();
+    if (ws.readyState === 1) ws.send(JSON.stringify({ resize: [xterm.cols, xterm.rows] }));
+  };
+  terms.set(id, { xterm, ws, fit, tab, screen, label, resize });
+  ws.onopen = () => { state.textContent = "running"; tab.classList.add("live"); resize(); };
   ws.onmessage = (ev) => xterm.write(new Uint8Array(ev.data));
   ws.onclose = (ev) => {
-    if (!term || term.ws !== ws) return;
-    $("term-box").classList.remove("live");
-    $("term-title").textContent = `${label} · ${ev.reason || "ended"}`;
+    if (terms.get(id)?.ws !== ws) return;
+    tab.classList.remove("live");
+    state.textContent = ev.reason || "ended";
   };
   xterm.onData((d) => { if (ws.readyState === 1) ws.send(enc.encode(d)); });
-  window.addEventListener("resize", onResize);
+  showTerminal(id);
 }
 
-function closeTerminal() {
-  if (!term) return;
-  const { xterm, ws, onResize } = term;
-  term = null;
-  window.removeEventListener("resize", onResize);
-  try { ws.close(1000, "closed"); } catch { /* already closed */ }   // the Pi ends the program
-  xterm.dispose();
-  $("term-box").hidden = true;
+function closeTerminal(id) {
+  const t = terms.get(id);
+  if (!t) return;
+  terms.delete(id);
+  try { t.ws.close(1000, "closed"); } catch { /* already closed */ }   // the Pi ends the program
+  t.xterm.dispose();
+  t.tab.remove();
+  t.screen.remove();
+  if (activeTerm === id) {
+    const next = [...terms.keys()].pop();
+    if (next) showTerminal(next); else activeTerm = null;
+  }
+  $("term-box").hidden = terms.size === 0;
 }
+
+function closeAllTerminals() { for (const id of [...terms.keys()]) closeTerminal(id); }
+window.addEventListener("resize", () => terms.get(activeTerm)?.resize());
 
 const fmtBytes = (n) => n == null ? "—" : n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`;
 function fmtUptime(s) {
@@ -970,7 +1008,7 @@ $("default-link").addEventListener("click", (ev) => {
   select("system", true);
 });
 
-window.addEventListener("pagehide", closeTerminal);
+window.addEventListener("pagehide", closeAllTerminals);
 window.addEventListener("beforeunload", (ev) => {
   for (const { tab } of panels.values()) if (tab.classList.contains("dirty")) ev.preventDefault();
 });

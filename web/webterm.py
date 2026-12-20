@@ -25,7 +25,7 @@ from pathlib import Path
 import monitors
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-MAX_SESSIONS = 3
+MAX_SESSIONS = 6   # one per monitor
 HOME = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web")) / "term-home"
 
 # id -> (label, argv): the monitors in monitors.py, and nothing else
