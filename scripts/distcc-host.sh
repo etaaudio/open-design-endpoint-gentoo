@@ -61,7 +61,8 @@ gcc_v=$(want sys-devel/gcc) bin_v=$(want sys-devel/binutils)
 libc_v=$(want sys-libs/glibc) kern_v=$(want sys-kernel/linux-headers)
 [ -n "$gcc_v" ] && [ -n "$bin_v" ] || { say "could not tell which GCC the arm64 build uses"; exit 1; }
 have=$(cat "$X/.ode-cross" 2>/dev/null || true)
-if [ "$have" != "$gcc_v $bin_v" ] || [ ! -x "$X/usr/bin/$T-gcc" ]; then
+# (checked inside: gcc-config's links are absolute, so they only resolve in there)
+if [ "$have" != "$gcc_v $bin_v" ] || ! c test -x "/usr/bin/$T-gcc"; then
 	say "building the native $T toolchain: gcc $gcc_v, binutils $bin_v (30-60 minutes, once)"
 	c emerge --noreplace sys-devel/crossdev sys-devel/distcc >&2
 	mkdir -p "$X/var/db/repos/crossdev/profiles" "$X/var/db/repos/crossdev/metadata" "$X/etc/portage/repos.conf"
@@ -77,8 +78,13 @@ fi
 c "$T-gcc" --version | head -1 >&2
 
 # ---------------------------------------------------------------- distccd on 127.0.0.1
-# restarted every build, on this run's mounts (build.d/distcc.sh unmounts them at the end)
-if [ -f "$X/run/distccd.pid" ]; then kill "$(cat "$X/run/distccd.pid")" 2>/dev/null || true; sleep 1; fi
+# restarted every build, on this run's mounts (build.d/distcc.sh unmounts them at the end):
+# any distccd running from this system goes first, pid file or not
+xr=$(realpath "$X")
+for p in $(pgrep -x distccd || true); do
+	[ "$(readlink "/proc/$p/root" 2>/dev/null)" = "$xr" ] && kill "$p" 2>/dev/null || true
+done
+sleep 1
 mkdir -p "$X/run" "$X/var/log"
 touch "$X/var/log/distccd.log"; c chown distcc "/var/log/distccd.log"   # distccd runs as distcc
 c /usr/bin/distccd --daemon --user distcc --listen 127.0.0.1 --allow 127.0.0.1 \
