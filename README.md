@@ -9,7 +9,7 @@ The ODE OS turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on
 **What it plays:**
 
 - **ETA**: on and ready from the first boot. It finds your DAC by itself.
-- **Every other player is one click away**: AirPlay 2, Roon, Lyrion (Squeezebox), Music Assistant, Spotify Connect, HQPlayer (NAA), Tune and UPnP/DLNA. Open its tab in the control panel and click *Install*. ODE stays small and quiet with only what you use.
+- **Every other player is one click away**: AirPlay 2, Roon, Lyrion (Squeezebox), Music Assistant, Spotify Connect, HQPlayer (NAA), Tune and UPnP/DLNA. Click *Install* next to it in the control panel's side menu. ODE stays small and quiet with only what you use.
 
 ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
 
@@ -33,7 +33,7 @@ ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/pr
 3. **Plug it in:** SD card into the Pi, Ethernet to your router, your DAC into a USB port, then the power. The first start can take a minute or two.
 4. **Open the control panel:** on a phone or computer on the same network, go to **http://ode.local/** and log in with the password **`audio`**. The panel asks you to choose a new one.
 
-That's it. ETA is ready to play. For anything else, install it from its tab: AirPlay, for example, and the Pi appears in your Apple devices' AirPlay list.
+That's it. ETA is ready to play. For anything else, click *Install* next to it in the side menu: AirPlay, for example, and the Pi appears in your Apple devices' AirPlay list.
 
 > **`ode.local` doesn't open?** Some Android phones and older Windows PCs can't find `.local` names. Look the Pi up in your router's list of devices and open `http://` followed by its address (for example `http://192.168.1.40/`).
 
@@ -50,7 +50,7 @@ Each player has its own tab with an on/off switch and its settings. Changes are 
 
 ### Add-on players
 
-Each one installs from its tab, signed and checksummed like ODE's updates, and stays on the card across restarts and updates. *Remove* takes it off again.
+Each one installs from the side menu, signed and checksummed like ODE's updates, and stays on the card across restarts and updates. *Remove* takes it off again.
 
 | | |
 |---|---|

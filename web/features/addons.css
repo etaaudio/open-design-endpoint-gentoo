@@ -3,3 +3,12 @@
 .install-progress.bad, .remove-msg.bad { color: var(--bad-text); }
 .addon-manage { padding: 14px 28px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .addon-manage p { margin: 0; flex-basis: 100%; }
+/* Install in the side menu, in the place of the on/off switch */
+.side-install {
+  flex: none; min-width: 64px; padding: 4px 10px; margin: 0;
+  font: inherit; font-family: var(--mono, inherit); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 0; cursor: pointer;
+}
+.side-install:hover:not(:disabled) { background: var(--accent); color: var(--bg, #000); }
+.side-install:disabled { opacity: .7; cursor: wait; border-style: dashed; }
+.side-install[hidden] { display: none; }

@@ -11,13 +11,19 @@
   // the install prompt gets a working button, progress, and a Remove section below
   ODE.on("endpoint-build", (entry, ep) => {
     if (!ep.addon) return;
-    const { panel } = entry;
+    const { panel, row } = entry;
     const prompt = panel.querySelector(".install-prompt");
-    const btn = prompt.querySelector(".install-btn");
-    btn.after(el("p", { className: "install-progress", hidden: true }));
-    prompt.querySelector(".install-note").textContent = "Downloaded from ODE's releases for this exact version "
-      + "and board, signed and checksummed like ODE's updates, and kept on the card. No restart needed.";
-    btn.addEventListener("click", () => job(ep.id, "install"));
+    // Install lives in the side menu, where the on/off switch is once it's installed
+    const panelBtn = prompt.querySelector(".install-btn");
+    panelBtn.hidden = true;
+    panelBtn.after(el("p", { className: "install-progress", hidden: true }));
+    prompt.querySelector(".install-note").textContent = `Install ${ep.name} with its button in the side menu. `
+      + "It's downloaded from ODE's releases for this exact version and board, signed and checksummed "
+      + "like ODE's updates, and kept on the card. No restart needed.";
+    const side = el("button", { type: "button", className: "side-install", textContent: "Install" });
+    side.setAttribute("aria-label", `Install ${ep.name}`);
+    side.addEventListener("click", (ev) => { ev.stopPropagation(); job(ep.id, "install"); });
+    row.append(side);
     const remove = el("button", { type: "button", className: "secondary remove-btn", textContent: `Remove ${ep.name}` });
     remove.addEventListener("click", () => removeAddon(ep.id, remove));
     const manage = el("section", { className: "addon-manage", hidden: true },
@@ -28,10 +34,16 @@
 
   ODE.on("endpoint-update", (entry, ep) => {
     if (!ep.addon) return;
-    const { panel, tab } = entry;
+    const { panel, tab, row } = entry;
     const running = jobRunning(ep);
     const prog = panel.querySelector(".install-progress");
-    panel.querySelector(".install-btn").disabled = running;
+    const side = row.querySelector(".side-install");
+    side.hidden = ep.installed && !running;
+    side.disabled = running;
+    side.textContent = !running ? "Install"
+      : ep.job.state === "downloading" && ep.job.total ? `${Math.floor(100 * (ep.job.done || 0) / ep.job.total)} %`
+      : "…";
+    side.classList.toggle("working", running);
     let text = "";
     if (running) {
       text = JOB_TEXT[ep.job.state];

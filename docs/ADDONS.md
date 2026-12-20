@@ -1,7 +1,7 @@
 # Add-ons
 
 ODE's image ships one audio player, ETA. Every other player is an add-on that the user
-installs from the control panel: open its tab under "Not installed" and click **Install**.
+installs from the control panel: click **Install** next to it in the side menu, under "Not installed".
 
 | id | Player | Packages (fallback, `addons/catalog`) |
 |---|---|---|
