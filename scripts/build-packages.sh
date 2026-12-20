@@ -89,6 +89,9 @@ for e in "$OVERLAY"/*/*/*.ebuild /var/db/repos/eta/*/*/*.ebuild; do
 	ebuild "$e" manifest >/dev/null
 done
 
+# optional parts that go first (scripts/packages.d/*.pre.sh, docs/MODULES.md)
+for f in /root/packages.d/*.pre.sh; do [ -f "$f" ] && . "$f"; done
+
 # ---------------------------------------------------------------- packages
 log "Updating @world"
 emerge --update --deep --newuse --with-bdeps=y --quiet-build @world
@@ -160,7 +163,10 @@ else
 	rm -f /etc/init.d/sendspin /etc/conf.d/sendspin   # its init script comes from rootfs/
 fi
 # optional parts (scripts/packages.d/, docs/MODULES.md)
-for f in /root/packages.d/*.sh; do [ -f "$f" ] && . "$f"; done
+for f in /root/packages.d/*.sh; do
+	case $f in *.pre.sh) continue ;; esac
+	[ -f "$f" ] && . "$f"
+done
 
 # Last, so a kernel compiled by the parallel CI job (KERNEL_WAIT) has the most time to
 # arrive; without one it is compiled here.

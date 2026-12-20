@@ -51,12 +51,14 @@
 # the chroot scripts (docs/MODULES.md):
 #   scripts/build.d/*.sh      sourced here after the options; may set their own options,
 #                             add CHROOT_ENV+=(NAME=value) and SQFS_EXCLUDE+=('pattern'),
-#                             and add functions to HOOKS_prepare (the system is in $ROOT,
+#                             and add functions to HOOKS_compile (stage 1 or the kernel is
+#                             about to compile; the stage3 and Gentoo tree are in $ROOT),
+#                             HOOKS_prepare (the system is in $ROOT,
 #                             before configure.sh), HOOKS_configured (after it), HOOKS_boot (the boot files are in $BOOTFS;
 #                             before root.sqfs) and HOOKS_release ($OUT has the image;
 #                             file_json, sign_file and $WORK/manifest.d/<key>.json add
 #                             to the signed update manifest)
-#   scripts/packages.d/*.sh   sourced in the chroot at the end of stage 1
+#   scripts/packages.d/*.sh   sourced in the chroot at the end of stage 1 (*.pre.sh: at its start)
 #   scripts/kernel.d/*.sh     sourced by build-kernel.sh after the standard kernel
 #   scripts/configure.d/*.sh  sourced at the end of configure.sh
 set -euo pipefail
@@ -121,7 +123,7 @@ log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- optional parts
-CHROOT_ENV=() SQFS_EXCLUDE=() HOOKS_prepare=() HOOKS_configured=() HOOKS_boot=() HOOKS_release=()
+CHROOT_ENV=() SQFS_EXCLUDE=() HOOKS_compile=() HOOKS_prepare=() HOOKS_configured=() HOOKS_boot=() HOOKS_release=()
 run_hooks() { local fn hooks="HOOKS_$1[@]"; for fn in "${!hooks}"; do "$fn"; done; }
 file_json() {   # <name in the manifest> <file>
 	printf '"%s": {"url": "%s", "size": %s, "sha256": "%s"}' "$1" \
@@ -323,6 +325,7 @@ if [ "$STAGE" != image ]; then
 		[ -L "$ROOT/$l" ] || [ ! -e "$ROOT/$l" ] || die "/$l is no longer a symlink after copying rootfs/ (merged /usr broken)"
 	done
 
+	[ "$STAGE" = preflight ] || run_hooks compile
 	case $STAGE in
 	preflight)
 		log "Preflight: dry run of everything stage 1 installs (chroot)"
