@@ -1115,8 +1115,11 @@ async function start() {
     $("login-tls").hidden = !tls || !tls.ready || location.protocol === "https:";
     const s = await api("/api/session");
     applyTheme(s.theme);
-    $("host").textContent = s.hostname;
-    document.title = `${s.hostname} · ODE`;
+    // the Pi's own name, unless it's still the default "ode", which the header already says
+    const named = s.hostname && s.hostname.toLowerCase() !== "ode";
+    $("host").textContent = named ? s.hostname : "";
+    $("host").hidden = !named;
+    document.title = named ? `${s.hostname} · ODE` : "ODE";
     defaultPassword = s.defaultPassword;
     if (s.authenticated) showApp();
     else showLogin(s.passwordSet ? "" : "No password is set. Run rpi-audio-web-passwd over SSH.");

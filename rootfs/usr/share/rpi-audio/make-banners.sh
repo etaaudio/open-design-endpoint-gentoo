@@ -21,14 +21,14 @@ art() {
 # console, before login: agetty fills in \4 (IPv4 address) and \l (tty)
 {
 	art
-	printf '  ODE · %s · %s%s%s\n' "$board" "$B" "$host" "$R"
+	printf '  %s · %s%s%s\n' "$board" "$B" "$host" "$R"
 	printf '  Control panel: %shttp://\\4/%s  or  http://%s.local/\n\n' "$B" "$R" "$host"
 } > /etc/issue
 
 # SSH, after login
 {
 	art
-	printf '  %s%s%s · ODE, Open Design Endpoint · %s\n\n' "$B" "$host" "$R" "$board"
+	printf '  %s%s%s · %s\n\n' "$B" "$host" "$R" "$board"
 	printf '  %sControl panel%s   http://%s.local/\n' "$M" "$R" "$host"
 	printf '  %sEndpoints%s       sudo rc-status default\n' "$M" "$R"
 	printf '  %sLogs%s            sudo tail -f /var/log/messages\n' "$M" "$R"
