@@ -212,7 +212,8 @@ def endpoint_view(endpoints, with_settings=()):
     """State of every endpoint. Settings are read only for the ids in with_settings:
     the page asks for an endpoint's settings when its tab is opened or it's switched on."""
     view = []
-    for e in sorted(endpoints, key=lambda e: not is_installed(e)):   # installed first
+    # ETA always on top (built into every image), then installed, then the rest
+    for e in sorted(endpoints, key=lambda e: (e["id"] != "eta", not is_installed(e))):
         state = service_state(e["services"][0]) if is_installed(e) else \
             {"installed": False, "enabled": False, "state": "missing"}
         item = {
