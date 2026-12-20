@@ -11,7 +11,7 @@ ODE (Open Design Endpoint) turns a Raspberry Pi 3, 4 or 5 into a network music p
 - **ETA**: on and ready from the first boot. It finds your DAC by itself.
 - **AirPlay 2**: play from an iPhone, iPad or Mac. Switch it on in the control panel.
 
-ODE is free and always will be. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
+ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
 
 ## What you need
 
