@@ -40,6 +40,7 @@ import webterm  # noqa: E402
 import monitors  # noqa: E402
 import tlscerts  # noqa: E402
 import updates  # noqa: E402
+import addons  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -73,6 +74,7 @@ STATIC = {  # path -> (file, content type)
 }
 ENDPOINT_ID = re.compile(r"^/api/endpoints/([a-z0-9-]+)$")
 SETTINGS_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/settings$")
+ADDON_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/(install|remove)$")
 
 
 INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
@@ -85,8 +87,9 @@ def load_endpoints():
 
 
 def is_installed(e) -> bool:
-    """An endpoint is installed when all its services' init scripts are."""
-    return all((INITD / s).exists() for s in e["services"])
+    """An endpoint is installed when all its services' init scripts are (and it isn't an
+    add-on removed since this boot, whose files leave at the next restart)."""
+    return all((INITD / s).exists() for s in e["services"]) and e["id"] not in addons.removed_ids()
 
 
 # ------------------------------------------------------------------ passwords
@@ -225,6 +228,9 @@ def endpoint_view(endpoints, with_settings=()):
             "hasSettings": bool(e.get("settings")),
             **state,
         }
+        if e["id"] not in addons.BUILTIN:     # installed and removed from the panel (addons.py)
+            item["addon"] = True
+            item["job"] = addons.get_status(e["id"])
         if e["id"] in with_settings and state["installed"]:
             values = audiosettings.read_values(e)
             item["settings"] = [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])]
@@ -411,6 +417,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.error(HTTPStatus.MISDIRECTED_REQUEST, "unknown host name")
             return False
         return True
+
+    def addon_job(self, eid, job):
+        """Install or remove an add-on player: svcctl starts it in the background, the
+        page follows its progress in the endpoint's "job"."""
+        endpoint = next((e for e in self.endpoints if e["id"] == eid), None)
+        if endpoint is None:
+            return self.error(HTTPStatus.NOT_FOUND, "no such endpoint")
+        if eid in addons.BUILTIN:
+            return self.error(HTTPStatus.CONFLICT, f"{endpoint['name']} is part of ODE")
+        current = addons.get_status(eid)
+        if current and current.get("state") in addons.RUNNING:
+            return self.error(HTTPStatus.CONFLICT, f"{endpoint['name']} is busy: {current['state']}")
+        if job == "install" and is_installed(endpoint):
+            return self.error(HTTPStatus.CONFLICT, f"{endpoint['name']} is already installed")
+        if job == "remove" and not is_installed(endpoint):
+            return self.error(HTTPStatus.CONFLICT, f"{endpoint['name']} isn't installed on this Pi")
+        try:
+            ok, _, message = svcctl(f"addon-{job}", eid)
+        except (OSError, subprocess.SubprocessError) as e:
+            ok, message = False, str(e)
+        if not ok:
+            return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or f"couldn't start: {job}")
+        return self.send(HTTPStatus.OK, addon_job_view(self, eid))
 
     # -- GET
     def do_GET(self):
@@ -634,6 +663,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 changed = {}
             return self.send(HTTPStatus.OK, {**network_view(), "changed": changed})
 
+        m = ADDON_PATH.match(path)
+        if m:
+            return self.addon_job(m.group(1), m.group(2))
+
         m = SETTINGS_PATH.match(path)
         if m:
             endpoint = next((e for e in self.endpoints if e["id"] == m.group(1)), None)
@@ -677,6 +710,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, eid))   # on: with its settings
 
         self.error(HTTPStatus.NOT_FOUND, "not found")
+
+
+def addon_job_view(handler, eid):
+    return endpoint_view([e for e in handler.endpoints if e["id"] == eid])[0]
 
 
 class DualStackServer(http.server.ThreadingHTTPServer):

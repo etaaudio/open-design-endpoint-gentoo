@@ -22,6 +22,7 @@ echo "$BOARD" > /usr/share/rpi-audio/board-id
 echo "$UPDATE_URL" > /usr/share/rpi-audio/update-url
 [ -s /usr/share/rpi-audio/update-key.pem ] || { echo "no update key in the image" >&2; exit 1; }
 rc-update add ode-update-commit default   # finishes an update once the new system is up
+rc-update add ode-addons default          # fetches add-ons for this version after an update
 
 # ---------------------------------------------------------------- system config
 log "Configuring the system"

@@ -20,6 +20,7 @@ mkdir -p "$OUT"/bin "$OUT"/proc "$OUT"/sys "$OUT"/dev "$OUT"/lib/modules
 cp /bin/busybox "$OUT"/bin/busybox
 ln -s busybox "$OUT"/bin/sh
 install -m 0755 "$SRC"/init "$OUT"/init
+install -m 0644 "$SRC"/addons.sh "$OUT"/addons.sh   # add-on modules (sourced by init)
 
 # filesystems the init needs; built-in ones show up as "builtin" and are skipped
 : > "$OUT"/lib/modules/order

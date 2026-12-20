@@ -63,8 +63,9 @@
       <p class="install-lead"><strong class="install-name"></strong> isn't installed on this Pi.</p>
       <p class="muted install-what"></p>
       <button type="button" class="install-btn" disabled>Install</button>
-      <small class="muted">Installing from here comes in an upcoming ODE update. Each add-on will be
-        signed and checksummed, like ODE's updates.</small>
+      <p class="install-progress" hidden></p>
+      <small class="muted">Downloaded from ODE's releases for this exact version and board, signed and
+        checksummed like ODE's updates, and kept on the card. No restart needed.</small>
     </section>
     <form class="options" novalidate>
       <div class="fields"></div>
@@ -75,6 +76,11 @@
         <button type="submit" class="save" disabled>Save</button>
       </footer>
     </form>
+    <section class="addon-manage" hidden>
+      <p class="muted">An add-on: installed from this panel, kept on the card across restarts and updates.</p>
+      <button type="button" class="secondary remove-btn">Remove</button>
+      <span class="remove-msg muted"></span>
+    </section>
   </article>
 </template>
 

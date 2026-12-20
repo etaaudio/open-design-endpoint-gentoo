@@ -110,6 +110,10 @@ h1 { font-size: 19px; font-weight: 600; color: var(--accent-soft); letter-spacin
 .install-prompt { padding: 28px; max-width: 620px; display: flex; flex-direction: column; gap: 10px; }
 .install-lead { font-size: 16px; }
 .install-prompt .install-btn { align-self: flex-start; }
+.install-progress { margin: 0; }
+.install-progress.bad, .remove-msg.bad { color: var(--bad-text); }
+.addon-manage { padding: 14px 28px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.addon-manage p { margin: 0; flex-basis: 100%; }
 .tab-row.system { margin-top: auto; border-top: 1px solid var(--card-edge); border-radius: 0 0 10px 10px; padding-top: 4px; }
 .tab-row.system.selected { border-radius: var(--radius-sm); }
 .tab-row.system .dot { background: none; border: 1.5px solid var(--muted); }

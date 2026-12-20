@@ -348,6 +348,14 @@ def _install():
             _write_atomic(boot / "config.txt", _with_slot(config, new))
     shutil.rmtree(stage, ignore_errors=True)
 
+    # 3b. the add-ons installed here, made for the new version, so its first boot has them
+    #     (addons.py; best effort: the new system fetches what's missing by itself)
+    try:
+        import addons   # noqa: PLC0415
+        addons.prefetch(m["version"])
+    except Exception:   # noqa: BLE001
+        pass
+
     # 4. remember what we're doing (saved with the settings), then restart into it
     PENDING.write_text(json.dumps({"version": m["version"], "from": me["version"], "slot": new,
                                    "old_slot": old, "tryboot": tryboot, "time": int(time.time())}),

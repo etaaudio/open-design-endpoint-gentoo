@@ -14,6 +14,9 @@
                                     (in the background; progress in /run/ode-update)
     svcctl update-finish            at boot: settle a pending update (ode-update-commit)
     svcctl update-tryboot           end of shutdown: restart into the new slot once
+    svcctl addon-install <id>       download, verify and install an add-on player (addons.py),
+    svcctl addon-remove <id>        or remove one; in the background, progress in /run/ode-addons
+    svcctl addon-refresh            at boot: fetch add-ons for this version after an update
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ODE_DATA partition (in the background, so the page doesn't wait).
@@ -37,6 +40,7 @@ import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import tlscerts  # noqa: E402
 import updates  # noqa: E402
+import addons  # noqa: E402
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
@@ -186,6 +190,29 @@ def is_started(svc):
     return subprocess.run(["rc-service", svc, "status"], capture_output=True).returncode == 0
 
 
+def addon_command(args):
+    """Add-ons (addons.py). Install and remove answer the page at once and work in the
+    background (addon-run); the id must be an add-on in endpoints.json."""
+    if args == ["addon-refresh"]:
+        addons.refresh(persist=persist)
+        return True
+    if len(args) == 2 and args[0] in ("addon-install", "addon-remove"):
+        if args[1] not in addons.known_ids():
+            sys.exit("not an add-on")
+        job = "install" if args[0] == "addon-install" else "remove"
+        addons.set_status(args[1], "starting", job=job)
+        subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "addon-run", job, args[1]],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    if len(args) == 3 and args[0] == "addon-run" and args[1] in ("install", "remove"):
+        if args[2] not in addons.known_ids():
+            sys.exit("not an add-on")
+        (addons.install if args[1] == "install" else addons.remove)(args[2], persist=persist)
+        return True
+    return False
+
+
 def main():
     with open(ENDPOINTS, encoding="utf-8") as f:
         endpoints = {e["id"]: e for e in json.load(f)}
@@ -234,6 +261,8 @@ def main():
     if sys.argv[1:] == ["update-tryboot"]:
         if (updates.RUN / "tryboot").exists():
             updates.reboot_tryboot()
+        return
+    if addon_command(sys.argv[1:]):
         return
     if sys.argv[1:2] == ["network-apply"] and set(sys.argv[2:]) <= {"hostname", "ethernet", "wifi"}:
         return network_apply(sys.argv[2:])

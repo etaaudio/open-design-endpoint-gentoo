@@ -260,6 +260,9 @@ function buildEndpoint(ep) {
   panel.querySelector(".install-name").textContent = ep.name;
   panel.querySelector(".install-btn").textContent = `Install ${ep.name}`;
   panel.querySelector(".install-what").textContent = `${ep.desc}.` + (ep.info ? ` ${ep.info}` : "");
+  panel.querySelector(".install-btn").addEventListener("click", () => addonJob(ep.id, "install"));
+  panel.querySelector(".remove-btn").textContent = `Remove ${ep.name}`;
+  panel.querySelector(".remove-btn").addEventListener("click", (ev) => removeAddon(ep.id, ev.target));
 
   const form = panel.querySelector(".options");
   if (!ep.hasSettings) {
@@ -357,6 +360,98 @@ function updateEndpoint(ep) {
   if (ep.state === "inactive" && ep.enabled) text = "On at boot, not running";
   panel.querySelector(".state").textContent = text;
   tab.querySelector(".tab-state").textContent = text;
+  showAddonJob(entry, ep);
+}
+
+// ------------------------------------------------------------------ add-ons
+// Every player but ETA is an add-on (addons.py): Install downloads its signed module for
+// this version and board; progress comes back in the endpoint's "job".
+const JOB_TEXT = { starting: "Starting…", checking: "Checking the signature…", downloading: "Downloading",
+  installing: "Installing…", removing: "Removing…" };
+const jobRunning = (ep) => !!(ep.job && ep.job.state in JOB_TEXT);
+let jobTimer = null;
+
+function showAddonJob(entry, ep) {
+  const { panel, tab } = entry;
+  const running = jobRunning(ep);
+  const btn = panel.querySelector(".install-btn");
+  const prog = panel.querySelector(".install-progress");
+  btn.disabled = !ep.addon || running;
+  let text = "";
+  if (running) {
+    text = JOB_TEXT[ep.job.state];
+    if (ep.job.state === "downloading" && ep.job.total) {
+      text += ` ${MB(ep.job.done || 0)} of ${MB(ep.job.total)} (${Math.floor(100 * (ep.job.done || 0) / ep.job.total)} %)`;
+    }
+  } else if (ep.job && ep.job.state === "failed" && !ep.installed) {
+    text = `Not installed: ${ep.job.message || "it failed"}`;
+  } else if (ep.job && ep.job.state === "removed" && !ep.installed) {
+    text = "Removed.";
+  }
+  prog.textContent = text;
+  prog.hidden = !text;
+  prog.classList.toggle("bad", !running && !!ep.job && ep.job.state === "failed");
+  if (running) {
+    tab.querySelector(".tab-state").textContent = ep.job.state === "removing" ? "Removing…" : "Installing…";
+  }
+  const manage = panel.querySelector(".addon-manage");
+  manage.hidden = !(ep.addon && ep.installed);
+  const rbtn = panel.querySelector(".remove-btn");
+  rbtn.disabled = running;
+  const rmsg = panel.querySelector(".remove-msg");
+  rmsg.textContent = running && ep.job.state === "removing" ? "Removing…"
+    : ep.job && ep.job.state === "failed" && ep.installed ? ep.job.message || "" : "";
+  rmsg.classList.toggle("bad", !!ep.job && ep.job.state === "failed");
+}
+
+async function addonJob(id, job) {
+  const entry = panels.get(id);
+  try {
+    const ep = await api(`/api/endpoints/${id}/${job}`, {});
+    updateEndpoint(ep);
+    showError("");
+  } catch (e) {
+    if (e.status === 401) return showLogin();
+    showError(`${entry.ep.name}: ${e.message}`);
+  }
+  followJobs();
+}
+
+function removeAddon(id, btn) {
+  if (btn.dataset.armed !== "1") {       // a second click confirms, as for updates
+    btn.dataset.armed = "1";
+    const label = btn.textContent;
+    btn.textContent = "Click again to remove it";
+    setTimeout(() => { btn.dataset.armed = ""; btn.textContent = label; }, 5000);
+    return;
+  }
+  btn.dataset.armed = "";
+  btn.textContent = `Remove ${panels.get(id).ep.name}`;
+  addonJob(id, "remove");
+}
+
+// while an add-on installs, read the endpoints more often than the usual 5 s
+function followJobs() {
+  if (jobTimer) return;
+  if ([...panels.values()].some((p) => p.ep && jobRunning(p.ep))) jobTimer = setTimeout(() => { jobTimer = null; refresh(); }, 1500);
+}
+
+// the sidebar follows the server's order (ETA, installed, then "Not installed"): an
+// endpoint moves between the groups when it's installed or removed
+function regroup(endpoints) {
+  const tabs = $("tabs");
+  const anchor = tabs.querySelector(".tab-row.system");
+  let header = tabs.querySelector(".tab-group");
+  if (!header) header = el("p", { className: "tab-group", textContent: "Not installed" });
+  let headerPlaced = false;
+  for (const ep of endpoints) {
+    const entry = panels.get(ep.id);
+    if (!entry) continue;
+    if (!ep.installed && !headerPlaced) { tabs.insertBefore(header, anchor); headerPlaced = true; }
+    tabs.insertBefore(entry.row, anchor);
+  }
+  header.hidden = !headerPlaced;
+  if (!headerPlaced) tabs.insertBefore(header, anchor);
 }
 
 function render(endpoints) {
@@ -369,7 +464,10 @@ function render(endpoints) {
   for (const ep of endpoints) {
     const entry = panels.get(ep.id);
     // settings load for endpoints that are on (their warnings need them) and the open tab
-    if (ep.enabled && !entry.built && !entry.loading) { entry.loading = true; loadSettings(ep.id); }
+    // (and an add-on's open tab, once it's installed)
+    if ((ep.enabled || ep.id === current) && ep.installed && !entry.built && !entry.loading) {
+      entry.loading = true; loadSettings(ep.id).finally(() => { entry.loading = false; });
+    }
     updateWarnings(entry.panel.querySelector(".options"), entry.ep);
   }
   if (perf) perfWarnings();
@@ -378,6 +476,8 @@ function render(endpoints) {
     buildSystem();
     select(location.hash.slice(1) || endpoints[0].id);
   }
+  regroup(endpoints);
+  followJobs();
 }
 
 function buildSystem() {
