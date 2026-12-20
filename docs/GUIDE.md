@@ -110,11 +110,11 @@ The **System** tab shows the network as it is now (each port's address, link spe
   Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.
 - **Discovery:** Avahi announces it as `_http._tcp`, so it also shows up in Bonjour browsers.
 
-The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in ETA's colours (indigo, lavender and gold, from [etaaudio/ETA](https://github.com/etaaudio/ETA)); ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
+The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in the colours of the chosen theme (see Appearance; the browser tab icon uses Wireframe's cream and bronze); ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
 
 ## Appearance
 
-*System → Appearance* picks how the control panel looks: **ODE violet** (the default), **Wireframe** (ETA's site: black, cream and bronze line work), **Walnut** (warm minimal browns) or **Studio** (brass on a dotted grid). The choice is saved on the Pi (`/var/lib/rpi-audio-web/theme`), so every device that opens the panel sees it. The themes are in `web/app.css`.
+*System → Appearance* picks how the control panel looks: **Wireframe** (the default; ETA's site: black, cream and bronze line work), **ODE violet** (the same wireframe in indigo and lavender), **Walnut** (warm minimal browns) or **Studio** (brass on a dotted grid). The choice is saved on the Pi (`/var/lib/rpi-audio-web/theme`), so every device that opens the panel sees it. The themes are in `web/app.css`.
 
 ## Updates
 

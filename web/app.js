@@ -53,15 +53,15 @@ function el(tag, props = {}, ...children) {
 // The ids match app.css and server.py; the Pi stores the choice, this browser remembers it
 // for theme.js so the next visit starts in the right colours.
 const THEMES = [
-  { id: "ode", name: "ODE violet", desc: "Indigo and lavender, the ODE default." },
-  { id: "wireframe", name: "Wireframe", desc: "ETA's site: black, cream and bronze line work." },
+  { id: "wireframe", name: "Wireframe", desc: "ETA's site: black, cream and bronze line work. The default." },
+  { id: "ode", name: "ODE violet", desc: "The same wireframe in ODE's indigo and lavender." },
   { id: "walnut", name: "Walnut", desc: "Warm minimal: deep brown, cream, hairlines." },
   { id: "studio", name: "Studio", desc: "Rack gear: brass rules on a dotted grid." },
 ];
-let theme = document.documentElement.getAttribute("data-theme") || "ode";
+let theme = document.documentElement.getAttribute("data-theme") || "wireframe";
 
 function applyTheme(id) {
-  if (!THEMES.some((t) => t.id === id)) id = "ode";
+  if (!THEMES.some((t) => t.id === id)) id = "wireframe";
   theme = id;
   document.documentElement.setAttribute("data-theme", id);
   try { localStorage.setItem("ode-theme", id); } catch (e) { /* storage blocked */ }

@@ -1,5 +1,5 @@
 // Runs before the page is drawn: the theme this Pi uses, as this browser last saw it,
-// so the page doesn't flash the default colours. app.js then reads the Pi's own choice.
+// so the page doesn't flash the default (Wireframe, set on <html>). app.js then reads the Pi's own choice.
 (function () {
   try {
     var t = localStorage.getItem("ode-theme");

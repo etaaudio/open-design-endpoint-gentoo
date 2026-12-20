@@ -1,5 +1,6 @@
 :root, [data-theme="ode"] {
-  /* Colours come from the theme (the others are at the end of this file): ODE violet is the default.
+  /* Colours come from the theme (the others are at the end of this file). These are ODE violet;
+     Wireframe is the default (index.html), and both share the wireframe build further down.
      --accent-soft: text and outlines; --accent: switches, bars, selection. */
   --bg: #14122f;
   --card: #1e1b4b;
@@ -24,13 +25,15 @@
   --bad-text: #f6b3a9;
   --logo: #c7c2f5;
   --logo-wave: #e8c872;
+  --tick: #8f86f2;
   --backdrop:
-    radial-gradient(1200px 500px at 12% -10%, rgba(199, 194, 245, .09), transparent 60%),
-    radial-gradient(900px 400px at 100% 0%, rgba(143, 134, 242, .08), transparent 60%);
+    linear-gradient(rgba(143, 134, 242, .05) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(143, 134, 242, .05) 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(1200px 500px at 12% -10%, rgba(199, 194, 245, .07), transparent 60%);
   --font: "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Menlo, monospace;
-  --radius: 14px;
-  --radius-sm: 10px;
+  --radius: 0px;
+  --radius-sm: 0px;
   --pad: clamp(16px, 3vw, 32px);
   color-scheme: dark;
 }
@@ -303,11 +306,24 @@ button.link:hover { color: var(--accent-soft); }
 .no-options { flex: none; margin: 28px; padding: 18px 20px; max-width: 560px; color: var(--text); background: var(--field); border: 1px solid var(--card-edge); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
 .panel > .options { flex: 1; }
 
+/* corner ticks, drawn in each theme's own --tick (Wireframe and ODE violet use them) */
+[data-theme] {
+  --ticks:
+    linear-gradient(var(--tick), var(--tick)) left top / 14px 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) left top / 1px 14px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) right top / 14px 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) right top / 1px 14px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) left bottom / 14px 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) left bottom / 1px 14px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) right bottom / 14px 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) right bottom / 1px 14px no-repeat;
+}
+
 /* ============================================================== themes
    Chosen under System > Appearance and saved on the Pi. Each sets the colours above;
    a theme preview card carries data-theme too, so it shows that theme's colours. */
 
-/* Wireframe: ETA's site. Black and espresso, cream type, bronze line work, corner ticks. */
+/* Wireframe (the default): ETA's site. Black and espresso, cream type, bronze line work, corner ticks. */
 [data-theme="wireframe"] {
   --bg: #0b0907;
   --card: #110d0a;
@@ -335,35 +351,26 @@ button.link:hover { color: var(--accent-soft); }
     linear-gradient(90deg, rgba(180, 138, 87, .045) 1px, transparent 1px) 0 0 / 40px 40px;
   --radius: 0px;
   --radius-sm: 0px;
-  --ticks:
-    linear-gradient(var(--tick), var(--tick)) left top / 14px 1px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) left top / 1px 14px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) right top / 14px 1px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) right top / 1px 14px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) left bottom / 14px 1px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) left bottom / 1px 14px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) right bottom / 14px 1px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) right bottom / 1px 14px no-repeat;
 }
-[data-theme="wireframe"] .panel, [data-theme="wireframe"] .tabs, [data-theme="wireframe"] .login,
-[data-theme="wireframe"] .netcard, .theme-card[data-theme="wireframe"] .tp-panel { background: var(--ticks), var(--card); }
-[data-theme="wireframe"] .tabs { background: var(--ticks), var(--card-2); }
-[data-theme="wireframe"] .panel-head h2 { font-weight: 400; letter-spacing: .01em; }
-[data-theme="wireframe"] h1 { font-weight: 400; color: var(--text); }
-[data-theme="wireframe"] .fields .group, [data-theme="wireframe"] .netnow .group,
-[data-theme="wireframe"] .stat-label, [data-theme="wireframe"] table.top th, [data-theme="wireframe"] .tab-state,
-.theme-card[data-theme="wireframe"] .tp-label {
+:is([data-theme="wireframe"], [data-theme="ode"]) .panel, :is([data-theme="wireframe"], [data-theme="ode"]) .tabs, :is([data-theme="wireframe"], [data-theme="ode"]) .login,
+:is([data-theme="wireframe"], [data-theme="ode"]) .netcard, .theme-card:is(:is([data-theme="wireframe"], [data-theme="ode"]), [data-theme="ode"]) .tp-panel { background: var(--ticks), var(--card); }
+:is([data-theme="wireframe"], [data-theme="ode"]) .tabs { background: var(--ticks), var(--card-2); }
+:is([data-theme="wireframe"], [data-theme="ode"]) .panel-head h2 { font-weight: 400; letter-spacing: .01em; }
+:is([data-theme="wireframe"], [data-theme="ode"]) h1 { font-weight: 400; color: var(--text); }
+:is([data-theme="wireframe"], [data-theme="ode"]) .fields .group, :is([data-theme="wireframe"], [data-theme="ode"]) .netnow .group,
+:is([data-theme="wireframe"], [data-theme="ode"]) .stat-label, :is([data-theme="wireframe"], [data-theme="ode"]) table.top th, :is([data-theme="wireframe"], [data-theme="ode"]) .tab-state,
+.theme-card:is(:is([data-theme="wireframe"], [data-theme="ode"]), [data-theme="ode"]) .tp-label {
   font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: .14em;
 }
-[data-theme="wireframe"] .fields .group, [data-theme="wireframe"] .netnow .group { color: var(--accent); }
-[data-theme="wireframe"] button:not(.tab), [data-theme="wireframe"] a.button {
+:is([data-theme="wireframe"], [data-theme="ode"]) .fields .group, :is([data-theme="wireframe"], [data-theme="ode"]) .netnow .group { color: var(--accent); }
+:is([data-theme="wireframe"], [data-theme="ode"]) button:not(.tab), :is([data-theme="wireframe"], [data-theme="ode"]) a.button {
   font-family: var(--mono); font-size: 12.5px; font-weight: 500; text-transform: uppercase; letter-spacing: .1em;
   border-radius: 99px;
 }
-[data-theme="wireframe"] button:not(.secondary):not(.link):not(.term-x):not(.tab) { background: var(--text); color: var(--on-accent); }
-[data-theme="wireframe"] button.link, [data-theme="wireframe"] .term-x { text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 14px; }
-[data-theme="wireframe"] .stat-value, [data-theme="wireframe"] .core-num { font-family: var(--mono); font-weight: 400; }
-[data-theme="wireframe"] .tab-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
+:is([data-theme="wireframe"], [data-theme="ode"]) button:not(.secondary):not(.link):not(.term-x):not(.tab) { background: var(--text); color: var(--on-accent); }
+:is([data-theme="wireframe"], [data-theme="ode"]) button.link, :is([data-theme="wireframe"], [data-theme="ode"]) .term-x { text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 14px; }
+:is([data-theme="wireframe"], [data-theme="ode"]) .stat-value, :is([data-theme="wireframe"], [data-theme="ode"]) .core-num { font-family: var(--mono); font-weight: 400; }
+:is([data-theme="wireframe"], [data-theme="ode"]) .tab-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
 
 /* Walnut: warm minimal. Deep brown, cream type, hairlines, monospace numbers. */
 [data-theme="walnut"] {
@@ -464,7 +471,7 @@ button.link:hover { color: var(--accent-soft); }
 .theme-card .tp-desc { font-size: 12px; color: var(--muted); line-height: 1.35; text-transform: none; letter-spacing: 0; font-family: var(--font); font-weight: 400; }
 .theme-msg { margin-top: 10px; font-size: 13px; }
 /* the small notes beside a heading keep normal type in the themes that set headings in capitals */
-[data-theme="wireframe"] .group .live-note, [data-theme="wireframe"] .group .tls-state,
+:is([data-theme="wireframe"], [data-theme="ode"]) .group .live-note, :is([data-theme="wireframe"], [data-theme="ode"]) .group .tls-state,
 [data-theme="studio"] .group .live-note, [data-theme="studio"] .group .tls-state {
   font-family: var(--font); text-transform: none; letter-spacing: 0; font-weight: 400;
 }
