@@ -8,8 +8,11 @@ if [ -n "${ODE_DISTCC:-}" ]; then
 		log "WARNING: the native compiler is gcc $ODE_DISTCC_GCC, this build uses $gcc_next: no distcc"
 	else
 		log "Compiling with the host's native gcc $ODE_DISTCC_GCC (distcc, $ODE_DISTCC)"
-		# just the client: no zeroconf (avahi and its perl), GTK monitor, GSSAPI or xinetd
-		USE="-zeroconf -gtk -gssapi -xinetd" emerge --oneshot --noreplace --with-bdeps=n --quiet-build sys-devel/distcc
+		# Just the client. Its ebuild would pull ~20 more packages (desktop and Python build
+		# tools, all compiled under emulation) for parts we don't use: install what it needs
+		# to run, popt and its account, then distcc itself without the rest.
+		emerge --oneshot --noreplace --quiet-build dev-libs/popt acct-user/distcc
+		USE="-zeroconf -gtk -gssapi -xinetd" emerge --oneshot --noreplace --nodeps --quiet-build sys-devel/distcc
 		export DISTCC_HOSTS=$ODE_DISTCC DISTCC_DIR=/var/tmp/.distcc
 		mkdir -p "$DISTCC_DIR"
 		printf 'int ode(int a){return a*3;}\n' > /tmp/ode-distcc.c
