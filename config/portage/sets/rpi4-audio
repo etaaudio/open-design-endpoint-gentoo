@@ -1,5 +1,4 @@
 # Boot and base system
-sys-kernel/raspberrypi-image
 sys-boot/raspberrypi-firmware
 net-misc/openssh
 app-admin/sudo
@@ -34,7 +33,7 @@ dev-lang/python
 # Web control panel on port 80: switch the endpoints on and off
 www-apps/rpi-audio-web
 
-# OpenRC base: DHCP, NTP (writes the RTC too), syslog
+# OpenRC base: DHCP, NTP, syslog
 net-misc/dhcpcd
 sys-apps/iproute2
 # Wi-Fi, off until set in the control panel: the Pi 4's firmware, WPA, regulatory data

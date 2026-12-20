@@ -1,6 +1,6 @@
 # ODE: a free audio OS for the Raspberry Pi 4
 
-ODE is a network audio endpoint OS, built on Gentoo. This builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), the Raspberry Pi kernel and firmware, a DS3231 real time clock, and these network audio endpoints:
+ODE is a network audio endpoint OS, built on Gentoo. This builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
 
 | Tile | Package | OpenRC service | Source |
 |---|---|---|---|
@@ -104,15 +104,20 @@ The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in E
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
 
-## Real time clock (DS3231)
+## Kernel: real-time, built for the Pi 4
 
-`config.txt` turns on I2C bus 1 and loads `dtoverlay=i2c-rtc,ds3231`.
+The build compiles its own kernel from Gentoo's `sys-kernel/raspberrypi-sources` (the Raspberry Pi Foundation's tree, `bcm2711_defconfig`) with:
 
-- At boot, OpenRC's `hwclock` service (boot runlevel) sets the system clock from the RTC, before any network is up. The RTC driver is loaded early through `/etc/modules-load.d/i2c.conf`, and a udev rule also sets the clock if the driver binds late.
-- chrony keeps time from NTP and, with `rtcsync`, has the kernel copy it to the RTC every 11 minutes. `hwclock` also saves the clock to the RTC at shutdown (`/etc/conf.d/hwclock`).
-- To check it: `i2cdetect -y 1` should show `UU` at `68`, then run `sudo hwclock -r` and `chronyc tracking`.
+- `PREEMPT_RT`: fully preemptible, for steady audio latency (in mainline since 6.12, no outside patch). The build stops if the finished config isn't `PREEMPT_RT`.
+- a 1000 Hz tick, and `-mcpu=cortex-a72`.
 
-For a different chip, change the overlay parameter, for example `i2c-rtc,pcf8523`.
+It's named `<version>-v8-ode-rt`; `uname -a` shows `PREEMPT_RT`, and its config is at `/boot/config-<version>` on the boot partition. Built once and cached by source version and config.
+
+Everything else is compiled for the Cortex-A72 too (no generic binary packages); see `config/portage/make.conf`.
+
+## Time
+
+The Pi 4 has no real time clock. At shutdown `rpi-persist` saves the time with your settings, and at boot the clock starts from there (or from the image's build date, whichever is later); chrony then sets it from the network. Without a network it runs from that saved time.
 
 ## One DAC, many endpoints
 
@@ -133,7 +138,7 @@ build.sh                    host driver: stage3 → chroot build → boot files 
 scripts/chroot-build.sh     runs inside the chroot: sync, emerge, users, services
 config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
 overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
-rootfs/                     files copied into / (hwclock and chrony config, initramfs, rpi-persist, banners, Sendspin init script)
+rootfs/                     files copied into / (chrony config, initramfs, rpi-persist, banners, Sendspin init script)
 web/                        the control panel (server.py, svcctl, page, init script, sudoers)
 boot/                       config.txt and cmdline.txt for the FAT partition (initramfs8 is built)
 .github/workflows/          the image build

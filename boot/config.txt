@@ -9,12 +9,10 @@ initramfs initramfs8 followkernel
 dtparam=audio=off
 disable_splash=1
 
-# I2C bus 1 and the DS3231 real time clock (I2C address 0x68).
-# Check it with:  i2cdetect -y 1  (shows UU at 68)  and  hwclock -r
+# I2C bus 1, used by some DAC HATs (volume, clock chips)
 dtparam=i2c_arm=on
-dtoverlay=i2c-rtc,ds3231
 
-# I2S DAC HAT: uncomment your board's overlay (the DS3231 shares the bus fine)
+# I2S DAC HAT: uncomment your board's overlay
 #dtoverlay=hifiberry-dacplus
 #dtoverlay=allo-boss-dac-pcm512x-audio
 #dtoverlay=iqaudio-dacplus

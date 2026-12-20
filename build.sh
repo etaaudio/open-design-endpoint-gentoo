@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the Raspberry Pi 4 with a DS3231
+# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the Raspberry Pi 4
 # real time clock and a set of network audio endpoints.
 #
 # Run as root on an arm64 Linux host (GitHub's ubuntu-24.04-arm runner, a Pi 5, an
@@ -131,7 +131,7 @@ rm -f "$ROOT/root/chroot-build.sh"
 # ---------------------------------------------------------------- 4. boot files, initramfs
 log "Writing boot configuration"
 DISKID=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
-for f in kernel8.img start4.elf fixup4.dat bcm2711-rpi-4-b.dtb overlays/i2c-rtc.dtbo; do
+for f in kernel8.img start4.elf fixup4.dat bcm2711-rpi-4-b.dtb overlays/hifiberry-dacplus.dtbo; do
 	[ -e "$ROOT/boot/$f" ] || die "missing /boot/$f: the kernel or firmware package did not install it"
 done
 install -m 0644 "$HERE/boot/config.txt" "$ROOT/boot/config.txt"
@@ -165,7 +165,7 @@ mcopy -s -i "$IMG_DIR/boot.img" "$ROOT"/boot/* ::/
 
 log "Compressing the system into root.sqfs"
 mksquashfs "$ROOT" "$IMG_DIR/system/root.sqfs" -noappend -comp xz -b 1M -no-progress -wildcards \
-	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' \
+	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' 'usr/src/*' \
 	'var/cache/binpkgs/*' 'var/cache/distfiles/*' 'root/chroot-build.sh' '.stage3-openrc-done'
 ( cd "$IMG_DIR/system" && sha256sum root.sqfs > root.sqfs.sha256 )
 SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/root.sqfs") / 1048576 + 1 ))

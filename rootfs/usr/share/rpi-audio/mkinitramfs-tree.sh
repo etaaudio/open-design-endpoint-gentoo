@@ -5,9 +5,9 @@ set -eu
 OUT=${1:-/var/tmp/initramfs}
 SRC=/usr/share/rpi-audio/initramfs
 
-# kernel8.img (the Pi 4's 64-bit kernel) is the "-v8+" flavour, not -v8-16k+ or -2712
-KV=$(ls /lib/modules | grep -E -- '-v8\+$' | sort -V | tail -n1)
-[ -n "$KV" ] || { echo "no -v8+ kernel modules in /lib/modules" >&2; exit 1; }
+# the kernel the build made (chroot-build.sh: "Building the real-time kernel")
+KV=$(cat /usr/share/rpi-audio/kernel.release 2>/dev/null || true)
+[ -n "$KV" ] && [ -d "/lib/modules/$KV" ] || { echo "no modules for kernel '$KV' in /lib/modules" >&2; exit 1; }
 
 if grep -q ld-linux-aarch64 /bin/busybox; then   # a dynamic binary names its loader
 	echo "/bin/busybox is not static (emerge sys-apps/busybox with USE=static)" >&2; exit 1

@@ -12,14 +12,27 @@ error_logger="logger -t rpi-persist -p daemon.err"
 
 depend() {
 	need localmount
-	after bootmisc hwclock
+	after bootmisc
+	before chronyd ntpd
 }
 
+# The Pi 4 has no real time clock. Keep the clock moving forward across reboots:
+# the time saved at the last shutdown (or this build's date, whichever is later)
+# until chrony sets it from the network.
+CLOCK_STAMP=/var/lib/rpi-persist/clock
+
 start_pre() {
+	local now saved
+	now=$(date +%s)
+	saved=$(stat -c %Y "$CLOCK_STAMP" /etc/os-release 2>/dev/null | sort -n | tail -n1)
+	if [ -n "$saved" ] && [ "$now" -lt "$saved" ]; then
+		date -s "@$saved" >/dev/null && einfo "Clock set to $(date) (last shutdown; no RTC)"
+	fi
 	/usr/sbin/rpi-persist grow || ewarn "could not grow the data partition"
 }
 
 stop_post() {
+	mkdir -p "${CLOCK_STAMP%/*}" && touch "$CLOCK_STAMP"
 	ebegin "Saving settings to the SD card"
 	/usr/sbin/rpi-persist save
 	eend $?

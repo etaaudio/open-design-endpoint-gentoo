@@ -95,7 +95,62 @@ left=$(not_a72)
 echo "  packages not built for the A72: $(printf '%s' "$left" | grep -c . || true)"
 [ -z "$left" ] || printf '    %s\n' $left
 
-log "Installing the kernel, firmware and audio endpoints"
+# ---------------------------------------------------------------- kernel
+# Our own kernel: the Raspberry Pi Foundation's source (bcm2711_defconfig, the Pi 4),
+# fully preemptible (PREEMPT_RT, in mainline since 6.12) for steady audio latency,
+# 1000 Hz tick, compiled for the Cortex-A72. Cached by source version and config, so
+# a rebuild only recompiles it when one of those changes.
+log "Building the real-time kernel"
+emerge --noreplace --quiet-build sys-kernel/raspberrypi-sources sys-devel/bc app-alternatives/lex \
+	app-alternatives/yacc dev-libs/elfutils
+KSRC=$(ls -d /usr/src/linux-*raspberrypi* | sort -V | tail -n1)
+[ -d "$KSRC" ] || { echo "no raspberrypi-sources tree in /usr/src" >&2; exit 1; }
+KFRAG='
+-d PREEMPT_NONE -d PREEMPT_VOLUNTARY -d PREEMPT -d PREEMPT_DYNAMIC -e EXPERT -e PREEMPT_RT
+-d HZ_100 -d HZ_250 -d HZ_300 -e HZ_1000 --set-val HZ 1000
+--set-str LOCALVERSION -v8-ode-rt -d LOCALVERSION_AUTO
+'
+KCFLAGS="-mcpu=cortex-a72"
+KEY=$(printf '%s\n%s\n%s\n' "${KSRC##*/}" "$KFRAG" "$KCFLAGS" | sha256sum | cut -c1-16)
+KCACHE=/var/cache/binpkgs/kernel/ode-rt-$KEY.tar
+if [ -f "$KCACHE" ]; then
+	echo "  cached: ${KSRC##*/} ($KEY)"
+	tar -C / -xpf "$KCACHE"
+else
+	cd "$KSRC"
+	make -s mrproper
+	make -s bcm2711_defconfig
+	# shellcheck disable=SC2086
+	./scripts/config $KFRAG
+	make -s olddefconfig
+	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y; do
+		grep -qx "$want" .config || { echo "kernel config lacks $want" >&2; exit 1; }
+	done
+	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs
+	KREL=$(make -s kernelrelease)
+	rm -rf "/lib/modules/$KREL"
+	make -s INSTALL_MOD_STRIP=1 modules_install
+	rm -f "/lib/modules/$KREL/build" "/lib/modules/$KREL/source"
+	cp arch/arm64/boot/Image /boot/kernel8.img
+	cp arch/arm64/boot/dts/broadcom/bcm2711-*.dtb /boot/
+	mkdir -p /boot/overlays
+	cp arch/arm64/boot/dts/overlays/*.dtbo /boot/overlays/
+	[ -f arch/arm64/boot/dts/overlays/README ] && cp arch/arm64/boot/dts/overlays/README /boot/overlays/
+	cp .config "/boot/config-$KREL"
+	echo "$KREL" > /usr/share/rpi-audio/kernel.release
+	mkdir -p "${KCACHE%/*}"
+	rm -f "${KCACHE%/*}"/ode-rt-*.tar
+	tar -C / -cpf "$KCACHE" boot/kernel8.img boot/overlays "lib/modules/$KREL" \
+		usr/share/rpi-audio/kernel.release "boot/config-$KREL" $(cd / && ls boot/bcm2711-*.dtb)
+	make -s clean
+	cd /
+fi
+KREL=$(cat /usr/share/rpi-audio/kernel.release)
+grep -qx CONFIG_PREEMPT_RT=y "/boot/config-$KREL" || { echo "kernel $KREL is not PREEMPT_RT" >&2; exit 1; }
+depmod "$KREL"
+echo "  kernel $KREL: PREEMPT_RT, HZ=1000, $KCFLAGS"
+
+log "Installing the firmware and audio endpoints"
 emerge --noreplace --quiet-build @rpi4-audio
 
 # System monitors to compare (Performance tab: browser terminals). bandwhich and
@@ -150,9 +205,10 @@ rc-update add dbus default
 rc-update add avahi-daemon default
 rc-update add chronyd default
 rc-update add sysklogd default
-# RTC: hwclock reads the DS3231 at boot and writes it back at shutdown (conf.d/hwclock)
+# No RTC on the Pi 4: rpi-persist keeps the time across reboots (see its init script),
+# chrony sets it from the network. hwclock would only fail looking for /dev/rtc0.
 rc-update del swclock boot 2>/dev/null || true
-rc-update add hwclock boot
+rc-update del hwclock boot 2>/dev/null || true
 rc-update add rpi-persist boot   # the system runs from RAM: keep settings on ODE_DATA
 
 # ETA: the package wrote /etc/eta-rx.conf for this build machine (its port and sound
