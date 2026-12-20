@@ -554,7 +554,7 @@ async function openTerminal(id, label) {
   const xterm = new window.Terminal({
     cursorBlink: false, fontSize: 13, scrollback: 0,
     fontFamily: '"Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace',
-    theme: { background: "#110f29", foreground: "#f1effc", cursor: "#e8c872", selectionBackground: "#2e2a6e" },
+    theme: { background: "#110f29", foreground: "#f1effc", cursor: "#c7c2f5", selectionBackground: "#2e2a6e" },
   });
   const fit = new window.FitAddon.FitAddon();
   xterm.loadAddon(fit);

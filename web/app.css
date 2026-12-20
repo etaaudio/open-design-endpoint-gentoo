@@ -1,5 +1,6 @@
 :root {
-  /* ETA brand: indigo from the logo tile, lavender mark, gold wave */
+  /* ODE/ETA brand: indigo ground, lavender and violet as the main colours;
+     gold is only the logo wave and warnings */
   --bg: #14122f;
   --card: #1e1b4b;
   --card-2: #191640;
@@ -7,6 +8,7 @@
   --field: #110f29;
   --text: #f1effc;
   --lavender: #c7c2f5;
+  --violet: #8f86f2;
   --gold: #e8c872;
   --muted: #9a95c4;
   --on: #4cc38a;
@@ -25,7 +27,7 @@ body {
   flex-direction: column;
   background:
     radial-gradient(1200px 500px at 12% -10%, rgba(199, 194, 245, .09), transparent 60%),
-    radial-gradient(900px 400px at 100% 0%, rgba(232, 200, 114, .05), transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, rgba(143, 134, 242, .08), transparent 60%),
     var(--bg);
   color: var(--text);
   font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -72,7 +74,7 @@ h1 { font-size: 19px; font-weight: 600; color: var(--lavender); letter-spacing: 
   border-radius: 10px; border: 1px solid transparent;
 }
 .tab-row:hover { background: rgba(199, 194, 245, .05); }
-.tab-row.selected { background: var(--card); border-color: var(--card-edge); box-shadow: inset 3px 0 0 var(--gold); }
+.tab-row.selected { background: var(--card); border-color: var(--card-edge); box-shadow: inset 3px 0 0 var(--violet); }
 .tab {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px;
   padding: 7px 4px 7px 14px; background: none; color: var(--muted); font: inherit; font-weight: 500;
@@ -88,7 +90,7 @@ h1 { font-size: 19px; font-weight: 600; color: var(--lavender); letter-spacing: 
 .tab-row.system { margin-top: auto; border-top: 1px solid var(--card-edge); border-radius: 0 0 10px 10px; padding-top: 4px; }
 .tab-row.system.selected { border-radius: 10px; }
 .tab-row.system .dot { background: none; border: 1.5px solid var(--muted); }
-.tab.dirty .tab-label::after { content: " •"; color: var(--gold); }
+.tab.dirty .tab-label::after { content: " •"; color: var(--violet); }
 
 .stage { min-height: 0; min-width: 0; display: flex; }
 .panel {
@@ -166,9 +168,9 @@ h1 { font-size: 19px; font-weight: 600; color: var(--lavender); letter-spacing: 
 .corebar { display: grid; grid-template-columns: 64px 1fr 52px 84px 72px; align-items: center; gap: 12px; font-size: 13px; }
 .corebar.off { opacity: .45; }
 .bar { height: 10px; border-radius: 5px; background: var(--field); border: 1px solid var(--card-edge); overflow: hidden; }
-.fill { display: block; height: 100%; background: linear-gradient(90deg, var(--lavender), var(--gold)); transition: width .4s; }
+.fill { display: block; height: 100%; background: linear-gradient(90deg, var(--violet), var(--lavender)); transition: width .4s; }
 .core-num { text-align: right; font-variant-numeric: tabular-nums; }
-.core-tag { color: var(--gold); font-size: 12px; }
+.core-tag { color: var(--lavender); font-size: 12px; }
 table.top { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 13px; }
 table.top th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--card-edge); }
 table.top td { padding: 6px 8px; border-bottom: 1px solid rgba(46, 42, 110, .5); font-variant-numeric: tabular-nums; }
@@ -186,9 +188,9 @@ table.top .num { text-align: right; }
 a.button { display: inline-block; padding: 9px 16px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--card-edge); color: var(--text); text-decoration: none; }
 a.button:hover { border-color: var(--lavender); }
 .login-tls { margin-top: 14px; font-size: 12.5px; line-height: 1.45; }
-.login-tls a { color: var(--gold); }
+.login-tls a { color: var(--lavender); }
 .term-note { margin-top: 10px; font-size: 12.5px; }
-.term-note a { color: var(--gold); }
+.term-note a { color: var(--lavender); }
 .term-launch { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
 .term-app { display: flex; flex-direction: column; gap: 4px; }
 .term-app button { align-self: flex-start; min-width: 110px; }
@@ -253,8 +255,8 @@ button.link:hover { color: var(--lavender); }
   border-radius: 50%; background: var(--lavender); transition: transform .15s;
 }
 .switch.big span::after { width: 22px; height: 22px; }
-.switch input:checked + span { background: var(--gold); }
-.switch input:checked + span::after { transform: translateX(18px); background: var(--card); }
+.switch input:checked + span { background: var(--violet); }
+.switch input:checked + span::after { transform: translateX(18px); background: #fff; }
 .switch.big input:checked + span::after { transform: translateX(24px); }
 .switch input:focus-visible + span { outline: 2px solid var(--lavender); outline-offset: 2px; }
 .switch input:disabled + span { opacity: .5; }
@@ -280,5 +282,5 @@ button.link:hover { color: var(--lavender); }
 }
 
 .fields:empty { display: none; }
-.no-options { flex: none; margin: 28px; padding: 18px 20px; max-width: 560px; color: var(--text); background: var(--field); border: 1px solid var(--card-edge); border-left: 3px solid var(--gold); border-radius: 10px; }
+.no-options { flex: none; margin: 28px; padding: 18px 20px; max-width: 560px; color: var(--text); background: var(--field); border: 1px solid var(--card-edge); border-left: 3px solid var(--violet); border-radius: 10px; }
 .panel > .options { flex: 1; }
