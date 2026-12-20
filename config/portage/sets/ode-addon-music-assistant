@@ -1,0 +1,3 @@
+# Music Assistant: Sendspin player. Its pip venv in /opt/sendspin and its init script come
+# from addons/music-assistant/; PortAudio is what it needs from Portage.
+media-libs/portaudio

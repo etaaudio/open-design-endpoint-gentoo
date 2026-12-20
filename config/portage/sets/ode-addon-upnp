@@ -1,0 +1,3 @@
+# UPnP/DLNA & OpenHome renderer: upmpdcli, with MPD as its player
+media-sound/upmpdcli
+media-sound/mpd

@@ -1,19 +1,19 @@
 # ODE add-ons: every audio player but ETA, installed from the control panel
 # (docs/ADDONS.md). One module per line; the id is the endpoint's id in web/endpoints.json.
 #
-# The packages of an add-on come from the Portage set config/portage/sets/ode-addon-<id>.
-# ===> FALLBACK MAPPING: while that set doesn't exist, the atoms below are used instead.
-#      Keep them in step with the sets, and drop a line's atoms once its set exists.
+# The packages of an add-on come from the Portage set config/portage/sets/ode-addon-<id>
+# (stage 1 compiles them: scripts/packages.d/addon-sets.sh). A line may still name atoms
+# after the id, used only while that set doesn't exist.
 #
 # Extra steps for one add-on, if needed: addons/<id>/rootfs/ (files copied in before
 # emerge) and addons/<id>/post-install.sh (run in the add-on's build root after emerge).
 #
-# id               fallback atoms
-airplay            media-sound/shairport-sync media-sound/nqptp
-roon               media-sound/roonbridge
-lyrion             media-sound/squeezelite
-music-assistant    media-libs/portaudio
-spotify            media-sound/librespot
-hqplayer           media-sound/networkaudiod
-tune               media-sound/tune-bridge
-upnp               media-sound/upmpdcli media-sound/mpd
+# id
+airplay
+roon
+lyrion
+music-assistant
+spotify
+hqplayer
+tune
+upnp

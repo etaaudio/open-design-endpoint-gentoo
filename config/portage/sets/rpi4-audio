@@ -9,28 +9,9 @@ sys-fs/e2fsprogs
 media-sound/alsa-utils
 app-editors/nano
 
-# Audio endpoints. The first release ships ETA and AirPlay; the others are ready and
-# come back by uncommenting their lines (the control panel shows only what's installed).
-# ETA receiver
+# Audio: ETA is the image's only player. Every other one is an add-on, its packages in
+# sets/ode-addon-<endpoint id> (docs/LEAN.md, docs/ADDONS.md).
 media-sound/eta-receiver::eta
-# AirPlay 2 (pulls in nqptp)
-media-sound/shairport-sync
-# --- later releases ---
-# Roon: Roon Bridge endpoint
-#media-sound/roonbridge
-# Lyrion: Squeezebox player
-#media-sound/squeezelite
-# Spotify Connect
-#media-sound/librespot
-# HQPlayer: NAA endpoint
-#media-sound/networkaudiod
-# Tune: OAAT endpoint (tune-bridge)
-#media-sound/tune-bridge
-# UPnP/DLNA & OpenHome renderer
-#media-sound/upmpdcli
-#media-sound/mpd
-# Music Assistant Sendspin player: pip venv in /opt/sendspin, needs PortAudio
-#media-libs/portaudio
 
 # Python, for the control panel
 dev-lang/python

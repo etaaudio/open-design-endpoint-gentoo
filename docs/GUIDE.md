@@ -178,3 +178,4 @@ boot/                       config.txt and cmdline.txt for the FAT partition (sl
 Notes:
 - `librespot` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
 - Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
+- Lean root, add-on package sets and per-board CPU tuning: [LEAN.md](LEAN.md).

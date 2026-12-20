@@ -98,6 +98,23 @@ rpi5) BOARD_NAME="Raspberry Pi 5"; MCPU=cortex-a76; DEFCONFIG=bcm2712_defconfig
       FIRMWARE="" ;;
 *) printf 'BOARD must be rpi3, rpi4 or rpi5\n' >&2; exit 1 ;;
 esac
+# What each board's CPU has, for make.conf (CPU_FLAGS_ARM: packages turn on their NEON,
+# CRC and crypto code; MCPU_EXT: -mcpu feature suffix). Only the Pi 5's BCM2712 has the
+# ARMv8 crypto extension. The Pi 3's Cortex-A53 (r0p4) has errata 835769 and 843419:
+# compiler and linker work around them in everything built for it (CPU_CONF).
+MCPU_EXT=""; CPU_CONF=""
+case $BOARD in
+rpi3) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
+      CPU_CONF='COMMON_FLAGS="${COMMON_FLAGS} -mfix-cortex-a53-835769"
+CFLAGS="${COMMON_FLAGS}"
+CXXFLAGS="${COMMON_FLAGS}"
+LDFLAGS="${LDFLAGS} -Wl,--fix-cortex-a53-843419"
+RUSTFLAGS="${RUSTFLAGS} -C llvm-args=-aarch64-fix-cortex-a53-835769 -C link-arg=-Wl,--fix-cortex-a53-843419"' ;;
+rpi4) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
+      ;;
+rpi5) CPU_FLAGS="aes asimddp asimdhp sha1 sha2 edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
+      MCPU_EXT="+crypto" ;;
+esac
 SNAPSHOT=${SNAPSHOT:-$WORK/rootfs-$BOARD.tar.zst}
 
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
@@ -255,6 +272,10 @@ if [ "$STAGE" != image ]; then
 	sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l$((JOBS + 1))\"/" "$ROOT/etc/portage/make.conf"
 	# compile for this board's CPU (make.conf is written for the Pi 4's Cortex-A72)
 	sed -i "s/cortex-a72/${MCPU}/g; s/^# Raspberry Pi 4 (Cortex-A72)/# ${BOARD_NAME} (${MCPU})/" "$ROOT/etc/portage/make.conf"
+	# ...with what that CPU has (see CPU_FLAGS above)
+	sed -i "s/-mcpu=${MCPU}\"/-mcpu=${MCPU}${MCPU_EXT}\"/" "$ROOT/etc/portage/make.conf"
+	printf '\n# %s CPU (build.sh)\nCPU_FLAGS_ARM="%s"\n%s\n' "$BOARD_NAME" "$CPU_FLAGS" "$CPU_CONF" \
+		>> "$ROOT/etc/portage/make.conf"
 	rm -rf "$ROOT/var/db/repos/rpi4-audio"
 	mkdir -p "$ROOT/var/db/repos"
 	cp -a "$HERE/overlay" "$ROOT/var/db/repos/rpi4-audio"
