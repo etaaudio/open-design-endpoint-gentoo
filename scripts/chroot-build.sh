@@ -70,40 +70,30 @@ done
 log "Updating @world"
 emerge --update --deep --newuse --with-bdeps=y --quiet-build @world
 
-# The audio path, compiled for the Pi 4's Cortex-A72 (make.conf's -mcpu) instead of
-# Gentoo's generic arm64 binaries: everything a sample passes through on its way to
-# the DAC, plus Python for the control panel. These builds go to their own package
-# cache (binpkgs/cortex-a72), so later builds reuse them and never the generic ones.
-AUDIO_PATH="media-libs/alsa-lib media-libs/soxr media-libs/libsamplerate media-libs/flac
-	media-libs/opus media-libs/libogg media-libs/libvorbis media-sound/mpg123 media-libs/faad2
-	media-libs/libmad media-video/ffmpeg dev-lang/python"
-log "Compiling the audio path for the Cortex-A72"
-tune=""
-for atom in $AUDIO_PATH; do
-	installed=$(portageq match / "$atom")
-	if [ -z "$installed" ]; then
-		tune="$tune $atom"          # not there yet: install it compiled here
-		continue
-	fi
-	for cpv in $installed; do       # there: keep it only if it was compiled for the A72
-		grep -q -- '-mcpu=cortex-a72' "/var/db/pkg/$cpv/CFLAGS" 2>/dev/null || tune="$tune =$cpv"
-	done
-done
-if [ -n "$tune" ]; then
-	mkdir -p /var/cache/binpkgs/cortex-a72
+# The stage3 itself is built for generic ARMv8. Rebuild every package that wasn't
+# compiled with make.conf's -mcpu=cortex-a72 (Gentoo records each package's CFLAGS),
+# so the whole system on the card is built for the Pi 4. Cached builds (PKGDIR) make
+# this an install, not a compile, after the first time.
+log "Compiling the whole system for the Cortex-A72"
+not_a72() {   # installed packages not compiled for the A72, as cat/pkg:slot
+	python3 - <<'PYEOF'
+import portage
+vdb = portage.db[portage.root]["vartree"].dbapi
+for cpv in sorted(vdb.cpv_all()):
+    cflags, slot = vdb.aux_get(cpv, ["CFLAGS", "SLOT"])
+    if cflags.strip() and "-mcpu=cortex-a72" not in cflags:
+        print(f"{portage.cpv_getkey(cpv)}:{slot.split('/')[0]}")
+PYEOF
+}
+generic=$(not_a72)
+if [ -n "$generic" ]; then
+	echo "  $(echo "$generic" | wc -l) packages to build for the A72"
 	# shellcheck disable=SC2086
-	PKGDIR=/var/cache/binpkgs/cortex-a72 FEATURES="-getbinpkg" \
-		emerge --oneshot --usepkg --quiet-build $tune
+	emerge --oneshot --quiet-build $generic
 fi
-for atom in $AUDIO_PATH; do        # report what the image ships
-	for cpv in $(portageq match / "$atom"); do
-		if grep -q -- '-mcpu=cortex-a72' "/var/db/pkg/$cpv/CFLAGS" 2>/dev/null; then
-			echo "  A72  $cpv"
-		else
-			echo "  generic  $cpv"
-		fi
-	done
-done
+left=$(not_a72)
+echo "  packages not built for the A72: $(printf '%s' "$left" | grep -c . || true)"
+[ -z "$left" ] || printf '    %s\n' $left
 
 log "Installing the kernel, firmware and audio endpoints"
 emerge --noreplace --quiet-build @rpi4-audio

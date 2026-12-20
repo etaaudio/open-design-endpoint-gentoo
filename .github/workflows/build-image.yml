@@ -12,52 +12,47 @@ on:
 permissions:
   contents: write
 
+# Everything is compiled for the Pi 4 (Cortex-A72). A first build from an empty cache
+# can need more than one 6 h runner, so it runs in passes: each saves what it compiled,
+# the next picks up from there, and the first one to finish makes the image.
 jobs:
-  image:
-    # Native arm64: no emulation, so the Rust and C builds fit in the 6 h job limit.
+  pass1:
+    uses: ./.github/workflows/build-pass.yml
+    with:
+      hostname: ${{ inputs.hostname || 'ode' }}
+      pass: 1
+    secrets: inherit
+  pass2:
+    needs: pass1
+    if: always() && needs.pass1.outputs.timedout == 'true'
+    uses: ./.github/workflows/build-pass.yml
+    with:
+      hostname: ${{ inputs.hostname || 'ode' }}
+      pass: 2
+    secrets: inherit
+  pass3:
+    needs: [pass1, pass2]
+    if: always() && needs.pass2.outputs.timedout == 'true'
+    uses: ./.github/workflows/build-pass.yml
+    with:
+      hostname: ${{ inputs.hostname || 'ode' }}
+      pass: 3
+    secrets: inherit
+
+  release:
+    needs: [pass1, pass2, pass3]
+    if: always()
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Free disk space
+      - name: Did a pass make the image?
+        if: needs.pass1.outputs.built != 'true' && needs.pass2.outputs.built != 'true' && needs.pass3.outputs.built != 'true'
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
-          df -h /
-
-      - name: Install host tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            curl gnupg xz-utils git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio
-
-      # Packages compiled from source land in work/binpkgs; reuse them across runs.
-      - name: Binary package cache
-        uses: actions/cache@v4
-        with:
-          path: work/binpkgs
-          key: binpkgs-${{ hashFiles('config/**', 'overlay/**') }}-${{ github.run_id }}
-          restore-keys: binpkgs-
-
-      - name: Build
-        env:
-          IMAGE_HOSTNAME: ${{ inputs.hostname || 'ode' }}
-          SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
-          ENABLED_ENDPOINTS: ${{ vars.ENABLED_ENDPOINTS }}
-        run: sudo --preserve-env=IMAGE_HOSTNAME,SSH_AUTHORIZED_KEY,ADMIN_PASSWORD,WEB_PASSWORD,ENABLED_ENDPOINTS bash ./build.sh
-
-      - name: Let the cache step read the binpkgs
-        if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" work/binpkgs || true
-
-      - uses: actions/upload-artifact@v4
+          echo "::error::No pass finished the image; see the passes' Build logs."
+          exit 1
+      - uses: actions/download-artifact@v4
         with:
           name: ode-rpi4
-          path: out/*
-          compression-level: 0
-
+          path: out
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2

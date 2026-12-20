@@ -1,0 +1,88 @@
+name: Build pass (called by build-image.yml)
+
+# One attempt at the image on a fresh runner. Everything is compiled for the Pi 4's
+# Cortex-A72, which the first time takes longer than one 6 h job; so the build is
+# stopped cleanly before the limit and the packages compiled so far are saved to the
+# cache either way. The next pass restores them and carries on.
+on:
+  workflow_call:
+    inputs:
+      hostname:
+        type: string
+        default: ode
+      pass:
+        type: number
+        default: 1
+    outputs:
+      built:
+        description: "true when this pass produced the image"
+        value: ${{ jobs.pass.outputs.built }}
+      timedout:
+        description: "true when it stopped only because time ran out (worth another pass)"
+        value: ${{ jobs.pass.outputs.timedout }}
+
+jobs:
+  pass:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    outputs:
+      built: ${{ steps.build.outcome == 'success' }}
+      timedout: ${{ steps.build.outputs.rc == '124' || steps.build.outputs.rc == '137' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl gnupg xz-utils git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio
+
+      - name: Restore the A72 package cache
+        uses: actions/cache/restore@v4
+        with:
+          path: work/binpkgs
+          key: binpkgs-a72-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass }}
+          restore-keys: binpkgs-a72-
+
+      - name: Build
+        id: build
+        continue-on-error: true
+        env:
+          IMAGE_HOSTNAME: ${{ inputs.hostname }}
+          SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
+          ENABLED_ENDPOINTS: ${{ vars.ENABLED_ENDPOINTS }}
+        # stop at 5 h 20 min, leaving time to save the cache (exit 124: out of time)
+        run: |
+          set +e
+          sudo --preserve-env=IMAGE_HOSTNAME,SSH_AUTHORIZED_KEY,ADMIN_PASSWORD,WEB_PASSWORD,ENABLED_ENDPOINTS \
+            timeout --kill-after=2m 320m bash ./build.sh
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          [ "$rc" = 124 ] && echo "::warning::Out of time for this pass; the next pass continues from the cache."
+          exit "$rc"
+
+      - name: Save the A72 package cache
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" work/binpkgs || true
+          du -sh work/binpkgs || true
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: work/binpkgs
+          key: binpkgs-a72-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass }}
+
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: ode-rpi4
+          path: out/*
+          compression-level: 0
