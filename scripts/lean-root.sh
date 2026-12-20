@@ -69,11 +69,11 @@ PYEOF
 
 # programs and libraries whose libraries are missing (ldd), one "file: lib" per line
 missing_libs() {
-	find /bin /sbin /usr/bin /usr/sbin /usr/libexec /usr/lib64 /lib64 /usr/lib/eta \
-		/usr/lib/rpi-audio-web -xdev -type f \( -perm -u+x -o -name '*.so*' \) 2>/dev/null |
+	{ find /bin /sbin /usr/bin /usr/sbin /usr/libexec /usr/lib64 /lib64 /usr/lib/eta \
+		/usr/lib/rpi-audio-web -xdev -type f \( -perm -u+x -o -name '*.so*' \) 2>/dev/null || true; } |
 	while read -r f; do
 		head -c4 "$f" 2>/dev/null | grep -q 'ELF' || continue
-		ldd "$f" 2>/dev/null | awk -v f="$f" '/not found/ { print f ": " $1 }'
+		{ ldd "$f" 2>/dev/null || true; } | awk -v f="$f" '/not found/ { print f ": " $1 }'
 	done | sort -u
 }
 

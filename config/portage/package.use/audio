@@ -1,5 +1,5 @@
 # ETA announces itself through Avahi's dns_sd compat library
-net-dns/avahi dbus mdnsresponder-compat -gtk -qt5 -python
+net-dns/avahi dbus mdnsresponder-compat -gtk -qt5 -python -glib -introspection
 
 # MPD as the player behind upmpdcli (UPnP/DLNA + OpenHome)
 media-sound/mpd alsa curl flac id3tag libsamplerate libsoxr mpg123 opus vorbis zeroconf -pipewire
@@ -17,3 +17,5 @@ net-misc/chrony -nts
 # ffmpeg is only for the AirPlay add-on (AAC/ALAC decoding): no video decoders, fonts,
 # subtitles, XML or TLS, which pulled cairo, harfbuzz, fontconfig and fonts in
 media-video/ffmpeg -dav1d -drm -fontconfig -libass -truetype -xml -gnutls -soc
+# elfutils (libelf, for the kernel build and iproute2): no debuginfod client, which pulls curl
+dev-libs/elfutils -debuginfod
