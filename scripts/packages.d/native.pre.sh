@@ -1,0 +1,25 @@
+# Before stage 1 compiles, after distcc.pre.sh: compile with the native toolchain that
+# build.d/native.sh mounted, once it is shown to be the same compiler as the emulated one
+# (same predefined macros for C and C++, same machine code, links and runs). Then it is
+# first on PATH and distcc is off, since nothing is left for distcc to do.
+# docs/MODULES.md
+if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
+	nb=$ODE_NATIVE/bin F="-O2 -pipe -mcpu=$MCPU" ok=1 why=
+	cmp -s <(/usr/bin/gcc $F -dM -E -x c /dev/null | sort) <("$nb/gcc" $F -dM -E -x c /dev/null | sort) || { ok=; why="C macros differ"; }
+	[ -z "$ok" ] || cmp -s <(/usr/bin/g++ $F -dM -E -x c++ /dev/null | sort) <("$nb/g++" $F -dM -E -x c++ /dev/null | sort) || { ok=; why="C++ macros differ"; }
+	if [ -n "$ok" ]; then
+		d=$(mktemp -d)
+		printf '#include <stdio.h>\n#include <string.h>\nint main(int c,char**v){char b[16];strcpy(b,c>1?v[1]:"ode");printf("%%s\\n",b);return 0;}\n' > "$d/t.c"
+		/usr/bin/gcc $F -D_FORTIFY_SOURCE=2 -c "$d/t.c" -o "$d/e.o" && "$nb/gcc" $F -D_FORTIFY_SOURCE=2 -c "$d/t.c" -o "$d/n.o" &&
+			cmp -s <(objdump -d "$d/e.o" | tail -n +4) <(objdump -d "$d/n.o" | tail -n +4) || { ok=; why="machine code differs"; }
+		[ -z "$ok" ] || { "$nb/gcc" $F "$d/t.c" -o "$d/t" && [ "$("$d/t" x)" = x ]; } || { ok=; why="a native-linked program didn't run"; }
+		rm -rf "$d"
+	fi
+	if [ -n "$ok" ]; then
+		export PATH=$nb:$PATH FEATURES="${FEATURES:-} -distcc"
+		log "Compiling with the native toolchain in the build root ($("$nb/gcc" -dumpfullversion), $ODE_NATIVE)"
+	else
+		log "WARNING: native toolchain not used ($why): distcc or emulation"
+	fi
+	unset nb F ok why d
+fi

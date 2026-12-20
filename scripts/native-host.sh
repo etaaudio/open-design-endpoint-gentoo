@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# The native compilers, packaged to run inside the arm64 build root (scripts/build.d/native.sh).
+# distcc (scripts/distcc-host.sh) sends compiling to them, but preprocessing, assembling
+# and linking stay emulated. This copies the same toolchain (crossdev's aarch64 GCC and
+# binutils, x86_64 programs) into <cross>/ode-native, laid out to be mounted at
+# /usr/lib/ode-native in the build root: its programs load their own x86_64 libraries from
+# there (patchelf: interpreter and RUNPATH), and the compiler's sysroot is a link to /, so
+# it reads the build root's own headers and libraries, as the emulated compiler does.
+#
+# Usage: native-host.sh <cross dir, from distcc-host.sh>
+set -euo pipefail
+X=$1
+T=aarch64-unknown-linux-gnu
+P=/usr/lib/ode-native   # where the build root sees it
+N=$X/ode-native
+say() { printf '  [native] %s\n' "$*" >&2; }
+c() { chroot "$X" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
+
+want=$(cat "$X/.ode-cross")
+[ "$(cat "$N/.ode-native" 2>/dev/null)" = "$want" ] && [ -x "$N/bin/gcc" ] && exit 0
+say "packaging the native toolchain for the build root ($want)"
+c emerge --noreplace --quiet-build dev-util/patchelf >&2
+rm -rf "${N:?}"; mkdir -p "$N"
+
+# the toolchain, at its own paths (GCC finds its parts relative to the driver)
+for d in "/usr/x86_64-pc-linux-gnu/$T" "/usr/libexec/gcc/$T" "/usr/lib/gcc/$T" "/usr/lib64/binutils/$T"; do
+	c cp -a --parents "$d" /ode-native/
+done
+# absolute links point into the native system: make them point into $P
+find "$N" -type l | while read -r l; do
+	t=$(readlink "$l")
+	case $t in /*) ln -sfn "$P$t" "$l" ;; esac
+done
+# the sysroot GCC and binutils were built for, relocated under $P: the build root itself
+mkdir -p "$N/usr"; ln -sfn / "$N/usr/$T"
+
+# the x86_64 libraries they need, with the loader
+mkdir -p "$N/lib64"
+elves=$(find "$N" -type f \( -perm -u+x -o -name '*.so*' \) -exec sh -c \
+	'for f; do head -c 20 "$f" | od -An -tx1 | tr -d " \n" | grep -q "^7f454c46020101.\{22\}3e00" && echo "$f"; done; true' _ {} +)
+for f in $elves; do c ldd "${f#"$X"}" 2>/dev/null | awk '$3 ~ /^\// { print $3 } $1 ~ /^\/.*ld-linux/ { print $1 }'; done |
+	sort -u | while read -r lib; do cp -L "$X$lib" "$N/lib64/"; done
+LDSO=$P/lib64/ld-linux-x86-64.so.2
+for f in $elves $(find "$N/lib64" -type f); do
+	in=/ode-native${f#"$N"}   # the file as the native system sees it
+	case $f in */ld-linux-x86-64.so.2) continue ;; esac
+	if c patchelf --print-interpreter "$in" >/dev/null 2>&1; then
+		c patchelf --set-interpreter "$LDSO" "$in"
+	fi
+	c patchelf --set-rpath "$P/lib64" "$in"
+done
+
+# one folder for PATH: the compilers and binutils, by plain and by target name
+mkdir -p "$N/bin"
+G=/usr/x86_64-pc-linux-gnu/$T/gcc-bin/16 B=/usr/x86_64-pc-linux-gnu/$T/binutils-bin/$(ls "$X/usr/x86_64-pc-linux-gnu/$T/binutils-bin" | grep -m1 '^[0-9]')
+for t in gcc g++ c++ cpp gcc-ar gcc-nm gcc-ranlib; do
+	[ -e "$X$G/$T-$t" ] || continue
+	ln -sfn "$P$G/$T-$t" "$N/bin/$T-$t"; ln -sfn "$P$G/$T-$t" "$N/bin/$t"
+done
+ln -sfn "$P$G/$T-gcc" "$N/bin/cc"; ln -sfn "$P$G/$T-gcc" "$N/bin/$T-cc"
+for t in gcc g++ c++; do ln -sfn "$P$G/$T-$t" "$N/bin/$t-16"; ln -sfn "$P$G/$T-$t" "$N/bin/$T-$t-16"; done
+for t in ar as ld ld.bfd nm objcopy objdump ranlib readelf size strings strip addr2line c++filt elfedit; do
+	[ -e "$X$B/$t" ] || continue
+	ln -sfn "$P$B/$t" "$N/bin/$t"; ln -sfn "$P$B/$t" "$N/bin/$T-$t"
+done
+# GCC looks for as and ld in its own folder first; without these it went on to its tool
+# folder, which (the sysroot being /) is the build root's emulated binutils
+for t in as ld ld.bfd; do ln -sfn "$P$B/$t" "$N/usr/libexec/gcc/$T/16/$t"; done
+echo "$want" > "$N/.ode-native"
+say "native toolchain ready: $(du -sh "$N" | cut -f1)"
