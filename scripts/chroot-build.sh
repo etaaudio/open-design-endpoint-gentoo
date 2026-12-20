@@ -45,7 +45,14 @@ cargo_template() {   # <category/pkg> <ebuild> <src tarball url> <top dir in tar
 		mkdir -p "$OVERLAY/$pkg/files"
 		cp "$tmp/$top/Cargo.lock" "$OVERLAY/$pkg/files/${ebuild%.ebuild}-Cargo.lock"
 	fi
-	pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/$pkg/$ebuild" "$tmp/$top"
+	# a workspace (several crates under one root): pycargoebuild wants its members,
+	# all of them, so the offline build has every crate the lockfile names
+	local dirs
+	dirs=$(cd "$tmp/$top" && cargo metadata --no-deps --format-version 1 --offline 2>/dev/null \
+		| python3 -c 'import json,os,sys; m=json.load(sys.stdin); ids=set(m["workspace_members"]); print("\n".join(sorted({os.path.dirname(p["manifest_path"]) for p in m["packages"] if p["id"] in ids})))')
+	[ -n "$dirs" ] || dirs="$tmp/$top"
+	# shellcheck disable=SC2086
+	pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/$pkg/$ebuild" $dirs
 	rm -rf "$tmp"
 }
 cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
