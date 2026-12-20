@@ -198,6 +198,23 @@
       </div>
     </section>
 
+    <section class="netnow updsec" aria-label="Kernel">
+      <h3 class="group">Kernel <span class="tls-state" id="kern-state"></span></h3>
+      <p class="muted">This Pi runs <code id="kern-running">…</code>. ODE's standard kernel is real-time
+        (PREEMPT_RT, 1000 Hz). Each ODE version also comes with a few others to try, signed and checked
+        like an update.</p>
+      <p class="status upd-result" id="kern-result" hidden></p>
+      <div class="upd-avail" id="kern-pick" hidden>
+        <label class="field"><span>Kernel</span> <select id="kern-choice"></select></label>
+        <p class="muted" id="kern-about"></p>
+        <button type="button" id="kern-install">Install and restart</button>
+        <small class="muted">The new kernel only runs after a restart, which this does for you: audio stops
+          for about a minute. If the Pi doesn't come back, unplug it and plug it in again: it starts with the
+          kernel it has now.</small>
+      </div>
+      <p class="muted" id="kern-msg"></p>
+    </section>
+
     <form class="options" id="network-form" novalidate>
       <div class="fields" id="net-fields"></div>
       <footer class="savebar">

@@ -152,7 +152,7 @@ function select(id, focus = false) {
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
   if (id === "performance") { loadPerformance(); loadMonitor(); }
-  else if (id === "system") { loadNetwork(); loadTls(); loadUpdates(); }
+  else if (id === "system") { loadNetwork(); loadTls(); loadUpdates(); loadKernel(); }
   else if (!panels.get(id).built) loadSettings(id);
   // phones: the panel is below the tab list, so bring it into view
   if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
@@ -379,6 +379,8 @@ function buildSystem() {
   panel.querySelector("#upd-auto").addEventListener("change", (ev) => updateAction({ check: ev.target.checked }));
   panel.querySelector("#upd-check").addEventListener("click", () => updateAction({ action: "check" }, "Checking…"));
   panel.querySelector("#upd-install").addEventListener("click", installUpdate);
+  panel.querySelector("#kern-install").addEventListener("click", installKernel);
+  panel.querySelector("#kern-choice").addEventListener("change", (ev) => { $("kern-about").textContent = KERNELS[ev.target.value] || ""; });
   panel.querySelector("#theme-cards").append(...THEMES.map(themeCard));
 }
 
@@ -393,8 +395,8 @@ function renderUpdates(u) {
   $("upd-auto").checked = u.settings.check;
   const last = u.last, prog = u.progress, res = u.result;
   const r = $("upd-result");
-  r.hidden = !res;
-  if (res) {
+  r.hidden = !res || res.kind === "kernel";      // a kernel change shows under Kernel
+  if (res && res.kind !== "kernel") {
     r.className = `status upd-result ${res.ok ? "" : "bad"}`;
     r.textContent = res.ok ? `Updated to ${res.version} (from ${res.from}).` : res.message || "The last update didn't finish.";
   }
@@ -404,6 +406,7 @@ function renderUpdates(u) {
     let text = UPD_STATE[prog.state];
     if (prog.state === "downloading" && prog.total) text += ` ${Math.floor(100 * prog.done / prog.total)} %`;
     state.textContent = text; state.className = "tls-state on";
+    $("kern-state").textContent = text; $("kern-state").className = "tls-state on";
   } else if (last && last.available) {
     state.textContent = "update available"; state.className = "tls-state off";
   } else if (last && !last.error) {
@@ -450,6 +453,60 @@ async function installUpdate() {
   }
   btn.dataset.armed = ""; btn.textContent = "Install and restart";
   await updateAction({ action: "install" }, "Starting the update…");
+}
+
+// ------------------------------------------------------------------ kernel (System tab)
+const KERNELS = {
+  standard: "ODE's standard kernel: real-time (PREEMPT_RT), 1000 Hz.",
+  bore: "The standard kernel plus the BORE scheduler, which favours short bursts of work, such as a player's audio thread, over long-running jobs.",
+  lowlatency: "The standard kernel plus fully tickless cores: cores you reserve for audio on the Performance tab get no timer interrupts at all.",
+};
+
+function renderKernel(k) {
+  $("kern-running").textContent = k.running;
+  const res = k.result && k.result.kind === "kernel" ? k.result : null;
+  const r = $("kern-result");
+  r.hidden = !res;
+  if (res) {
+    r.className = `status upd-result ${res.ok ? "" : "bad"}`;
+    r.textContent = res.ok ? `Now running the ${res.kernel} kernel.` : res.message || "The last kernel change didn't finish.";
+  }
+  const prog = k.progress;
+  const running = prog && prog.state in UPD_STATE && Date.now() / 1000 - prog.time < 600;
+  const names = Object.keys(k.available || {});
+  $("kern-pick").hidden = !names.length || running;
+  $("kern-msg").textContent = !k.supported ? "Other kernels need a Raspberry Pi 4 or 5."
+    : prog && prog.state === "failed" ? `Kernel change failed: ${prog.message}`
+    : k.error || "";
+  if (!running) { $("kern-state").textContent = ""; }
+  const sel = $("kern-choice");
+  sel.replaceChildren(...names.map((n) => {
+    const o = document.createElement("option");
+    o.value = n;
+    o.textContent = `${n}${n === k.choice ? " (running)" : ""} · ${MB(k.available[n])}`;
+    o.selected = n === k.choice;
+    return o;
+  }));
+  $("kern-about").textContent = KERNELS[sel.value] || "";
+  if (running) loadUpdates();                    // follows the progress, and the restart
+}
+
+async function loadKernel() {
+  try { renderKernel(await api("/api/kernel")); } catch (e) { $("kern-msg").textContent = e.message; }
+}
+
+async function installKernel() {
+  const btn = $("kern-install"), name = $("kern-choice").value;
+  if (btn.dataset.armed !== "1") {       // a second click confirms, no dialog
+    btn.dataset.armed = "1";
+    btn.textContent = `Click again to install ${name} and restart`;
+    setTimeout(() => { btn.dataset.armed = ""; btn.textContent = "Install and restart"; }, 5000);
+    return;
+  }
+  btn.dataset.armed = ""; btn.textContent = "Install and restart";
+  $("kern-msg").textContent = "Starting…";
+  try { renderKernel(await api("/api/kernel", { kernel: name })); loadUpdates(); }
+  catch (e) { $("kern-msg").textContent = e.message; }
 }
 
 // ------------------------------------------------------------------ Performance tab

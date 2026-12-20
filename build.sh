@@ -248,6 +248,43 @@ EOF
 ( cd "$ROOT/var/tmp/initramfs" &&
 	find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -9 ) > "$BOOTFS/a/initramfs8"
 
+# ---------------------------------------------------------------- kernel choices
+# What System → Kernel installs (Pi 4 and 5): one tar per kernel, holding what goes in a
+# boot slot (a/: kernel, device trees, overlays, initramfs) and, for the choices, their
+# modules as modules.sqfs, which the initramfs lays over the system. "standard" is this
+# image's own kernel, for going back. Listed, with checksums, in the signed update manifest.
+KERNELS=()
+if ls "$ROOT"/boot/kernels/*/kernel.release >/dev/null 2>&1; then
+	log "Packing the kernel choices"
+	KP=$WORK/kernels
+	rm -rf "$KP"; mkdir -p "$KP/standard/a"
+	cp -a "$BOOTFS/a/." "$KP/standard/a/"
+	rm -f "$KP/standard/a/cmdline.txt"
+	cat "$ROOT/usr/share/rpi-audio/kernel.release" > "$KP/standard/kernel.release"
+	KERNELS+=(standard)
+	for kr in "$ROOT"/boot/kernels/*/kernel.release; do
+		kd=${kr%/kernel.release}; name=${kd##*/}; krel=$(cat "$kr")
+		[ -d "$ROOT/var/tmp/initramfs-$name" ] || die "no initramfs for the $name kernel"
+		mkdir -p "$KP/$name/a/overlays" "$KP/$name/mods/usr/lib/modules"
+		cp "$kd/$KIMG" "$kd/$DTB"-*.dtb "$KP/$name/a/"
+		cp -a "$kd/overlays/." "$KP/$name/a/overlays/"
+		echo "Device tree overlays for ODE" > "$KP/$name/a/overlays/README"
+		( cd "$ROOT/var/tmp/initramfs-$name" &&
+			find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -9 ) > "$KP/$name/a/initramfs8"
+		cp -a "$ROOT/usr/lib/modules/$krel" "$KP/$name/mods/usr/lib/modules/"
+		mksquashfs "$KP/$name/mods" "$KP/$name/modules.sqfs" -noappend -comp xz -all-root -no-progress >/dev/null
+		rm -rf "$KP/$name/mods"
+		echo "$krel" > "$KP/$name/kernel.release"
+		KERNELS+=("$name")
+	done
+	for name in "${KERNELS[@]}"; do
+		tar -C "$KP/$name" --owner=0 --group=0 --numeric-owner --sort=name \
+			-cf "$OUT/ode-$BOARD-kernel-$name.tar" .
+		echo "  ode-$BOARD-kernel-$name.tar: $(cat "$KP/$name/kernel.release"), $(( $(stat -c %s "$OUT/ode-$BOARD-kernel-$name.tar") / 1048576 )) MB"
+	done
+	rm -rf "$KP"
+fi
+
 # ---------------------------------------------------------------- disk image
 # p1 BOOT (FAT32): firmware, config.txt, slots a/ and b/
 # p2 ODE_SYSTEM (ext4): a/root.sqfs (and b/ during an update), copied into RAM at boot
@@ -263,7 +300,8 @@ mcopy -s -i "$IMG_DIR/boot.img" "$BOOTFS"/* ::/
 log "Compressing the system into root.sqfs"
 mksquashfs "$ROOT" "$IMG_DIR/system/a/root.sqfs" -noappend -comp xz -b 1M -no-progress -wildcards \
 	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' 'usr/src/*' \
-	'var/cache/binpkgs/*' 'var/cache/distfiles/*' '.stage3-openrc-done'
+	'var/cache/binpkgs/*' 'var/cache/distfiles/*' '.stage3-openrc-done' \
+	'usr/lib/modules/*-ode-rt-*'   # the kernel choices' modules: in their own packages
 ( cd "$IMG_DIR/system/a" && sha256sum root.sqfs > root.sqfs.sha256 )
 SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/a/root.sqfs") / 1048576 + 1 ))
 log "root.sqfs: ${SQFS_MB} MB (this much RAM holds the system)"
@@ -310,8 +348,18 @@ if [ -n "$UPDATE_SIGNING_KEY" ]; then
 		printf '{\n  "format": 1,\n  "board": "%s",\n  "version": "%s",\n  "date": "%s",\n' \
 			"$BOARD" "$ODE_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		printf '  "notes": "%s",\n' "$RELEASES_URL/tag/$ODE_VERSION"
-		printf '  "files": {\n    %s,\n    %s\n  }\n}\n' \
+		printf '  "files": {\n    %s,\n    %s\n  }' \
 			"$(file_json root.sqfs "$OUT/$U-root.sqfs")" "$(file_json boot.tar "$OUT/$U-boot.tar")"
+		if [ ${#KERNELS[@]} -gt 0 ]; then
+			printf ',\n  "kernels": {'
+			sep=
+			for name in "${KERNELS[@]}"; do
+				printf '%s\n    %s' "$sep" "$(file_json "$name" "$OUT/$U-kernel-$name.tar")"
+				sep=,
+			done
+			printf '\n  }'
+		fi
+		printf '\n}\n'
 	} > "$OUT/$U-update.json"
 	keyfile=$(mktemp); chmod 600 "$keyfile"
 	printf '%s\n' "$UPDATE_SIGNING_KEY" > "$keyfile"

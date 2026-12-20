@@ -141,3 +141,8 @@ fi
 # ---------------------------------------------------------------- RAM boot
 log "Assembling the initramfs"
 /usr/share/rpi-audio/mkinitramfs-tree.sh /var/tmp/initramfs
+for k in /boot/kernels/*/kernel.release; do   # one for each kernel choice (build-packages.sh)
+	[ -f "$k" ] || continue
+	d=${k%/kernel.release}
+	KV=$(cat "$k") /usr/share/rpi-audio/mkinitramfs-tree.sh "/var/tmp/initramfs-${d##*/}"
+done

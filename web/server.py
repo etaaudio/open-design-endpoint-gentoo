@@ -464,6 +464,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             return self.send(HTTPStatus.OK, UPDATES.view())
+        if path == "/api/kernel":
+            if not self.authed():
+                return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+            return self.send(HTTPStatus.OK, updates.kernels())
         if path == "/api/term":
             return self.terminal()
         if path in ("/api/performance", "/api/monitor"):
@@ -611,6 +615,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 return self.error(HTTPStatus.BAD_REQUEST, 'send {"check": true|false} or {"action": "check"|"install"}')
             return self.send(HTTPStatus.OK, UPDATES.view())
+
+        if path == "/api/kernel":
+            name = data.get("kernel") if isinstance(data, dict) else None
+            if not isinstance(name, str) or not updates.KERNEL_NAME_RE.match(name):
+                return self.error(HTTPStatus.BAD_REQUEST, 'send {"kernel": "<name>"}')
+            try:
+                ok, _, message = svcctl("kernel-install", name)
+            except (OSError, subprocess.SubprocessError) as e:
+                ok, message = False, str(e)
+            if not ok:
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "couldn't start the kernel change")
+            return self.send(HTTPStatus.OK, updates.kernels())
 
         if path == "/api/network":
             try:

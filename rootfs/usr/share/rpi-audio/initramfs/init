@@ -8,6 +8,9 @@
 # 2. unpack the saved settings into the RAM overlay's upper layer
 # 3. root = overlay(lower: squashfs in RAM, upper: tmpfs) -> switch_root
 #
+# A kernel chosen under System → Kernel brings its modules as <slot>/modules.sqfs; it is
+# loaded the same way and laid over the system (a lower layer above root.sqfs).
+#
 # Kernel command line: ode.system=LABEL=... ode.data=LABEL=... (defaults below),
 # ode.slot=a|b (which system: the boot partition's slot dir writes it into its cmdline.txt),
 # ode.mode=ram|disk (disk: run the squashfs from the card, still with a RAM
@@ -74,14 +77,30 @@ if [ "$MODE" = ram ]; then
 		have=$(sha256sum /ram/root.sqfs | cut -d' ' -f1)
 		[ "$want" = "$have" ] || rescue "root.sqfs checksum mismatch: the SD card may be damaged"
 	fi
+	KM=
+	if [ -f "/system/$SLOT/modules.sqfs" ]; then
+		cp "/system/$SLOT/modules.sqfs" /ram/modules.sqfs || rescue "copy of modules.sqfs into RAM failed"
+		KM=/ram/modules.sqfs
+	fi
 	umount /system   # from here on the card is not read
 	SQFS=/ram/root.sqfs
 else
 	SQFS=$SQ
+	KM=; [ -f "/system/$SLOT/modules.sqfs" ] && KM=/system/$SLOT/modules.sqfs
 fi
 echo "$MODE" > /ram/mode
 echo "$SLOT" > /ram/slot
 mount -t squashfs -o loop,ro "$SQFS" /lower || rescue "cannot mount the squashfs"
+LOWER=/lower
+if [ -n "$KM" ]; then
+	mkdir -p /kmod
+	if mount -t squashfs -o loop,ro "$KM" /kmod; then
+		LOWER=/kmod:/lower
+		msg "kernel modules from $SLOT/modules.sqfs"
+	else
+		msg "cannot mount $SLOT/modules.sqfs: this kernel's modules are missing"
+	fi
+fi
 mkdir -p /ram/upper /ram/work
 
 # saved settings -> upper layer (GNU tar from the system, for overlayfs xattrs)
@@ -131,7 +150,7 @@ for f in passwd shadow group gshadow; do
 	rm -f "/ram/upper/etc/$f.new"
 done
 
-mount -t overlay overlay -o lowerdir=/lower,upperdir=/ram/upper,workdir=/ram/work /newroot ||
+mount -t overlay overlay -o lowerdir=$LOWER,upperdir=/ram/upper,workdir=/ram/work /newroot ||
 	rescue "cannot mount the overlay"
 mkdir -p /newroot/mnt/rpi-ram
 mount --move /ram /newroot/mnt/rpi-ram          # rpi-persist saves from .../upper

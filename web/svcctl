@@ -14,6 +14,8 @@
                                     (in the background; progress in /run/ode-update)
     svcctl update-finish            at boot: settle a pending update (ode-update-commit)
     svcctl update-tryboot           end of shutdown: restart into the new slot once
+    svcctl kernel-install <name>    switch to another kernel of this release (System → Kernel),
+                                    in the background like update-install; restarts into it
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ODE_DATA partition (in the background, so the page doesn't wait).
@@ -229,6 +231,16 @@ def main():
         return
     if sys.argv[1:] == ["update-run"]:
         return updates.install()
+    if len(sys.argv) == 3 and sys.argv[1] in ("kernel-install", "kernel-run"):
+        if not updates.KERNEL_NAME_RE.match(sys.argv[2]):
+            sys.exit("unknown kernel")
+        if sys.argv[1] == "kernel-run":
+            return updates.install(kernel=sys.argv[2])
+        updates._status("starting")
+        subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "kernel-run", sys.argv[2]],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return
     if sys.argv[1:] == ["update-finish"]:
         return updates.finish()
     if sys.argv[1:] == ["update-tryboot"]:
