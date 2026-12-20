@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
-# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the Raspberry Pi 4 or 5 (BOARD=rpi4|rpi5)
-# real time clock and a set of network audio endpoints.
+# Build ODE, a free audio OS (Gentoo arm64, OpenRC), as an SD card image for the
+# Raspberry Pi 3, 4 or 5 (BOARD=rpi3|rpi4|rpi5), each compiled for its own CPU.
+#
+# Two stages, so a release compiles nothing:
+#   STAGE=packages  stage3 -> compile and install everything (scripts/build-packages.sh),
+#                   then save the result as $SNAPSHOT. Slow the first time; after that
+#                   only what changed is compiled (packages are kept in $WORK/binpkgs).
+#   STAGE=image     unpack $SNAPSHOT, install the control panel and set the system up
+#                   (scripts/configure.sh), then write the SD card image and the update
+#                   files. Minutes.
+#   STAGE=all       both, without saving a snapshot (the default, for a local build).
 #
 # Run as root on an arm64 Linux host (GitHub's ubuntu-24.04-arm runner, a Pi 5, an
 # Ampere box...). An x86_64 host works too if qemu-user-static is registered with
-# binfmt_misc, but compiling the Rust packages under emulation takes many hours.
+# binfmt_misc, but compiling under emulation takes many hours.
 #
 # Environment (all optional):
 #   JOBS                 parallel jobs (default: nproc)
 #   WORK                 scratch dir (default: ./work)        binpkgs/ and distfiles/ in it are reused
 #   OUT                  output dir  (default: ./out)
+#   SNAPSHOT             the stage-1 result (default: $WORK/rootfs-$BOARD.tar.zst)
+#   ODE_VERSION          release name, e.g. v0.3.0 (default: dev-<date>); updates compare it
+#   RELEASES_URL         where releases are published (default: this project's GitHub releases)
+#   UPDATE_SIGNING_KEY   Ed25519 private key (PEM) that signs the update manifest; without
+#                        it no update files are written (the Pi only installs signed ones)
 #   IMAGE_HOSTNAME       hostname, also the name every endpoint announces (default: ode)
 #   ADMIN_USER           login user in wheel+audio (default: ode)
 #   ADMIN_PASSWORD       its password, expired on first login (default: audio)
@@ -26,6 +40,7 @@ WORK=${WORK:-$HERE/work}
 OUT=${OUT:-$HERE/out}
 ROOT=$WORK/rootfs
 JOBS=${JOBS:-$(nproc)}
+STAGE=${STAGE:-all}
 IMAGE_HOSTNAME=${IMAGE_HOSTNAME:-ode}
 ADMIN_USER=${ADMIN_USER:-ode}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-audio}
@@ -35,26 +50,36 @@ SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
 KEEP_PORTAGE_TREE=${KEEP_PORTAGE_TREE:-0}
 DATA_MB=${DATA_MB:-64}
 MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
+ODE_VERSION=${ODE_VERSION:-dev-$(date -u +%Y%m%d)}
+RELEASES_URL=${RELEASES_URL:-https://github.com/etaaudio/gentoo-rpi4-audio/releases}
+UPDATE_SIGNING_KEY=${UPDATE_SIGNING_KEY:-}
 ETA_VERSION=${ETA_VERSION:-0.4.5}
 BOOT_MB=256
 
 # One image per board, each compiled for its own CPU and with its own kernel.
+# FIRMWARE: the boot firmware files that sit at the top of the boot partition (the Pi 5
+# keeps its firmware in EEPROM). Everything else that boots goes in a slot, a/ or b/.
 BOARD=${BOARD:-rpi4}
 case $BOARD in
+rpi3) BOARD_NAME="Raspberry Pi 3"; MCPU=cortex-a53; DEFCONFIG=bcm2711_defconfig
+      KIMG=kernel8.img; KLOCAL=-v8-a53-ode-rt; DTB=bcm2710
+      FIRMWARE="bootcode.bin start.elf fixup.dat" ;;
 rpi4) BOARD_NAME="Raspberry Pi 4"; MCPU=cortex-a72; DEFCONFIG=bcm2711_defconfig
       KIMG=kernel8.img; KLOCAL=-v8-ode-rt; DTB=bcm2711
-      BOOT_FILES="kernel8.img start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
+      FIRMWARE="start4.elf fixup4.dat" ;;
 rpi5) BOARD_NAME="Raspberry Pi 5"; MCPU=cortex-a76; DEFCONFIG=bcm2712_defconfig
       KIMG=kernel_2712.img; KLOCAL=-2712-ode-rt; DTB=bcm2712
-      BOOT_FILES="kernel_2712.img bcm2712-rpi-5-b.dtb" ;;   # the Pi 5 boots from its EEPROM
-*) printf 'BOARD must be rpi4 or rpi5\n' >&2; exit 1 ;;
+      FIRMWARE="" ;;
+*) printf 'BOARD must be rpi3, rpi4 or rpi5\n' >&2; exit 1 ;;
 esac
+SNAPSHOT=${SNAPSHOT:-$WORK/rootfs-$BOARD.tar.zst}
 
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
+case $STAGE in packages|image|all) ;; *) die "STAGE must be packages, image or all" ;; esac
 [ "$(id -u)" = 0 ] || die "run as root (the chroot and file ownership need it)"
-for t in curl gpg xz tar git sfdisk mkfs.vfat mkfs.ext4 mcopy truncate od mksquashfs cpio gzip; do
+for t in curl gpg xz zstd tar git sfdisk mkfs.vfat mkfs.ext4 mcopy truncate od mksquashfs cpio gzip openssl sha256sum; do
 	command -v "$t" >/dev/null || die "missing host tool: $t"
 done
 if [ "$(uname -m)" != aarch64 ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
@@ -74,127 +99,183 @@ cleanup() {
 trap cleanup EXIT
 bind() { mkdir -p "$2"; mount --rbind "$1" "$2"; mount --make-rslave "$2"; MOUNTS+=("$2"); }
 
-# ---------------------------------------------------------------- 1. stage3
-if [ ! -e "$ROOT/.stage3-openrc-done" ]; then
-	log "Fetching the latest arm64 OpenRC stage3"
-	base=$MIRROR/releases/arm64/autobuilds
-	path=$(curl -fsSL "$base/latest-stage3-arm64-openrc.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-openrc-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
-	[ -n "$path" ] || die "could not find the latest stage3"
-	curl -fL --retry 3 -o "$WORK/stage3.tar.xz" "$base/$path"
-	curl -fL --retry 3 -o "$WORK/stage3.tar.xz.asc" "$base/$path.asc"
+# chroot "$ROOT" <script>: run one of scripts/ inside the build root
+in_chroot() {
+	install -m 0755 "$HERE/scripts/$1" "$ROOT/root/$1"
+	cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
+	mkdir -p "$ROOT/proc"; mount -t proc proc "$ROOT/proc"; MOUNTS+=("$ROOT/proc")
+	bind /sys "$ROOT/sys"
+	bind /dev "$ROOT/dev"
+	bind /run "$ROOT/run"
+	bind "$WORK/binpkgs" "$ROOT/var/cache/binpkgs"
+	bind "$WORK/distfiles" "$ROOT/var/cache/distfiles"
+	chroot "$ROOT" /usr/bin/env -i \
+		HOME=/root TERM="${TERM:-dumb}" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+		JOBS="$JOBS" IMAGE_HOSTNAME="$IMAGE_HOSTNAME" ADMIN_USER="$ADMIN_USER" \
+		ADMIN_PASSWORD="$ADMIN_PASSWORD" SSH_AUTHORIZED_KEY="$SSH_AUTHORIZED_KEY" \
+		WEB_PASSWORD="$WEB_PASSWORD" ENABLED_ENDPOINTS="$ENABLED_ENDPOINTS" \
+		KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" ODE_VERSION="$ODE_VERSION" \
+		UPDATE_URL="$RELEASES_URL/latest/download" \
+		BOARD="$BOARD" BOARD_NAME="$BOARD_NAME" MCPU="$MCPU" DEFCONFIG="$DEFCONFIG" \
+		KIMG="$KIMG" KLOCAL="$KLOCAL" DTB="$DTB" \
+		/bin/bash "/root/$1"
+	cleanup; MOUNTS=()
+	rm -f "$ROOT/root/$1" "$ROOT/etc/resolv.conf"
+}
 
-	log "Verifying the stage3 signature (Gentoo release key via WKD)"
-	export GNUPGHOME=$WORK/gnupg
-	mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
-	gpg --batch --auto-key-locate=clear,nodefault,wkd --locate-keys releng@gentoo.org >/dev/null
-	gpg --batch --verify "$WORK/stage3.tar.xz.asc" "$WORK/stage3.tar.xz"
-	unset GNUPGHOME
+# files that go into the root (units are enabled in the chroot). tar, not cp: the
+# stage3 has merged /usr (/usr/sbin is a link to bin), and those links must stay; the
+# files belong to root, not to whoever checked out the repository.
+copy_rootfs() {
+	tar -C "$HERE/rootfs" --owner=0 --group=0 --numeric-owner -cf - . \
+		| tar -C "$ROOT" --keep-directory-symlink --no-overwrite-dir -xpf -
+}
 
-	rm -rf "$ROOT"; mkdir -p "$ROOT"
-	tar xpf "$WORK/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$ROOT"
-	touch "$ROOT/.stage3-openrc-done"
+# the control panel source lives in web/; its ebuild installs it from files/
+copy_panel() {
+	local d=$ROOT/var/db/repos/rpi4-audio/www-apps/rpi-audio-web
+	rm -rf "$d"
+	cp -a "$HERE/overlay/www-apps/rpi-audio-web" "$d"
+	mkdir -p "$d/files"
+	cp -a "$HERE/web/." "$d/files/"
+	rm -rf "$d/files/__pycache__"
+}
+
+# ================================================================ stage 1: packages
+if [ "$STAGE" != image ]; then
+	if [ ! -e "$ROOT/.stage3-openrc-done" ]; then
+		log "Fetching the latest arm64 OpenRC stage3"
+		base=$MIRROR/releases/arm64/autobuilds
+		path=$(curl -fsSL "$base/latest-stage3-arm64-openrc.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-openrc-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
+		[ -n "$path" ] || die "could not find the latest stage3"
+		curl -fL --retry 3 -o "$WORK/stage3.tar.xz" "$base/$path"
+		curl -fL --retry 3 -o "$WORK/stage3.tar.xz.asc" "$base/$path.asc"
+
+		log "Verifying the stage3 signature (Gentoo release key via WKD)"
+		export GNUPGHOME=$WORK/gnupg
+		mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
+		gpg --batch --auto-key-locate=clear,nodefault,wkd --locate-keys releng@gentoo.org >/dev/null
+		gpg --batch --verify "$WORK/stage3.tar.xz.asc" "$WORK/stage3.tar.xz"
+		unset GNUPGHOME
+
+		rm -rf "$ROOT"; mkdir -p "$ROOT"
+		tar xpf "$WORK/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$ROOT"
+		touch "$ROOT/.stage3-openrc-done"
+	fi
+
+	log "Installing Portage configuration and overlays"
+	cp -a "$HERE/config/portage/." "$ROOT/etc/portage/"
+	sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l${JOBS}\"/" "$ROOT/etc/portage/make.conf"
+	# compile for this board's CPU (make.conf is written for the Pi 4's Cortex-A72)
+	sed -i "s/cortex-a72/${MCPU}/g; s/^# Raspberry Pi 4 (Cortex-A72)/# ${BOARD_NAME} (${MCPU})/" "$ROOT/etc/portage/make.conf"
+
+	rm -rf "$ROOT/var/db/repos/rpi4-audio"
+	mkdir -p "$ROOT/var/db/repos"
+	cp -a "$HERE/overlay" "$ROOT/var/db/repos/rpi4-audio"
+	copy_panel
+
+	# ETA ships its own Gentoo overlay inside its source tree
+	rm -rf "$WORK/eta-src" "$ROOT/var/db/repos/eta"
+	git clone -q --depth 1 --branch "v$ETA_VERSION" https://github.com/etaaudio/ETA "$WORK/eta-src"
+	cp -a "$WORK/eta-src/packaging/gentoo" "$ROOT/var/db/repos/eta"
+
+	copy_rootfs
+	log "Compiling and installing the packages (chroot)"
+	in_chroot build-packages.sh
+
+	if [ "$STAGE" = packages ]; then
+		log "Saving the system as $SNAPSHOT"
+		# the kernel source and the package caches stay out: the kernel is installed,
+		# and the packages are kept separately ($WORK/binpkgs)
+		tar -C "$ROOT" --numeric-owner --xattrs --xattrs-include='*' --anchored \
+			--exclude='./usr/src/*' --exclude='./var/cache/binpkgs/*' \
+			--exclude='./var/cache/distfiles/*' --exclude='./var/tmp/portage/*' \
+			--exclude='./proc/*' --exclude='./sys/*' --exclude='./dev/*' --exclude='./run/*' \
+			-cf - . | zstd -T0 -10 -q -f -o "$SNAPSHOT"
+		ls -l "$SNAPSHOT"
+		log "Done: stage 1 for the $BOARD_NAME"
+		exit 0
+	fi
 fi
 
-# ---------------------------------------------------------------- 2. portage config + overlays
-log "Installing Portage configuration and overlays"
-cp -a "$HERE/config/portage/." "$ROOT/etc/portage/"
-sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l${JOBS}\"/" "$ROOT/etc/portage/make.conf"
-# compile for this board's CPU (make.conf is written for the Pi 4's Cortex-A72)
-sed -i "s/cortex-a72/${MCPU}/g; s/^# Raspberry Pi 4 (Cortex-A72)/# ${BOARD_NAME} (${MCPU})/" "$ROOT/etc/portage/make.conf"
+# ================================================================ stage 2: image
+if [ "$STAGE" = image ]; then
+	[ -s "$SNAPSHOT" ] || die "no stage-1 snapshot at $SNAPSHOT (run STAGE=packages first)"
+	log "Unpacking the stage-1 system ($SNAPSHOT)"
+	rm -rf "$ROOT"; mkdir -p "$ROOT"
+	zstd -dc "$SNAPSHOT" | tar -C "$ROOT" --numeric-owner --xattrs --xattrs-include='*' -xpf -
+	copy_panel
+	copy_rootfs
+fi
+log "Setting the system up (chroot)"
+in_chroot configure.sh
 
-rm -rf "$ROOT/var/db/repos/rpi4-audio"
-mkdir -p "$ROOT/var/db/repos"
-cp -a "$HERE/overlay" "$ROOT/var/db/repos/rpi4-audio"
-# the control panel source lives in web/; its ebuild installs it from files/
-mkdir -p "$ROOT/var/db/repos/rpi4-audio/www-apps/rpi-audio-web/files"
-cp -a "$HERE/web/." "$ROOT/var/db/repos/rpi4-audio/www-apps/rpi-audio-web/files/"
-
-# ETA ships its own Gentoo overlay inside its source tree
-rm -rf "$WORK/eta-src" "$ROOT/var/db/repos/eta"
-git clone -q --depth 1 --branch "v$ETA_VERSION" https://github.com/etaaudio/ETA "$WORK/eta-src"
-cp -a "$WORK/eta-src/packaging/gentoo" "$ROOT/var/db/repos/eta"
-
-# files that go into the root before packages are installed (units are enabled in the chroot).
-# tar, not cp: the stage3 has merged /usr (/usr/sbin is a link to bin), and those links
-# must stay; the files belong to root, not to whoever checked out the repository.
-tar -C "$HERE/rootfs" --owner=0 --group=0 --numeric-owner -cf - . \
-	| tar -C "$ROOT" --keep-directory-symlink --no-overwrite-dir -xpf -
-install -m 0755 "$HERE/scripts/chroot-build.sh" "$ROOT/root/chroot-build.sh"
-
-# ---------------------------------------------------------------- 3. build inside the chroot
-log "Entering the chroot"
-cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
-mkdir -p "$ROOT/proc"; mount -t proc proc "$ROOT/proc"; MOUNTS+=("$ROOT/proc")
-bind /sys "$ROOT/sys"
-bind /dev "$ROOT/dev"
-bind /run "$ROOT/run"
-bind "$WORK/binpkgs" "$ROOT/var/cache/binpkgs"
-bind "$WORK/distfiles" "$ROOT/var/cache/distfiles"
-
-chroot "$ROOT" /usr/bin/env -i \
-	HOME=/root TERM="${TERM:-dumb}" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
-	JOBS="$JOBS" IMAGE_HOSTNAME="$IMAGE_HOSTNAME" ADMIN_USER="$ADMIN_USER" \
-	ADMIN_PASSWORD="$ADMIN_PASSWORD" SSH_AUTHORIZED_KEY="$SSH_AUTHORIZED_KEY" \
-	WEB_PASSWORD="$WEB_PASSWORD" ENABLED_ENDPOINTS="$ENABLED_ENDPOINTS" \
-	KEEP_PORTAGE_TREE="$KEEP_PORTAGE_TREE" \
-	BOARD="$BOARD" BOARD_NAME="$BOARD_NAME" MCPU="$MCPU" DEFCONFIG="$DEFCONFIG" \
-	KIMG="$KIMG" KLOCAL="$KLOCAL" DTB="$DTB" \
-	/bin/bash /root/chroot-build.sh
-
-cleanup; MOUNTS=()
-rm -f "$ROOT/root/chroot-build.sh"
-
-# ---------------------------------------------------------------- 4. boot files, initramfs
-log "Writing boot configuration"
+# ---------------------------------------------------------------- boot partition
+# Firmware at the top; this system's kernel, initramfs, device trees, overlays and
+# cmdline.txt in slot a/ (config.txt: os_prefix=a/). An update writes slot b/ and
+# switches, so the running system is never overwritten.
+log "Writing the boot partition"
 DISKID=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
-for f in $BOOT_FILES overlays/hifiberry-dacplus.dtbo; do
-	[ -e "$ROOT/boot/$f" ] || die "missing /boot/$f: the kernel or firmware package did not install it"
+BOOTFS=$WORK/bootfs
+rm -rf "$BOOTFS"; mkdir -p "$BOOTFS/a/overlays"
+for f in $FIRMWARE; do
+	[ -e "$ROOT/boot/$f" ] || die "missing /boot/$f: the firmware package did not install it"
+	cp "$ROOT/boot/$f" "$BOOTFS/"
 done
-install -m 0644 "$HERE/boot/config.txt" "$ROOT/boot/config.txt"
-install -m 0644 "$HERE/boot/cmdline.txt" "$ROOT/boot/cmdline.txt"
+for f in LICENCE.broadcom; do [ -e "$ROOT/boot/$f" ] && cp "$ROOT/boot/$f" "$BOOTFS/"; done
+[ -e "$ROOT/boot/$KIMG" ] || die "missing /boot/$KIMG: the kernel build did not install it"
+cp "$ROOT/boot/$KIMG" "$BOOTFS/a/"
+ls "$ROOT/boot/$DTB"-*.dtb >/dev/null 2>&1 || die "no $DTB-*.dtb device trees in /boot"
+cp "$ROOT/boot/$DTB"-*.dtb "$BOOTFS/a/"
+cp -a "$ROOT/boot/overlays/." "$BOOTFS/a/overlays/"
+[ -e "$BOOTFS/a/overlays/hifiberry-dacplus.dtbo" ] || die "missing overlays/hifiberry-dacplus.dtbo"
+# the firmware only looks for overlays under os_prefix when this README is there
+[ -e "$BOOTFS/a/overlays/README" ] || echo "Device tree overlays for ODE" > "$BOOTFS/a/overlays/README"
+printf '%s ode.slot=a\n' "$(tr -d '\n' < "$HERE/boot/cmdline.txt")" > "$BOOTFS/a/cmdline.txt"
+install -m 0644 "$HERE/boot/config.txt" "$BOOTFS/config.txt"
+printf '%s\n' '' '[all]' '# This system: slot a/ or b/. An update writes the other one, then switches here.' \
+	'os_prefix=a/' >> "$BOOTFS/config.txt"
 
 # the system runs from RAM (see the initramfs); nothing is mounted from the card.
-# /boot can be mounted by hand to change config.txt.
 cat > "$ROOT/etc/fstab" <<EOF
-# The system runs from RAM: the initramfs copies ODE_SYSTEM/root.sqfs into RAM and
+# The system runs from RAM: the initramfs copies ODE_SYSTEM/<slot>/root.sqfs into RAM and
 # rpi-persist keeps settings on ODE_DATA. Nothing here is mounted at boot.
 # <fs>          <mountpoint>  <type>  <opts>                              <dump> <pass>
 LABEL=BOOT      /boot         vfat    noauto,noatime,umask=0077            0 0
 EOF
-rm -f "$ROOT/etc/resolv.conf"   # dhcpcd writes it at boot
 
 [ -x "$ROOT/var/tmp/initramfs/init" ] || die "the chroot did not assemble the initramfs"
 ( cd "$ROOT/var/tmp/initramfs" &&
-	find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -9 ) > "$ROOT/boot/initramfs8"
+	find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -9 ) > "$BOOTFS/a/initramfs8"
 
-# ---------------------------------------------------------------- 5. disk image
-# p1 BOOT (FAT32): firmware, kernel, initramfs
-# p2 ODE_SYSTEM (ext4): root.sqfs, the whole system, copied into RAM at boot
+# ---------------------------------------------------------------- disk image
+# p1 BOOT (FAT32): firmware, config.txt, slots a/ and b/
+# p2 ODE_SYSTEM (ext4): a/root.sqfs (and b/ during an update), copied into RAM at boot
 # p3 ODE_DATA (ext4): saved settings (persist.tar); grows to fill the card on first boot
 log "Assembling the SD card image"
 IMG_DIR=$WORK/img
 rm -rf "$IMG_DIR"
-mkdir -p "$IMG_DIR/system" "$IMG_DIR/data"
+mkdir -p "$IMG_DIR/system/a" "$IMG_DIR/data"
 
 mkfs.vfat -F 32 -n BOOT -C "$IMG_DIR/boot.img" $((BOOT_MB * 1024)) >/dev/null
-mcopy -s -i "$IMG_DIR/boot.img" "$ROOT"/boot/* ::/
+mcopy -s -i "$IMG_DIR/boot.img" "$BOOTFS"/* ::/
 
 log "Compressing the system into root.sqfs"
-mksquashfs "$ROOT" "$IMG_DIR/system/root.sqfs" -noappend -comp xz -b 1M -no-progress -wildcards \
+mksquashfs "$ROOT" "$IMG_DIR/system/a/root.sqfs" -noappend -comp xz -b 1M -no-progress -wildcards \
 	-e 'boot/*' 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*' 'usr/src/*' \
-	'var/cache/binpkgs/*' 'var/cache/distfiles/*' 'root/chroot-build.sh' '.stage3-openrc-done'
-( cd "$IMG_DIR/system" && sha256sum root.sqfs > root.sqfs.sha256 )
-SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/root.sqfs") / 1048576 + 1 ))
+	'var/cache/binpkgs/*' 'var/cache/distfiles/*' '.stage3-openrc-done'
+( cd "$IMG_DIR/system/a" && sha256sum root.sqfs > root.sqfs.sha256 )
+SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/a/root.sqfs") / 1048576 + 1 ))
 log "root.sqfs: ${SQFS_MB} MB (this much RAM holds the system)"
 
-# room for a second root.sqfs during a future in-place update
-SYSTEM_MB=$(( SQFS_MB * 2 + 64 ))
+# room for the next version beside this one during an update, with space to grow
+SYSTEM_MB=$(( SQFS_MB * 2 + 384 ))
 truncate -s "${SYSTEM_MB}M" "$IMG_DIR/system.img"
 mkfs.ext4 -q -L ODE_SYSTEM -m 0 -E root_owner=0:0 -d "$IMG_DIR/system" "$IMG_DIR/system.img"
 truncate -s "${DATA_MB}M" "$IMG_DIR/data.img"
 mkfs.ext4 -q -L ODE_DATA -m 0 -E root_owner=0:0 -d "$IMG_DIR/data" "$IMG_DIR/data.img"
 
-NAME=ode-$BOARD-$(date -u +%Y%m%d)
+NAME=ode-$BOARD-$ODE_VERSION
 DISK=$OUT/$NAME.img
 rm -f "$DISK" "$DISK.xz"
 truncate -s $(( 1 + BOOT_MB + SYSTEM_MB + DATA_MB ))M "$DISK"
@@ -208,6 +289,41 @@ EOF
 dd if="$IMG_DIR/boot.img" of="$DISK" bs=1M seek=1 conv=notrunc status=none
 dd if="$IMG_DIR/system.img" of="$DISK" bs=1M seek=$(( 1 + BOOT_MB )) conv=notrunc status=none
 dd if="$IMG_DIR/data.img" of="$DISK" bs=1M seek=$(( 1 + BOOT_MB + SYSTEM_MB )) conv=notrunc status=none
+
+# ---------------------------------------------------------------- update files
+# What a running ODE downloads to update itself: the system (root.sqfs) and the boot
+# files (firmware + slot a/, which the Pi writes to whichever slot is free), listed with
+# their sizes and SHA-256 in a manifest signed with the project's Ed25519 key. The Pi
+# checks the signature against the key built into it, then every file's checksum.
+if [ -n "$UPDATE_SIGNING_KEY" ]; then
+	log "Writing the signed update files"
+	U=ode-$BOARD
+	cp "$IMG_DIR/system/a/root.sqfs" "$OUT/$U-root.sqfs"
+	tar -C "$BOOTFS" --owner=0 --group=0 --numeric-owner --sort=name -cf "$OUT/$U-boot.tar" \
+		--exclude=./config.txt .
+	file_json() {   # <name in the manifest> <file>
+		printf '"%s": {"url": "%s", "size": %s, "sha256": "%s"}' "$1" \
+			"$RELEASES_URL/download/$ODE_VERSION/${2##*/}" "$(stat -c %s "$2")" \
+			"$(sha256sum "$2" | cut -d' ' -f1)"
+	}
+	{
+		printf '{\n  "format": 1,\n  "board": "%s",\n  "version": "%s",\n  "date": "%s",\n' \
+			"$BOARD" "$ODE_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		printf '  "notes": "%s",\n' "$RELEASES_URL/tag/$ODE_VERSION"
+		printf '  "files": {\n    %s,\n    %s\n  }\n}\n' \
+			"$(file_json root.sqfs "$OUT/$U-root.sqfs")" "$(file_json boot.tar "$OUT/$U-boot.tar")"
+	} > "$OUT/$U-update.json"
+	keyfile=$(mktemp); chmod 600 "$keyfile"
+	printf '%s\n' "$UPDATE_SIGNING_KEY" > "$keyfile"
+	openssl pkeyutl -sign -rawin -inkey "$keyfile" -in "$OUT/$U-update.json" -out "$OUT/$U-update.json.sig"
+	rm -f "$keyfile"
+	# check it the way the Pi will, with the public key in the image
+	openssl pkeyutl -verify -pubin -inkey "$ROOT/usr/share/rpi-audio/update-key.pem" -rawin \
+		-in "$OUT/$U-update.json" -sigfile "$OUT/$U-update.json.sig" >/dev/null \
+		|| die "the update signature does not match the key built into the image"
+else
+	log "No UPDATE_SIGNING_KEY: skipping the update files"
+fi
 rm -rf "$IMG_DIR"
 
 log "Compressing"

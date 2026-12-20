@@ -24,15 +24,21 @@ On a fresh image ETA is on and ready, and the other installed endpoints are off;
 
 1. Push this folder to a GitHub repository.
 2. Optional: add the repository **variables** `SSH_AUTHORIZED_KEY` (your public key) and `ENABLED_ENDPOINTS`, and the **secrets** `ADMIN_PASSWORD` and `WEB_PASSWORD`.
-3. Under Actions, run **Build ODE images (Pi 4, Pi 5)**. Pushing a `v*` tag also builds both images and attaches them to a release.
+3. Add the **secret** `UPDATE_SIGNING_KEY`: the Ed25519 private key (PEM) whose public half is `rootfs/usr/share/rpi-audio/update-key.pem`. Releases sign their update files with it, and a release build stops without it.
+4. Push a `v*` tag (or run **Build ODE images (Pi 3, Pi 4, Pi 5)** under Actions): it builds the three images and attaches them, with the update files, to a release.
 
-The job runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated. Ubuntu is only the build host: the image itself is Gentoo, built in a chroot. Every package is compiled for the board's own CPU (`-mcpu=cortex-a72` on the Pi 4, `cortex-a76` on the Pi 5), with no generic binary packages; the compiled packages are cached between runs, and a build that runs out of time continues in a second and third pass. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
+The build has two stages, so a release compiles nothing:
 
-You can also build on any arm64 Linux machine with `sudo ./build.sh`. The environment variables are listed at the top of the script.
+- **Stage 1, packages** (`scripts/build-packages.sh`, workflow **Build ODE packages**): a Gentoo stage3 in a chroot, every package compiled for the board's own CPU (`-mcpu=cortex-a53` on the Pi 3, `cortex-a72` on the Pi 4, `cortex-a76` on the Pi 5; no generic binary packages) plus the real-time kernel. The result is saved as a snapshot, and the compiled packages are kept, both in a pre-release named `packages-<board>` (release files don't expire). It runs only when its inputs change: Portage config, the overlay, the build script or the board's settings (`scripts/packages-key.sh` hashes them). Then only what changed is compiled. A first build from nothing takes longer than one 6-hour GitHub job, so it stops cleanly, stores its packages and continues in a second and third pass.
+- **Stage 2, image** (`scripts/configure.sh`): unpacks the snapshot, installs the control panel from this checkout, sets up users and services, and writes the image and the update files. Minutes. A release whose packages are out of date waits for stage 1 first.
+
+Run **Build ODE packages** by hand with *force* to pick up Gentoo's newest package versions when nothing here changed. Everything runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated; Ubuntu is only the build host. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
+
+You can also build on any arm64 Linux machine with `sudo ./build.sh` (both stages; `STAGE=packages` or `STAGE=image` for one). The environment variables are listed at the top of the script.
 
 ## First boot
 
-1. Flash the image for your board, `ode-rpi4-*.img.xz` (Pi 4) or `ode-rpi5-*.img.xz` (Pi 5), with Raspberry Pi Imager or `xz -dc … | dd`. Each is compiled for its own CPU and has its own real-time kernel; they don't swap between boards.
+1. Flash the image for your board, `ode-rpi3-*.img.xz` (Pi 3), `ode-rpi4-*.img.xz` (Pi 4) or `ode-rpi5-*.img.xz` (Pi 5), with Raspberry Pi Imager or `xz -dc … | dd`. Each is compiled for its own CPU and has its own real-time kernel; they don't swap between boards.
 2. Boot it on wired Ethernet. The settings partition grows to fill the card on first boot.
 3. Log in with `ssh ode@ode.local`. The password is `audio` unless you set one, and you must change it at first login. Root is locked; use `sudo`.
 4. ETA needs no setup: connect the Pi's Ethernet port toward the sender and plug in the DAC. Each time ETA starts, `eta-autoconfig` finds the port (eth0) and the DAC (a USB DAC, then a DAC HAT, else the Pi's own output) with ETA's own `eta-setup` detection and writes `/etc/eta-rx.conf`, so a DAC plugged in later is picked up when ETA restarts. To keep a hand-edited `/etc/eta-rx.conf`, delete its first line (the "automatic config" marker). `eta-setup check` over SSH says what is wrong if it doesn't play.
@@ -43,11 +49,11 @@ At boot the whole system is copied into RAM and the SD card is no longer read. T
 
 | Partition | Contents |
 |---|---|
-| `BOOT` (FAT32, 256 MB) | firmware, kernel, `initramfs8`, `config.txt` |
-| `ODE_SYSTEM` (ext4) | `root.sqfs`: the whole system, compressed (xz) and read-only, plus its checksum |
+| `BOOT` (FAT32, 256 MB) | firmware and `config.txt`; the kernel, `initramfs8`, device trees, overlays and `cmdline.txt` in a slot, `a/` or `b/` (`os_prefix=` in `config.txt` picks it) |
+| `ODE_SYSTEM` (ext4) | `<slot>/root.sqfs`: the whole system, compressed (xz) and read-only, plus its checksum |
 | `ODE_DATA` (ext4) | `persist.tar` (and `persist.tar.old`): your settings; grows to fill the card on first boot |
 
-1. The initramfs copies `root.sqfs` into RAM, checks it against `root.sqfs.sha256`, and unmounts the card. If the Pi doesn't have enough free RAM for the image plus at least 256 MB (or a third of RAM), it runs the image from the card instead and says so on the console.
+1. The initramfs copies the slot's `root.sqfs` (`ode.slot=` on the kernel command line) into RAM, checks it against `root.sqfs.sha256`, and unmounts the card. If the Pi doesn't have enough free RAM for the image plus at least 256 MB (or a third of RAM), it runs the image from the card instead and says so on the console.
 2. It unpacks your saved settings into a RAM layer on top of the image (overlayfs), then starts the system from that.
 3. Everything written while running stays in RAM. `rpi-persist` writes your settings back to `ODE_DATA`: right after a change in the control panel (switches, settings, password), every 10 minutes if anything else changed, and at shutdown. It writes only when something really changed, as one file plus the previous copy.
 
@@ -55,7 +61,7 @@ What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and libre
 
 - `rpi-persist status` shows the boot mode and when settings were last saved; `sudo rpi-persist save` saves now.
 - After changing your SSH password, run `sudo rpi-persist save` (or wait 10 minutes) before pulling the power.
-- `/boot` is not mounted. To edit `config.txt`: `sudo mount /boot`, edit, `sudo umount /boot`.
+- `/boot` is not mounted. To edit `config.txt`: `sudo mount /boot`, edit, `sudo umount /boot`. The running slot's files are in `/boot/a/` or `/boot/b/` (`cat /mnt/rpi-ram/slot`).
 - Kernel command line: `ode.mode=disk` runs the image from the card; `ode.shell` stops in a shell just before the system starts.
 - The image size (and so the RAM it takes) is printed at the end of the build. The Gentoo package tree is left out by default; `KEEP_PORTAGE_TREE=1` keeps it, in RAM.
 
@@ -68,7 +74,7 @@ Nothing loads before you log in: the panel serves only its login page (the termi
 The **Performance** tab has a live monitor (CPU per core with clock speed, temperature, throttling, memory, how much of the RAM system has changed, load, uptime, and the busiest processes with the endpoint each belongs to; it updates every 2 seconds, only while the tab is open) and these settings:
 
 - **CPU governor** (performance, on demand, scheduler-guided, power save) and the **core for network and USB interrupts**: applied at once and at every boot by `rpi-tune`. On a Pi 4 the USB interrupts can't move (they sit behind the PCIe bridge); Ethernet's can.
-- **Cores in use** (core parking, `maxcpus=`) and **reserved cores** (`isolcpus= nohz_full= rcu_nocbs=`, for ETA's busy mode): written to `/boot/cmdline.txt` (only those keys; the old file is kept as `cmdline.txt.bak`), so they need a restart of the Pi. The tab says so and has a Restart button.
+- **Cores in use** (core parking, `maxcpus=`) and **reserved cores** (`isolcpus= nohz_full= rcu_nocbs=`, for ETA's busy mode): written to the running slot's `cmdline.txt` (`/boot/a/` or `/boot/b/`; only those keys; the old file is kept as `cmdline.txt.bak`), so they need a restart of the Pi. The tab says so and has a Restart button.
 - **Affinity**: the cores each endpoint runs on, set on every thread of the service (its OpenRC cgroup) and kept across restarts and respawns. ETA isn't in this list: it places itself.
 - **Monitors**: btop (C++) and htop (C, with a CGROUP column, which on OpenRC is the service, e.g. `openrc.shairport-sync`) in the first release. bottom, nethogs, bandwhich and below are packaged too and return by uncommenting them in the package set (bandwhich and below sit behind `OPTIONAL_MONITORS=1`, as they have no arm64 keyword in Gentoo); the panel only offers what's installed. The two network monitors carry capabilities (`cap_net_raw,cap_net_admin,cap_sys_ptrace,cap_dac_read_search`) instead of running as root, and only the `rpi-netmon` group may run them.
 - **Terminals**: at the top of the tab, a button per monitor opens it right in the browser (xterm.js, served by the Pi itself), on a pseudo-terminal over a WebSocket. Each program gets a tab of its own, like a console: open several, switch between them, and **closing a tab ends that program** on the Pi, as does closing the browser tab or losing the connection (hang-up, then kill). They run as the panel's own unprivileged user, and only those programs, never a shell. Up to 6 at once.
@@ -106,22 +112,36 @@ The **System** tab shows the network as it is now (each port's address, link spe
 
 The panel shows the ODE wordmark (`web/ode-lockup.svg`, `web/ode-icon.svg`) in ETA's colours (indigo, lavender and gold, from [etaaudio/ETA](https://github.com/etaaudio/ETA)); ETA remains the name of the receiver and protocol it ships. `/etc/os-release` names the system ODE (`ID=ode`, `ID_LIKE=gentoo`). The console login screen (`/etc/issue`, with the Pi's IP address) and the SSH welcome (`/etc/motd`) show the ODE wordmark too; `/usr/share/rpi-audio/make-banners.sh` rewrites them if you change the hostname.
 
+## Updates
+
+*System → Updates* in the control panel. With **Check for updates once a day** on (the default), the panel fetches the newest release's manifest for this board, `ode-<board>-update.json`, and its signature. It shows a newer version when there is one. Nothing is downloaded or installed until you click **Install and restart**. With it off, the Pi doesn't contact the update server.
+
+- **Signed.** The manifest is signed with the project's Ed25519 key. The Pi checks the signature against the public key built into it (`/usr/share/rpi-audio/update-key.pem`) before it trusts anything in the manifest, and refuses an unsigned or altered one.
+- **Checksummed.** The manifest lists each file (`root.sqfs`, the system; `boot.tar`, the kernel, firmware and boot files) with its size and SHA-256. Each download is checked against them, and a mismatch stops the update with nothing changed.
+- **A/B slots.** The update is written to the slot that isn't running, `a/` or `b/`, on both `BOOT` and `ODE_SYSTEM`. The running system is never touched, so a failed download or a power cut leaves the Pi as it was. Your settings and the core settings on the kernel command line carry over.
+- **Pi 4 and 5: tried once first.** The Pi restarts into the new slot with the firmware's *tryboot* (`tryboot.txt`, one boot only). `ode-update-commit` makes it the default only once the control panel is up. If it doesn't come up, it restarts back. If the new system hangs, power-cycle the Pi: it starts the old one, and the panel says the update didn't start.
+- **Pi 3:** its firmware has no tryboot, so the update switches `config.txt` to the new slot and restarts. If the new version doesn't start, put the card in a computer and change `os_prefix=` at the end of `config.txt` on the `BOOT` partition back to the other slot (`a/` ↔ `b/`).
+- New accounts that a new version brings are merged into your saved `/etc/passwd`, `group`, `shadow` and `gshadow` at boot.
+- Updates come from `https://github.com/etaaudio/gentoo-rpi4-audio/releases/latest/download/` (`RELEASES_URL` at build time). The repository must be public for Pis to download from it.
+
+Over SSH: `sudo /usr/lib/rpi-audio-web/svcctl update-install` installs the newest version; progress is in `/run/ode-update/status.json`.
+
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
 
 ## Kernel: real-time, built per board
 
-The build compiles its own kernel from Gentoo's `sys-kernel/raspberrypi-sources` (the Raspberry Pi Foundation's tree, `bcm2711_defconfig` for the Pi 4 and `bcm2712_defconfig` for the Pi 5) with:
+The build compiles its own kernel from Gentoo's `sys-kernel/raspberrypi-sources` (the Raspberry Pi Foundation's tree, `bcm2711_defconfig` for the Pi 3 and 4 and `bcm2712_defconfig` for the Pi 5) with:
 
 - `PREEMPT_RT`: fully preemptible, for steady audio latency (in mainline since 6.12, no outside patch). The build stops if the finished config isn't `PREEMPT_RT`.
 - a 1000 Hz tick, and `-mcpu` for the board's CPU.
 
-It's named `<version>-v8-ode-rt` on the Pi 4 and `<version>-2712-ode-rt` on the Pi 5; `uname -a` shows `PREEMPT_RT`, and its config is at `/boot/config-<version>` on the boot partition. Built once and cached by source version and config.
+It's named `<version>-v8-a53-ode-rt` on the Pi 3, `<version>-v8-ode-rt` on the Pi 4 and `<version>-2712-ode-rt` on the Pi 5; `uname -a` shows `PREEMPT_RT`. Built once and cached by source version and config.
 
 Everything else is compiled for the board's CPU too (no generic binary packages); see `config/portage/make.conf`.
 
 ## Time
 
-The Pi 5 has a real time clock, and ODE uses it. The Pi 4 has none: at shutdown `rpi-persist` saves the time with your settings, and at boot the clock starts from there (or from the image's build date, whichever is later); chrony then sets it from the network. Without a network it runs from that saved time.
+The Pi 5 has a real time clock, and ODE uses it. The Pi 3 and 4 have none: at shutdown `rpi-persist` saves the time with your settings, and at boot the clock starts from there (or from the image's build date, whichever is later); chrony then sets it from the network. Without a network it runs from that saved time.
 
 ## One DAC, many endpoints
 
@@ -138,14 +158,17 @@ Per-endpoint options are in `/etc/conf.d/{squeezelite,librespot,tune-bridge}`, `
 ## Layout
 
 ```
-build.sh                    host driver: stage3 → chroot build → boot files → .img.xz
-scripts/chroot-build.sh     runs inside the chroot: sync, emerge, users, services
+build.sh                    host driver: stage 1 (packages, snapshot), stage 2 (image, update files)
+scripts/build-packages.sh   stage 1, in the chroot: sync, compile everything for the CPU, kernel
+scripts/configure.sh        stage 2, in the chroot: control panel, users, services, initramfs
+scripts/packages-key.sh     what stage 1 depends on (same key: nothing to compile)
+scripts/ci-store.sh         the build cache in GitHub releases (packages-<board>)
 config/portage/             make.conf, USE, keywords, licenses, binhost, the @rpi4-audio set
 overlay/                    ::rpi4-audio ebuilds for packages not in ::gentoo
-rootfs/                     files copied into / (chrony config, initramfs, rpi-persist, banners, Sendspin init script)
+rootfs/                     files copied into / (chrony config, initramfs, rpi-persist, update key and commit service, banners)
 web/                        the control panel (server.py, svcctl, page, init script, sudoers)
-boot/                       config.txt and cmdline.txt for the FAT partition (initramfs8 is built)
-.github/workflows/          the image build
+boot/                       config.txt and cmdline.txt for the FAT partition (slots and initramfs8 are built)
+.github/workflows/          build-packages (stage 1, when its inputs change), build-image (releases)
 ```
 
 Notes:

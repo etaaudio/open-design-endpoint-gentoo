@@ -1,7 +1,7 @@
 #!/bin/sh
 # ODE initramfs: copy the whole system into RAM and boot it from there.
 #
-#   ODE_SYSTEM partition  root.sqfs (the read-only system) + root.sqfs.sha256
+#   ODE_SYSTEM partition  <slot>/root.sqfs (the read-only system) + root.sqfs.sha256
 #   ODE_DATA   partition  persist.tar (saved settings: /etc, /var/lib, /home ...)
 #
 # 1. copy root.sqfs into a tmpfs and check its checksum, then let go of the card
@@ -9,6 +9,7 @@
 # 3. root = overlay(lower: squashfs in RAM, upper: tmpfs) -> switch_root
 #
 # Kernel command line: ode.system=LABEL=... ode.data=LABEL=... (defaults below),
+# ode.slot=a|b (which system: the boot partition's slot dir writes it into its cmdline.txt),
 # ode.mode=ram|disk (disk: run the squashfs from the card, still with a RAM
 # overlay), ode.shell (stop in a shell before switching root).
 PATH=/bin
@@ -26,12 +27,13 @@ rescue() {
 	exec /init
 }
 
-SYSTEM=LABEL=ODE_SYSTEM DATA=LABEL=ODE_DATA MODE=ram SHELL_STOP=
+SYSTEM=LABEL=ODE_SYSTEM DATA=LABEL=ODE_DATA MODE=ram SHELL_STOP= SLOT=a
 for arg in $(cat /proc/cmdline); do
 	case $arg in
 	ode.system=*) SYSTEM=${arg#ode.system=} ;;
 	ode.data=*) DATA=${arg#ode.data=} ;;
 	ode.mode=*) MODE=${arg#ode.mode=} ;;
+	ode.slot=a|ode.slot=b) SLOT=${arg#ode.slot=} ;;
 	ode.shell) SHELL_STOP=1 ;;
 	esac
 done
@@ -51,9 +53,10 @@ waitfor() { # $1: LABEL=... -> prints the device once it shows up (10 s)
 sysdev=$(waitfor "$SYSTEM") || rescue "no system partition ($SYSTEM)"
 mkdir -p /ram /system /lower /newroot /data
 mount -t ext4 -o ro,noatime "$sysdev" /system || rescue "cannot mount $sysdev"
-[ -f /system/root.sqfs ] || rescue "root.sqfs is missing on $sysdev"
+SQ=/system/$SLOT/root.sqfs
+[ -f "$SQ" ] || rescue "$SLOT/root.sqfs is missing on $sysdev"
 
-size_kb=$(( $(stat -c %s /system/root.sqfs) / 1024 ))
+size_kb=$(( $(stat -c %s "$SQ") / 1024 ))
 avail_kb=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
 # keep at least 256 MB, or a third of the RAM, free for the system itself
 reserve_kb=$(( avail_kb / 3 )); [ $reserve_kb -lt 262144 ] && reserve_kb=262144
@@ -65,18 +68,19 @@ fi
 mount -t tmpfs -o mode=0755 rpi-ram /ram   # holds root.sqfs and the overlay's upper layer
 if [ "$MODE" = ram ]; then
 	msg "loading the system into RAM ($((size_kb / 1024)) MB)"
-	cp /system/root.sqfs /ram/root.sqfs || rescue "copy into RAM failed"
-	if [ -f /system/root.sqfs.sha256 ]; then
-		want=$(cut -d' ' -f1 /system/root.sqfs.sha256)
+	cp "$SQ" /ram/root.sqfs || rescue "copy into RAM failed"
+	if [ -f "$SQ.sha256" ]; then
+		want=$(cut -d' ' -f1 "$SQ.sha256")
 		have=$(sha256sum /ram/root.sqfs | cut -d' ' -f1)
 		[ "$want" = "$have" ] || rescue "root.sqfs checksum mismatch: the SD card may be damaged"
 	fi
 	umount /system   # from here on the card is not read
 	SQFS=/ram/root.sqfs
 else
-	SQFS=/system/root.sqfs
+	SQFS=$SQ
 fi
 echo "$MODE" > /ram/mode
+echo "$SLOT" > /ram/slot
 mount -t squashfs -o loop,ro "$SQFS" /lower || rescue "cannot mount the squashfs"
 mkdir -p /ram/upper /ram/work
 
@@ -102,6 +106,30 @@ if datadev=$(waitfor "$DATA"); then
 else
 	msg "no data partition ($DATA): settings will not be kept"
 fi
+
+# Saved settings include /etc/passwd, group, shadow and gshadow; after an update the
+# new system may bring accounts (and group members) of its own. Add those, keeping
+# everything the saved copies already have.
+for f in passwd shadow group gshadow; do
+	[ -f "/ram/upper/etc/$f" ] && [ -f "/lower/etc/$f" ] || continue
+	grp=0; case $f in group|gshadow) grp=4 ;; esac   # the members field
+	awk -F: -v OFS=: -v grp=$grp '
+		NR == FNR { line[$1] = $0; order[++n] = $1; next }
+		!($1 in line) { line[$1] = $0; order[++n] = $1; next }
+		grp && $grp != "" {       # a group in both: add members only the new system has
+			nf = split(line[$1], have, ":"); m = have[grp]; split(m, cur, ",")
+			for (i in cur) seen[cur[i]] = 1
+			k = split($grp, add, ",")
+			for (i = 1; i <= k; i++) if (add[i] != "" && !(add[i] in seen)) m = (m == "" ? add[i] : m "," add[i])
+			have[grp] = m; out = have[1]
+			for (i = 2; i <= nf; i++) out = out OFS have[i]
+			line[$1] = out; for (x in seen) delete seen[x]
+		}
+		END { for (i = 1; i <= n; i++) print line[order[i]] }
+	' "/ram/upper/etc/$f" "/lower/etc/$f" > "/ram/upper/etc/$f.new" &&
+		cat "/ram/upper/etc/$f.new" > "/ram/upper/etc/$f"
+	rm -f "/ram/upper/etc/$f.new"
+done
 
 mount -t overlay overlay -o lowerdir=/lower,upperdir=/ram/upper,workdir=/ram/work /newroot ||
 	rescue "cannot mount the overlay"

@@ -1,4 +1,6 @@
-# ODE: Raspberry Pi 4 / Pi 5, Gentoo arm64 audio endpoint
+# ODE: Raspberry Pi 3 / 4 / 5, Gentoo arm64 audio endpoint
+# Kernel, initramfs, device trees, overlays and cmdline.txt live in a slot, a/ or b/
+# (os_prefix, set at the end); an update writes the free slot and switches.
 arm_64bit=1
 # RAM boot: this initramfs copies the system (ODE_SYSTEM/root.sqfs) into RAM
 initramfs initramfs8 followkernel
@@ -16,11 +18,12 @@ dtparam=i2c_arm=on
 #dtoverlay=allo-boss-dac-pcm512x-audio
 #dtoverlay=iqaudio-dacplus
 
+[pi3]
+kernel=kernel8.img
+
 [pi4]
 kernel=kernel8.img
 arm_boost=1
 
 [pi5]
 kernel=kernel_2712.img
-
-[all]

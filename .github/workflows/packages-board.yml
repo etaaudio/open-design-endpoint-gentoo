@@ -1,0 +1,62 @@
+name: Packages for one board (called by build-packages.yml and build-image.yml)
+
+# Stage 1 for one board, only when its inputs changed: scripts/packages-key.sh hashes
+# them, and the stored snapshot records the key it was built from. Up to three passes,
+# for a first build from nothing; a pass continues only if the previous ran out of time.
+on:
+  workflow_call:
+    inputs:
+      board:
+        type: string
+        required: true
+      force:
+        type: boolean
+        default: false
+    outputs:
+      ready:
+        description: "true when a snapshot for the current inputs is stored"
+        value: ${{ jobs.check.outputs.fresh == 'true' || jobs.pass1.outputs.built == 'true' || jobs.pass2.outputs.built == 'true' || jobs.pass3.outputs.built == 'true' }}
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      fresh: ${{ steps.key.outputs.fresh }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with the stored snapshot
+        id: key
+        run: |
+          key=$(sh scripts/packages-key.sh "${{ inputs.board }}")
+          stored=$(./scripts/ci-store.sh key "${{ inputs.board }}")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if [ "$key" = "$stored" ] && [ "${{ inputs.force }}" != true ]; then
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+            echo "Packages for ${{ inputs.board }} are current ($key): nothing to compile."
+          else
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+            echo "Inputs changed (stored: ${stored:-none}, now: $key): building stage 1."
+          fi
+
+  pass1:
+    needs: check
+    if: needs.check.outputs.fresh != 'true'
+    uses: ./.github/workflows/build-pass.yml
+    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 1 }
+  pass2:
+    needs: [check, pass1]
+    if: always() && needs.pass1.outputs.timedout == 'true'
+    uses: ./.github/workflows/build-pass.yml
+    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 2 }
+  pass3:
+    needs: [check, pass2]
+    if: always() && needs.pass2.outputs.timedout == 'true'
+    uses: ./.github/workflows/build-pass.yml
+    with: { board: "${{ inputs.board }}", key: "${{ needs.check.outputs.key }}", pass: 3 }

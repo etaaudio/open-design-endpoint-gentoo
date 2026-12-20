@@ -1,5 +1,8 @@
-name: Build ODE images (Pi 4, Pi 5)
+name: Build ODE images (Pi 3, Pi 4, Pi 5)
 
+# A release: make sure each board's packages are current (usually nothing to do), then
+# assemble each board's image from its stored snapshot in minutes, with the signed
+# update files the Pis download (build.sh, stage 2).
 on:
   workflow_dispatch:
     inputs:
@@ -12,38 +15,86 @@ on:
 permissions:
   contents: write
 
-# One image per board, each compiled for its own CPU (Pi 4: Cortex-A72, Pi 5: A76)
-# with its own real-time kernel. The boards build side by side; see build-board.yml.
 jobs:
-  rpi4:
-    uses: ./.github/workflows/build-board.yml
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rpi3, rpi4, rpi5]
+    uses: ./.github/workflows/packages-board.yml
     with:
-      board: rpi4
-      hostname: ${{ inputs.hostname || 'ode' }}
-    secrets: inherit
-  rpi5:
-    uses: ./.github/workflows/build-board.yml
-    with:
-      board: rpi5
-      hostname: ${{ inputs.hostname || 'ode' }}
-    secrets: inherit
+      board: ${{ matrix.board }}
+
+  image:
+    needs: packages
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rpi3, rpi4, rpi5]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BOARD: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl gnupg xz-utils zstd git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio openssl
+
+      - name: Fetch the stage-1 snapshot
+        run: |
+          # only one built from the current inputs: an older one would ship stale packages
+          key=$(sh scripts/packages-key.sh "$BOARD"); stored=$(./scripts/ci-store.sh key "$BOARD")
+          if [ "$key" != "$stored" ]; then
+            echo "::error::No stage-1 snapshot for the current inputs ($key; stored: ${stored:-none}). See the packages jobs."; exit 1
+          fi
+          ./scripts/ci-store.sh fetch-snapshot "$BOARD"
+
+      - name: Assemble the image
+        env:
+          ODE_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('dev-{0}', github.sha) }}
+          RELEASES_URL: https://github.com/${{ github.repository }}/releases
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          IMAGE_HOSTNAME: ${{ inputs.hostname || 'ode' }}
+          SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
+          ENABLED_ENDPOINTS: ${{ vars.ENABLED_ENDPOINTS }}
+        run: |
+          if [ "${{ startsWith(github.ref, 'refs/tags/') }}" = true ] && [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::The UPDATE_SIGNING_KEY secret is missing: a release needs signed update files."; exit 1
+          fi
+          ODE_VERSION=${ODE_VERSION:0:20}
+          sudo --preserve-env=BOARD,ODE_VERSION,RELEASES_URL,UPDATE_SIGNING_KEY,IMAGE_HOSTNAME,SSH_AUTHORIZED_KEY,ADMIN_PASSWORD,WEB_PASSWORD,ENABLED_ENDPOINTS \
+            STAGE=image bash ./build.sh
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ode-${{ matrix.board }}
+          path: out/*
+          compression-level: 0
 
   release:
-    needs: [rpi4, rpi5]
+    needs: image
     if: always()
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     steps:
-      - name: Which images were made?
-        run: |
-          echo "Pi 4: ${{ needs.rpi4.outputs.built }}   Pi 5: ${{ needs.rpi5.outputs.built }}"
-          if [ "${{ needs.rpi4.outputs.built }}" != true ] && [ "${{ needs.rpi5.outputs.built }}" != true ]; then
-            echo "::error::No image was finished; see the passes' Build logs."; exit 1
-          fi
       - uses: actions/download-artifact@v4
         with:
           pattern: ode-*
           merge-multiple: true
           path: out
+      - name: Which images were made?
+        run: |
+          ls -l out || true
+          ls out/*.img.xz >/dev/null 2>&1 || { echo "::error::No image was finished; see the image jobs."; exit 1; }
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2

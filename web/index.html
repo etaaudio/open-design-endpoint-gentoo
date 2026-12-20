@@ -166,6 +166,30 @@
       </details>
     </section>
 
+    <section class="netnow updsec" aria-label="Updates">
+      <h3 class="group">Updates <span class="tls-state" id="upd-state"></span></h3>
+      <p class="muted">This Pi runs ODE <strong id="upd-current">…</strong>. New versions come from ODE's releases
+        on GitHub. Each one is signed, and the Pi checks the signature and every file's checksum before it
+        installs anything. The current system stays on the card until the new one has started.</p>
+      <label class="field check">
+        <span class="switch"><input type="checkbox" id="upd-auto"><span></span></span>
+        <span class="check-text"><span>Check for updates once a day</span>
+          <small>Only checks and tells you here; nothing installs until you click Install. Off: the Pi
+            doesn't contact the update server at all.</small></span>
+      </label>
+      <p class="status upd-result" id="upd-result" hidden></p>
+      <div class="tls-row">
+        <button type="button" class="secondary" id="upd-check">Check now</button>
+        <span class="muted" id="upd-msg"></span>
+      </div>
+      <div class="upd-avail" id="upd-avail" hidden>
+        <p>ODE <strong id="upd-latest"></strong> is available (<span id="upd-size"></span> download).
+          <a id="upd-notes" target="_blank" rel="noopener">What's new</a></p>
+        <button type="button" id="upd-install">Install and restart</button>
+        <small class="muted">Audio stops while the Pi restarts, about a minute.</small>
+      </div>
+    </section>
+
     <form class="options" id="network-form" novalidate>
       <div class="fields" id="net-fields"></div>
       <footer class="savebar">

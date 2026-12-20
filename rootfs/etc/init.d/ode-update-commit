@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# ODE updates (control panel → System → Updates; web/updates.py).
+# start: after an update, make the new system the default once it is up, or record
+#        that it didn't start (the Pi is then back on the old one).
+# stop:  when an update asked for it, restart into the new system once (tryboot).
+#        The settings were saved before the restart was asked for.
+
+description="Finish ODE updates"
+
+depend() {
+	need localmount
+	after rpi-audio-web
+}
+
+start() {
+	ebegin "Checking for a pending update"
+	# in the background: it waits for the control panel to answer before committing
+	start-stop-daemon --start --background --exec /usr/lib/rpi-audio-web/svcctl -- update-finish
+	eend 0
+}
+
+stop() {
+	if [ -e /run/ode-update/tryboot ]; then
+		ebegin "Restarting into the updated system"
+		/usr/lib/rpi-audio-web/svcctl update-tryboot
+		eend 1 "tryboot restart failed; restarting normally"
+	fi
+	return 0
+}

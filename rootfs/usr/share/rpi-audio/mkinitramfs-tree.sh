@@ -9,7 +9,9 @@ SRC=/usr/share/rpi-audio/initramfs
 KV=$(cat /usr/share/rpi-audio/kernel.release 2>/dev/null || true)
 [ -n "$KV" ] && [ -d "/lib/modules/$KV" ] || { echo "no modules for kernel '$KV' in /lib/modules" >&2; exit 1; }
 
-if grep -q ld-linux-aarch64 /bin/busybox; then   # a dynamic binary names its loader
+# a dynamic binary asks for a program interpreter (static glibc ones still contain the
+# loader's name as a string, so don't grep for that)
+if readelf -l /bin/busybox | grep -q 'program interpreter'; then
 	echo "/bin/busybox is not static (emerge sys-apps/busybox with USE=static)" >&2; exit 1
 fi
 

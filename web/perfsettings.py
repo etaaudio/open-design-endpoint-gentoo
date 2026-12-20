@@ -115,6 +115,24 @@ def cmdline_tokens(clean: dict) -> list[str]:
     return toks
 
 
+def running_slot() -> str:
+    """The boot slot this system started from (a or b), as the initramfs recorded it."""
+    slot = _read(RAM_ROOT / "slot").strip()
+    if slot not in ("a", "b"):
+        slot = next((w.split("=", 1)[1] for w in _read(PROC / "cmdline").split()
+                     if w.startswith("ode.slot=")), "")
+    return slot if slot in ("a", "b") else ""
+
+
+def cmdline_path() -> Path:
+    """The running slot's cmdline.txt (boot/<slot>/), or boot/cmdline.txt on an image
+    without slots. Call with the boot partition mounted."""
+    slot = running_slot()
+    if slot and (ROOT / "boot" / slot / "cmdline.txt").exists():
+        return ROOT / "boot" / slot / "cmdline.txt"
+    return CMDLINE
+
+
 def new_cmdline(text: str, clean: dict) -> str:
     """The boot command line with only our keys replaced; everything else kept as is."""
     words = [w for w in text.split() if w.split("=", 1)[0] not in CMDLINE_KEYS]

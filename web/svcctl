@@ -9,6 +9,11 @@
     svcctl tune                     apply the performance settings (at boot: rpi-tune)
     svcctl tls                      issue the panel's HTTPS certificate again if needed
     svcctl reboot                   restart the Pi (settings are saved first, at shutdown)
+    svcctl update-settings          {"check": true|false} on stdin: look for updates daily
+    svcctl update-install           download, verify and install the newest signed release
+                                    (in the background; progress in /run/ode-update)
+    svcctl update-finish            at boot: settle a pending update (ode-update-commit)
+    svcctl update-tryboot           end of shutdown: restart into the new slot once
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ODE_DATA partition (in the background, so the page doesn't wait).
@@ -31,6 +36,7 @@ import audiosettings  # noqa: E402  (root-owned, next to this file)
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import tlscerts  # noqa: E402
+import updates  # noqa: E402
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
 RUNLEVEL = "default"
@@ -113,6 +119,7 @@ def edit_cmdline(clean):
             raise OSError("can't mount the boot partition")
         mounted_here = True
     try:
+        path = perfsettings.cmdline_path()   # the running slot's (boot/a/ or boot/b/)
         old = path.read_text(encoding="utf-8")
         new = perfsettings.new_cmdline(old, clean)
         if new.split() != old.split():
@@ -205,6 +212,28 @@ def main():
         persist()
         subprocess.Popen(["sh", "-c", "sleep 2; exec reboot"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return
+    if sys.argv[1:] == ["update-settings"]:
+        try:
+            data = json.loads(sys.stdin.read(1024) or "{}")
+            print(json.dumps(updates.write_settings(data)))
+        except (ValueError, updates.UpdateError) as e:
+            sys.exit(str(e))
+        persist()
+        return
+    if sys.argv[1:] == ["update-install"]:   # answer the page now, work in the background
+        updates._status("starting")
+        subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "update-run"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return
+    if sys.argv[1:] == ["update-run"]:
+        return updates.install()
+    if sys.argv[1:] == ["update-finish"]:
+        return updates.finish()
+    if sys.argv[1:] == ["update-tryboot"]:
+        if (updates.RUN / "tryboot").exists():
+            updates.reboot_tryboot()
         return
     if sys.argv[1:2] == ["network-apply"] and set(sys.argv[2:]) <= {"hostname", "ethernet", "wifi"}:
         return network_apply(sys.argv[2:])

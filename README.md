@@ -1,6 +1,6 @@
 # ODE: a free audio player OS for the Raspberry Pi
 
-ODE turns a Raspberry Pi 4 or 5 into a network music player. Put it on an SD card, connect the Pi to your router and your DAC (or speakers), and play to it from your phone or computer. Everything is set up from a web page, so you never need to type a Linux command.
+ODE turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on an SD card, connect the Pi to your router and your DAC (or speakers), and play to it from your phone or computer. Everything is set up from a web page, so you never need to type a Linux command.
 
 ![The ODE control panel](docs/screenshots/airplay.png)
 
@@ -13,7 +13,7 @@ ODE is free and always will be. If you enjoy it, you can [support ODE](https://e
 
 ## What you need
 
-- A Raspberry Pi 4 or Raspberry Pi 5, with its power supply
+- A Raspberry Pi 3, 4 or 5, with its power supply
 - A microSD card, 8 GB or bigger
 - An Ethernet cable to your router
 - A USB DAC or a DAC HAT (or your speakers' USB input)
@@ -22,6 +22,7 @@ ODE is free and always will be. If you enjoy it, you can [support ODE](https://e
 ## Set it up
 
 1. **Download** the image for your Pi from the [Releases page](https://github.com/etaaudio/gentoo-rpi4-audio/releases):
+   - Pi 3: `ode-rpi3-….img.xz`
    - Pi 4: `ode-rpi4-….img.xz`
    - Pi 5: `ode-rpi5-….img.xz`
 
@@ -50,6 +51,7 @@ Each player has its own tab with an on/off switch and its settings. Changes are 
 - **Runs from memory.** ODE copies itself into the Pi's memory when it starts, so it's quiet and doesn't wear out your SD card. Settings you change in the panel are saved to the card right away, so unplugging the Pi is safe.
 - **No browser warnings.** Your Pi can give the panel a secure `https://` address. Under *System → Secure connection* there's a certificate to install once on each device, with step-by-step instructions for iPhone, Mac, Windows, Android and Linux.
 - **One player at a time** can use the DAC. If two fight over it, switch off the one you don't use.
+- **Updates.** Under *System → Updates* the Pi checks once a day for a new version and shows it there; it installs only when you click *Install*. Every update is signed by ODE and checksummed, and the Pi checks both before installing. The old version stays on the card until the new one has started, so a failed update leaves your Pi as it was. You can switch the daily check off.
 - **Renamed the Pi?** If you change its name under *System*, the panel moves to the new name, for example `http://livingroom.local/`.
 
 ## Something not working?

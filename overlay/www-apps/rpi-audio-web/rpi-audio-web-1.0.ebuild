@@ -21,6 +21,7 @@ RDEPEND="
 	${PYTHON_DEPS}
 	acct-user/rpi-audio-web
 	app-admin/sudo
+	dev-libs/openssl
 	sys-apps/openrc
 "
 
@@ -31,7 +32,7 @@ src_install() {
 	doexe "${FILESDIR}"/{server.py,svcctl}
 	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/{server.py,svcctl}
 	insinto /usr/lib/rpi-audio-web
-	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,monitors,tlscerts,webterm}.py
+	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,monitors,tlscerts,updates,webterm}.py
 	keepdir /etc/rpi-audio
 
 	insinto /usr/share/rpi-audio-web

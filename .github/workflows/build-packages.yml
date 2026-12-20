@@ -1,0 +1,41 @@
+name: Build ODE packages (Pi 3, Pi 4, Pi 5)
+
+# Compiles what changed, for each board's own CPU, whenever the package inputs change on
+# main, so that releases (build-image.yml) only assemble. Run it by hand with "force" to
+# pick up Gentoo's latest updates even when nothing here changed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - config/**
+      - overlay/**
+      - scripts/build-packages.sh
+      - scripts/packages-key.sh
+      - build.sh
+      - .github/workflows/build-packages.yml
+      - .github/workflows/packages-board.yml
+      - .github/workflows/build-pass.yml
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if nothing changed (newest Gentoo packages)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: packages
+  cancel-in-progress: false
+
+jobs:
+  board:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rpi3, rpi4, rpi5]
+    uses: ./.github/workflows/packages-board.yml
+    with:
+      board: ${{ matrix.board }}
+      force: ${{ inputs.force || false }}

@@ -39,6 +39,7 @@ import perfsettings  # noqa: E402
 import webterm  # noqa: E402
 import monitors  # noqa: E402
 import tlscerts  # noqa: E402
+import updates  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -248,6 +249,39 @@ def svcctl(*args, stdin=""):
     return result.returncode == 0, result.stdout, (result.stderr or result.stdout).strip()
 
 
+class UpdateCheck:
+    """The last answer from the update server. Checked once a day while the setting is
+    on (and whenever the page asks); nothing is downloaded or installed without a click."""
+    DAILY = 24 * 3600
+
+    def __init__(self):
+        self._lock, self.last = threading.Lock(), None
+
+    def run(self):
+        result = updates.check()
+        with self._lock:
+            self.last = result
+        return result
+
+    def view(self):
+        with self._lock:
+            last = self.last
+        return {**updates.current(), "settings": updates.read_settings(), "last": last, **updates.status()}
+
+    def loop(self):
+        time.sleep(300)              # let the network come up first
+        while True:
+            if updates.read_settings()["check"]:
+                try:
+                    self.run()
+                except Exception as e:   # noqa: BLE001  keep the thread alive
+                    print(f"update check: {e}", file=sys.stderr)
+            time.sleep(self.DAILY)
+
+
+UPDATES = UpdateCheck()
+
+
 def network_view():
     return {"settings": netsettings.read_settings(), "status": netsettings.status(),
             "countries": netsettings.COUNTRIES}
@@ -414,6 +448,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             return self.send(HTTPStatus.OK, network_view())
+        if path == "/api/update":
+            if not self.authed():
+                return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+            return self.send(HTTPStatus.OK, UPDATES.view())
         if path == "/api/term":
             return self.terminal()
         if path in ("/api/performance", "/api/monitor"):
@@ -526,6 +564,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not ok:
                 return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "restart failed")
             return self.send(HTTPStatus.OK, {"ok": True})
+
+        if path == "/api/update":
+            if "check" in data:              # the daily check on or off
+                try:
+                    ok, _, message = svcctl("update-settings", stdin=json.dumps({"check": data["check"]}))
+                except (OSError, subprocess.SubprocessError) as e:
+                    ok, message = False, str(e)
+                if not ok:
+                    return self.error(HTTPStatus.BAD_REQUEST, message or "saving failed")
+            elif data.get("action") == "check":
+                UPDATES.run()
+            elif data.get("action") == "install":
+                try:
+                    ok, _, message = svcctl("update-install")
+                except (OSError, subprocess.SubprocessError) as e:
+                    ok, message = False, str(e)
+                if not ok:
+                    return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "couldn't start the update")
+            else:
+                return self.error(HTTPStatus.BAD_REQUEST, 'send {"check": true|false} or {"action": "check"|"install"}')
+            return self.send(HTTPStatus.OK, UPDATES.view())
 
         if path == "/api/network":
             try:
@@ -703,6 +762,7 @@ def main():
         drop_privileges(args.user)
     print(f"rpi-audio-web on [{args.bind}]:{args.port}" + (f", https {HTTPS_PORT}" if HTTPS_PORT else "")
           + f", {len(Handler.endpoints)} endpoints", file=sys.stderr)
+    threading.Thread(target=UPDATES.loop, daemon=True).start()
     if tls_server:
         threading.Thread(target=tls_server.serve_forever, daemon=True).start()
         threading.Thread(target=tls_upkeep, args=(TLSServer.ctx,), daemon=True).start()

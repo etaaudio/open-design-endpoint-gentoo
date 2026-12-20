@@ -91,7 +91,7 @@ function select(id, focus = false) {
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
   if (id === "performance") { loadPerformance(); loadMonitor(); }
-  else if (id === "system") { loadNetwork(); loadTls(); }
+  else if (id === "system") { loadNetwork(); loadTls(); loadUpdates(); }
   else if (!panels.get(id).built) loadSettings(id);
   // phones: the panel is below the tab list, so bring it into view
   if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
@@ -315,6 +315,79 @@ function buildSystem() {
   panels.set("system", { row, tab, panel });
   panel.querySelector("#password-form").addEventListener("submit", changePassword);
   buildNetwork(panel);
+  panel.querySelector("#upd-auto").addEventListener("change", (ev) => updateAction({ check: ev.target.checked }));
+  panel.querySelector("#upd-check").addEventListener("click", () => updateAction({ action: "check" }, "Checking…"));
+  panel.querySelector("#upd-install").addEventListener("click", installUpdate);
+}
+
+// ------------------------------------------------------------------ updates (System tab)
+let updTimer = null;
+const MB = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
+const UPD_STATE = { starting: "Starting…", checking: "Checking the signature…", downloading: "Downloading",
+  writing: "Writing to the card…", restarting: "Restarting into the new version…" };
+
+function renderUpdates(u) {
+  $("upd-current").textContent = u.version;
+  $("upd-auto").checked = u.settings.check;
+  const last = u.last, prog = u.progress, res = u.result;
+  const r = $("upd-result");
+  r.hidden = !res;
+  if (res) {
+    r.className = `status upd-result ${res.ok ? "" : "bad"}`;
+    r.textContent = res.ok ? `Updated to ${res.version} (from ${res.from}).` : res.message || "The last update didn't finish.";
+  }
+  const running = prog && prog.state in UPD_STATE && Date.now() / 1000 - prog.time < 600;
+  const state = $("upd-state");
+  if (running) {
+    let text = UPD_STATE[prog.state];
+    if (prog.state === "downloading" && prog.total) text += ` ${Math.floor(100 * prog.done / prog.total)} %`;
+    state.textContent = text; state.className = "tls-state on";
+  } else if (last && last.available) {
+    state.textContent = "update available"; state.className = "tls-state off";
+  } else if (last && !last.error) {
+    state.textContent = "up to date"; state.className = "tls-state on";
+  } else { state.textContent = ""; }
+  $("upd-msg").textContent = prog && prog.state === "failed" ? `Update failed: ${prog.message}`
+    : last && last.error ? last.error
+    : last ? `Last checked ${new Date(last.checked * 1000).toLocaleString()}` : "";
+  const avail = $("upd-avail");
+  avail.hidden = !(last && last.available) || running;
+  if (last && last.available) {
+    $("upd-latest").textContent = last.latest;
+    $("upd-size").textContent = MB(last.size);
+    $("upd-notes").href = last.notes || "#";
+    $("upd-notes").hidden = !last.notes;
+  }
+  $("upd-install").disabled = !!running;
+  clearTimeout(updTimer);
+  if (running && prog.state === "restarting") {
+    setTimeout(function wait() { fetch("/api/session").then(() => location.reload(), () => setTimeout(wait, 3000)); }, 25000);
+  } else if (running) {
+    updTimer = setTimeout(loadUpdates, 1500);
+  }
+}
+
+async function loadUpdates() {
+  try { renderUpdates(await api("/api/update")); } catch (e) { $("upd-msg").textContent = e.message; }
+}
+
+async function updateAction(body, busyText) {
+  if (busyText) $("upd-msg").textContent = busyText;
+  $("upd-check").disabled = true;
+  try { renderUpdates(await api("/api/update", body)); } catch (e) { $("upd-msg").textContent = e.message; }
+  $("upd-check").disabled = false;
+}
+
+async function installUpdate() {
+  const btn = $("upd-install");
+  if (btn.dataset.armed !== "1") {       // a second click confirms, no dialog
+    btn.dataset.armed = "1";
+    btn.textContent = "Click again to install and restart";
+    setTimeout(() => { btn.dataset.armed = ""; btn.textContent = "Install and restart"; }, 5000);
+    return;
+  }
+  btn.dataset.armed = ""; btn.textContent = "Install and restart";
+  await updateAction({ action: "install" }, "Starting the update…");
 }
 
 // ------------------------------------------------------------------ Performance tab

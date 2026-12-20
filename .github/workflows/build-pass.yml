@@ -1,36 +1,44 @@
-name: Build pass (called by build-board.yml)
+name: Packages pass (called by packages-board.yml)
 
-# One attempt at one board's image on a fresh runner. Everything is compiled for the
-# board's CPU, which the first time takes longer than one 6 h job; so the build is
-# stopped cleanly before the limit and the packages compiled so far are saved to the
-# cache either way. The next pass restores them and carries on.
+# One attempt at stage 1 (compile and install everything for one board's CPU) on a fresh
+# runner. A first build from nothing takes longer than one 6 h job, so the build is
+# stopped cleanly before the limit and the packages compiled so far are stored either
+# way (scripts/ci-store.sh); the next pass picks them up and carries on. When the stage
+# finishes, the system snapshot that releases are made from is stored too.
 on:
   workflow_call:
     inputs:
       board:
         type: string
         required: true
-      hostname:
+      key:
         type: string
-        default: ode
+        required: true
       pass:
         type: number
         default: 1
     outputs:
       built:
-        description: "true when this pass produced the image"
+        description: "true when this pass finished stage 1 and stored the snapshot"
         value: ${{ jobs.pass.outputs.built }}
       timedout:
         description: "true when it stopped only because time ran out (worth another pass)"
         value: ${{ jobs.pass.outputs.timedout }}
+
+permissions:
+  contents: write
 
 jobs:
   pass:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
     outputs:
-      built: ${{ steps.build.outcome == 'success' }}
+      built: ${{ steps.snapshot.outcome == 'success' }}
       timedout: ${{ steps.build.outputs.rc == '124' || steps.build.outputs.rc == '137' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BOARD: ${{ inputs.board }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,50 +51,45 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            curl gnupg xz-utils git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio
+            curl gnupg xz-utils zstd git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio openssl
 
-      - name: Restore the package cache
+      - name: Fetch the stored packages
+        id: fetch
+        run: |
+          if ./scripts/ci-store.sh fetch-packages "$BOARD"; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      # first time only: packages from before the release store existed
+      - name: Seed from the Actions cache
+        if: steps.fetch.outputs.found != 'true'
         uses: actions/cache/restore@v4
         with:
           path: work/binpkgs
-          key: binpkgs-${{ inputs.board }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass }}
+          key: binpkgs-${{ inputs.board }}-none
           restore-keys: binpkgs-${{ inputs.board }}-
 
-      - name: Build
+      - name: Build stage 1
         id: build
         continue-on-error: true
-        env:
-          BOARD: ${{ inputs.board }}
-          IMAGE_HOSTNAME: ${{ inputs.hostname }}
-          SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
-          ENABLED_ENDPOINTS: ${{ vars.ENABLED_ENDPOINTS }}
-        # stop at 5 h 20 min, leaving time to save the cache (exit 124: out of time)
+        # stop at 5 h 20 min, leaving time to store the packages (exit 124: out of time)
         run: |
           set +e
-          sudo --preserve-env=BOARD,IMAGE_HOSTNAME,SSH_AUTHORIZED_KEY,ADMIN_PASSWORD,WEB_PASSWORD,ENABLED_ENDPOINTS \
-            timeout --kill-after=2m 320m bash ./build.sh
+          sudo --preserve-env=BOARD STAGE=packages timeout --kill-after=2m 320m bash ./build.sh
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          [ "$rc" = 124 ] && echo "::warning::Out of time for this pass; the next pass continues from the cache."
+          [ "$rc" = 124 ] && echo "::warning::Out of time for this pass; the next pass continues from the stored packages."
           exit "$rc"
 
-      - name: Save the package cache
+      - name: Store the packages
         if: always()
         run: |
-          sudo chown -R "$(id -u):$(id -g)" work/binpkgs || true
-          du -sh work/binpkgs || true
+          sudo du -sh work/binpkgs || true
+          ./scripts/ci-store.sh push-packages "$BOARD"
 
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: work/binpkgs
-          key: binpkgs-${{ inputs.board }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass }}
-
-      - uses: actions/upload-artifact@v4
+      - name: Store the snapshot
+        id: snapshot
         if: steps.build.outcome == 'success'
-        with:
-          name: ode-${{ inputs.board }}
-          path: out/*
-          compression-level: 0
+        run: ./scripts/ci-store.sh push-snapshot "$BOARD" "${{ inputs.key }}"
+
+      - name: Fail if stage 1 failed
+        if: steps.build.outcome != 'success'
+        run: exit 1
