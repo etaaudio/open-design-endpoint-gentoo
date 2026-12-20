@@ -36,6 +36,7 @@ import audiosettings  # noqa: E402  (installed next to this file)
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import webterm  # noqa: E402
+import monitors  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -226,7 +227,10 @@ def performance_view(endpoints):
             "governors": [g for g in p.GOVERNORS if not g[0] or not available or g[0] in available],
             "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS, "themes": p.THEMES, "boxes": p.SCREEN_BOXES,
             "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED],
-            "terminals": webterm.available()}
+            "monitors": [{"id": k, "label": m["label"], "lang": m["lang"], "shows": m["shows"],
+                          "net": bool(m.get("net")), "installed": k in installed}
+                         for k, m in monitors.MONITORS.items() for installed in [webterm.available()]],
+            "ttys": monitors.TTYS}
 
 
 def svcctl(*args, stdin=""):

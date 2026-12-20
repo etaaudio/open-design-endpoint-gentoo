@@ -22,14 +22,14 @@ import threading
 import time
 from pathlib import Path
 
+import monitors
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_SESSIONS = 3
 HOME = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web")) / "term-home"
 
-# id -> (label, argv). btop: no config writes, plain sorting by CPU.
-APPS = {
-    "btop": ("btop", ["btop", "--utf-force"]),
-}
+# id -> (label, argv): the monitors in monitors.py, and nothing else
+APPS = {k: (m["label"], m["argv"]) for k, m in monitors.MONITORS.items()}
 
 _sessions = 0
 _lock = threading.Lock()
@@ -45,7 +45,15 @@ def accept_key(key: str) -> str:
 
 def available() -> dict:
     """The apps that are installed: id -> label."""
-    return {k: label for k, (label, argv) in APPS.items() if shutil.which(argv[0])}
+    return monitors.installed(shutil.which)
+
+
+def _prepare_home() -> None:
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    htoprc = HOME / ".config/htop/htoprc"
+    if not htoprc.exists():   # the user's own changes in htop are kept after this
+        htoprc.parent.mkdir(parents=True, exist_ok=True)
+        htoprc.write_text(monitors.HTOPRC, encoding="utf-8")
 
 
 # ------------------------------------------------------------------ framing
@@ -105,7 +113,7 @@ def run(sock, app: str, cols: int = 100, rows: int = 30) -> None:
         _sessions += 1
     pid = fd = None
     try:
-        HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _prepare_home()
         pid, fd = pty.fork()
         if pid == 0:  # child: the program, alone in its own session
             env = {"TERM": "xterm-256color", "HOME": str(HOME), "LANG": "C.UTF-8",

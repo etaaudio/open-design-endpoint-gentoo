@@ -1,0 +1,60 @@
+#!/sbin/openrc-run
+# A system monitor on its own console of the Pi's HDMI screen. Each monitor is a link
+# to this script: rpi-screen.btop, rpi-screen.htop, rpi-screen.bottom, rpi-screen.nethogs,
+# rpi-screen.bandwhich, rpi-screen.below. The control panel's Performance tab picks the
+# console for each (SCREEN_TTY_<monitor> in /etc/rpi-audio/screen.conf, tty7-12) and which
+# one the screen shows (SCREEN_FRONT); none runs unless picked. Alt+F7..F12 switch
+# between them, Alt+F1 back to the login console. They run as nobody; the two network
+# monitors also get the rpi-netmon group, the only one allowed to run them.
+
+MONITOR=${RC_SVCNAME#rpi-screen.}
+case $MONITOR in
+	btop) PROG=btop ;;
+	htop) PROG=htop ;;
+	bottom) PROG=btm ;;
+	nethogs) PROG=nethogs; ARGS=-C; NET=1 ;;
+	bandwhich) PROG=bandwhich; ARGS=--no-resolve; NET=1 ;;
+	below) PROG=below; ARGS=live ;;
+	*) MONITOR= ;;
+esac
+SCREEN_TTY=
+SCREEN_FRONT=
+[ -r /etc/rpi-audio/screen.conf ] && . /etc/rpi-audio/screen.conf
+[ -n "$MONITOR" ] && eval "SCREEN_TTY=\${SCREEN_TTY_${MONITOR}:-}"
+case $SCREEN_TTY in 7|8|9|10|11|12) ;; *) SCREEN_TTY= ;; esac
+BIN=$(command -v "$PROG" 2>/dev/null)
+SWITCH=
+[ -n "$MONITOR" ] && [ "$SCREEN_FRONT" = "$MONITOR" ] && SWITCH=-s
+GROUPS_ARG=--clear-groups
+[ -n "$NET" ] && GROUPS_ARG=--groups=rpi-netmon
+
+description="System monitor $PROG on the HDMI screen"
+command=/usr/bin/openvt
+command_args="-c ${SCREEN_TTY:-0} $SWITCH -f -w -- /usr/bin/setpriv --reuid=nobody --regid=nobody $GROUPS_ARG --reset-env -- /usr/bin/env HOME=/var/lib/rpi-monitor TERM=linux LANG=C.UTF-8 $BIN $ARGS"
+supervisor=supervise-daemon
+respawn_delay=5
+
+depend() {
+	need localmount
+	after rpi-audio-web
+}
+
+start_pre() {
+	if [ -z "$MONITOR" ]; then
+		eerror "start it as rpi-screen.<monitor>, e.g. rpi-screen.htop"; return 1
+	fi
+	if [ -z "$SCREEN_TTY" ]; then
+		eerror "$MONITOR has no console: pick one in the control panel's Performance tab"; return 1
+	fi
+	if [ -z "$BIN" ]; then
+		eerror "$PROG isn't installed"; return 1
+	fi
+	checkpath -d -m 0755 -o root:root /var/lib/rpi-monitor /var/lib/rpi-monitor/.config \
+		/var/lib/rpi-monitor/.config/btop /var/lib/rpi-monitor/.config/htop
+}
+
+stop_post() {
+	# back to the login console if this one was showing
+	[ "$(fgconsole 2>/dev/null)" = "$SCREEN_TTY" ] && chvt 1 2>/dev/null
+	return 0
+}

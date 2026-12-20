@@ -41,8 +41,6 @@ cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
 	https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
 cargo_template media-sound/librespot librespot-0.8.0.ebuild \
 	https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
-cargo_template sys-apps/bootvine bootvine-0.5.0.ebuild \
-	https://codeberg.org/wvhulle/bootvine/archive/v0.5.0.tar.gz bootvine
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)
 log "Writing overlay Manifests"
@@ -56,6 +54,13 @@ emerge --update --deep --newuse --with-bdeps=y --quiet-build @world
 
 log "Installing the kernel, firmware and audio endpoints"
 emerge --noreplace --quiet-build @rpi4-audio
+
+# System monitors to compare (Performance tab: web terminal, HDMI screen). bandwhich and
+# below have no arm64 keyword in ::gentoo, so they're tried on their own; if one doesn't
+# build, the image goes on without it and the panel doesn't offer it.
+for p in net-analyzer/bandwhich sys-process/below; do
+	emerge --noreplace --quiet-build "$p" || log "WARNING: $p did not build on arm64; left out"
+done
 
 log "Installing the Sendspin (Music Assistant) player into /opt/sendspin"
 python3 -m venv /opt/sendspin
@@ -121,12 +126,23 @@ grep -q /etc/rpi-audio/upmpdcli.conf /etc/conf.d/upmpdcli 2>/dev/null ||
 printf '# set at build time; the control panel rewrites it\nhostname="%s"\n' "$IMAGE_HOSTNAME" > /etc/conf.d/hostname
 install -d -m 0755 /etc/wpa_supplicant
 
-# Performance tab: rpi-tune applies its settings after the endpoints start. The
-# screen monitor (btop on tty8, rpi-screen-monitor) stays off until turned on there.
+# Performance tab: rpi-tune applies its settings after the endpoints start.
 rc-update add rpi-tune default
-# bootvine draws the boot's service tree on the HDMI console while the Pi starts
-# (it exits once the boot is done). On by default; the Performance tab turns it off.
-rc-update add bootvine sysinit
+# Monitors on the HDMI screen: one service per program, a link to rpi-screen; none is
+# in a runlevel until the Performance tab gives it a console.
+for m in btop htop bottom nethogs bandwhich below; do
+	ln -sf rpi-screen "/etc/init.d/rpi-screen.$m"
+done
+# The network monitors read traffic: capabilities on the binary instead of root, and only
+# the rpi-netmon group (the panel's user, and the screen's) may run them.
+getent group rpi-netmon >/dev/null || groupadd -r rpi-netmon
+usermod -a -G rpi-netmon rpi-audio-web
+for b in /usr/sbin/nethogs /usr/bin/bandwhich; do
+	[ -x "$b" ] || continue
+	chgrp rpi-netmon "$b"
+	chmod 0750 "$b"
+	setcap 'cap_net_raw,cap_net_admin,cap_sys_ptrace,cap_dac_read_search+ep' "$b"
+done
 
 # web control panel on port 80; its password is flagged as a default until changed
 rc-update add rpi-audio-web default

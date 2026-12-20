@@ -7,7 +7,10 @@ Settings (kept in /etc/rpi-audio/performance.json, applied by svcctl as root):
   isolated      cores reserved for audio: isolcpus= nohz_full= rcu_nocbs=
   irq_core      the core that takes the network's and USB's interrupts
   affinity      per endpoint: the cores its processes may run on
-  screen        btop on the Pi's HDMI screen (tty8): off unless chosen, and how it looks
+  screens       per monitor (monitors.py): the HDMI screen's console it runs on (tty7-12),
+                or none; nothing runs on the screen unless chosen
+  screen_front  the console the screen shows at boot: the login console or a monitor's
+  screen_*      how btop looks on the screen
 
 Kernel command line changes take effect after a restart of the Pi; the rest is
 applied at once and again at boot (the rpi-tune service). Affinity is set on every
@@ -24,12 +27,17 @@ import threading
 import time
 from pathlib import Path
 
+import monitors
+
 ROOT = Path(os.environ.get("AUDIO_WEB_NETROOT", "/"))
 SYS = Path(os.environ.get("AUDIO_WEB_SYS", "/sys"))
 PROC = Path(os.environ.get("AUDIO_WEB_PROC", "/proc"))
 SETTINGS = ROOT / "etc/rpi-audio/performance.json"
 CMDLINE = ROOT / "boot/cmdline.txt"
-BTOP_CONF = ROOT / "var/lib/rpi-monitor/.config/btop/btop.conf"
+MONITOR_HOME = ROOT / "var/lib/rpi-monitor"
+BTOP_CONF = MONITOR_HOME / ".config/btop/btop.conf"
+HTOPRC = MONITOR_HOME / ".config/htop/htoprc"
+SCREEN_CONF = ROOT / "etc/rpi-audio/screen.conf"   # sourced by /etc/init.d/rpi-screen
 CGROUP = SYS / "fs/cgroup"
 RAM_ROOT = Path(os.environ.get("AUDIO_WEB_RAMROOT", "/mnt/rpi-ram"))
 
@@ -46,8 +54,8 @@ SCREEN_BOXES = ["cpu", "mem", "net", "proc"]
 THEMES = [["Default", "Default colours"], ["TTY", "Plain (16 colours)"], ["greyscale", "Greyscale"]]
 
 DEFAULTS = {"governor": "", "cores": 4, "isolated": "", "irq_core": "", "affinity": {},
-            "screen": False, "screen_boxes": "cpu mem net proc", "screen_theme": "Default",
-            "screen_update": 2000, "bootvine": True}
+            "screens": {}, "screen_front": "", "screen_boxes": "cpu mem net proc",
+            "screen_theme": "Default", "screen_update": 2000}
 
 
 class PerfError(ValueError):
@@ -77,6 +85,8 @@ def read_settings() -> dict:
         stored = json.loads(SETTINGS.read_text(encoding="utf-8"))
         if isinstance(stored, dict):
             values.update({k: stored[k] for k in DEFAULTS if k in stored})
+            if stored.get("screen") is True and "screens" not in stored:   # before: btop on tty8
+                values["screens"] = {"btop": "8"}
     except (OSError, ValueError):
         pass
     return values
@@ -109,10 +119,21 @@ def validate(data: dict, endpoint_ids) -> dict:
         if spec not in CORE_SETS or not cpus(spec) <= online:
             raise PerfError(f"Affinity for {eid}: pick cores that are in use")
     clean["affinity"] = {k: v for k, v in aff.items() if v}
-    if not isinstance(clean["bootvine"], bool):
-        raise PerfError("Boot screen: on or off")
-    if not isinstance(clean["screen"], bool):
-        raise PerfError("Screen monitor: on or off")
+    screens = clean["screens"]
+    if not isinstance(screens, dict) or not set(screens) <= set(monitors.MONITORS):
+        raise PerfError("Screen: unknown program")
+    screens = {k: v for k, v in screens.items() if v}
+    for k, tty in screens.items():
+        if tty not in monitors.TTYS:
+            raise PerfError(f"Screen, {monitors.MONITORS[k]['label']}: a console from tty7 to tty12")
+    taken = list(screens.values())
+    for tty in set(taken):
+        if taken.count(tty) > 1:
+            both = " and ".join(monitors.MONITORS[k]["label"] for k, v in screens.items() if v == tty)
+            raise PerfError(f"Screen: {both} are both on tty{tty}; give each its own console")
+    clean["screens"] = screens
+    if clean["screen_front"] and clean["screen_front"] not in screens:
+        raise PerfError("Screen at boot: pick a program that has a console")
     boxes = clean["screen_boxes"].split() if isinstance(clean["screen_boxes"], str) else None
     if not boxes or not set(boxes) <= set(SCREEN_BOXES):
         raise PerfError("Screen monitor: show at least one of CPU, memory, network, processes")
@@ -168,6 +189,17 @@ def write(clean: dict) -> None:
         os.replace(tmp, path)
     atomic(SETTINGS, json.dumps(clean, indent=1) + "\n")
     atomic(BTOP_CONF, btop_conf(clean))
+    if not HTOPRC.exists():
+        atomic(HTOPRC, monitors.HTOPRC)
+    atomic(SCREEN_CONF, screen_conf(clean))
+
+
+def screen_conf(clean: dict) -> str:
+    """Shell variables for /etc/init.d/rpi-screen: SCREEN_TTY_<id>=N, SCREEN_FRONT=<id>."""
+    lines = ["# written by the control panel (rpi-audio-web): monitors on the HDMI screen"]
+    lines += [f"SCREEN_TTY_{k}={v}" for k, v in sorted(clean["screens"].items())]
+    lines.append(f"SCREEN_FRONT={clean['screen_front']}")
+    return "\n".join(lines) + "\n"
 
 
 # ------------------------------------------------------------------ applying (root)

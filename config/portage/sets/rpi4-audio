@@ -41,10 +41,12 @@ sys-apps/iproute2
 sys-firmware/raspberrypi-wifi-ucode
 net-wireless/wpa_supplicant
 net-wireless/wireless-regdb
-# System monitor for the HDMI screen: installed, runs only when turned on in the panel
+# System monitors (Performance tab: web terminal and HDMI screen consoles); each runs
+# only when opened or given a console. bandwhich and below: chroot-build.sh, optional.
 sys-process/btop
-# The boot on the HDMI console as a live tree of services (sysinit; Performance tab)
-sys-apps/bootvine
+sys-process/htop
+sys-process/bottom
+net-analyzer/nethogs
 net-misc/chrony
 app-admin/sysklogd
 # RAM boot: static busybox for the initramfs
