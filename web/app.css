@@ -104,13 +104,10 @@ h1 { font-size: 19px; font-weight: 600; color: var(--accent-soft); letter-spacin
 .tab-row.missing .tab-state { display: none; }   /* the group heading says it */
 .tab-row.missing .dot { background: none; border: 1.5px dashed var(--dot-off); }
 .tab-group { margin: 12px 14px 4px; font-size: 12px; color: var(--muted); }
-:is([data-theme="wireframe"], [data-theme="ode"], [data-theme="studio"]) .tab-group {
-  font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .14em;
-}
 .install-prompt { padding: 28px; max-width: 620px; display: flex; flex-direction: column; gap: 10px; }
 .install-lead { font-size: 16px; }
 .install-prompt .install-btn { align-self: flex-start; }
-.tab-row.system { margin-top: auto; border-top: 1px solid var(--card-edge); border-radius: 0 0 10px 10px; padding-top: 4px; }
+.tab-row.system { margin-top: auto; border-top: 1px solid var(--card-edge); border-radius: 0; padding-top: 4px; }
 .tab-row.system.selected { border-radius: var(--radius-sm); }
 .tab-row.system .dot { background: none; border: 1.5px solid var(--muted); }
 .tab.dirty .tab-label::after { content: " •"; color: var(--accent); }
@@ -190,7 +187,7 @@ h1 { font-size: 19px; font-weight: 600; color: var(--accent-soft); letter-spacin
 .corebars { display: grid; gap: 8px; margin: 18px 0; max-width: 760px; }
 .corebar { display: grid; grid-template-columns: 64px 1fr 52px 84px 72px; align-items: center; gap: 12px; font-size: 13px; }
 .corebar.off { opacity: .45; }
-.bar { height: 10px; border-radius: 5px; background: var(--field); border: 1px solid var(--card-edge); overflow: hidden; }
+.bar { height: 10px; border-radius: 0; background: var(--field); border: 1px solid var(--card-edge); overflow: hidden; }
 .fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-soft)); transition: width .4s; }
 .core-num { text-align: right; font-variant-numeric: tabular-nums; }
 .core-tag { color: var(--accent-soft); font-size: 12px; }
@@ -226,11 +223,11 @@ a.button:hover { border-color: var(--accent-soft); }
 .term-app small { font-size: 12px; line-height: 1.35; }
 .term-box { margin-top: 14px; border: 1px solid var(--card-edge); border-radius: var(--radius-sm); overflow: hidden; background: var(--field); }
 .term-tabs { display: flex; gap: 2px; padding: 6px 6px 0; background: var(--card-2); border-bottom: 1px solid var(--card-edge); overflow-x: auto; }
-.term-tab { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 8px 8px 0 0; cursor: pointer; font-size: 13px; white-space: nowrap; color: var(--muted); }
+.term-tab { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 0; cursor: pointer; font-size: 13px; white-space: nowrap; color: var(--muted); }
 .term-tab.selected { background: var(--field); color: var(--text); }
 .term-tab .term-state { font-size: 11.5px; color: var(--muted); }
 .term-tab.live .dot { background: var(--on); }
-.term-x { border: 0; background: transparent; color: var(--muted); font-size: 17px; line-height: 1; padding: 0 4px; cursor: pointer; border-radius: 4px; }
+.term-x { border: 0; background: transparent; color: var(--muted); font-size: 17px; line-height: 1; padding: 0 4px; cursor: pointer; border-radius: 0; }
 .term-x:hover { color: var(--text); background: var(--card-edge); }
 .term-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; background: var(--card-2); border-bottom: 1px solid var(--card-edge); font-size: 13px; }
 .term-bar button { margin-left: auto; padding: 6px 12px; }
@@ -267,7 +264,7 @@ button.link { background: none; color: var(--muted); padding: 0; font-weight: 40
 button.link:hover { color: var(--accent-soft); }
 
 /* status dots, in tabs and panels */
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot-off); flex: none; }
+.dot { width: 8px; height: 8px; border-radius: 0; background: var(--dot-off); flex: none; }
 .state-active .dot { background: var(--on); box-shadow: 0 0 0 3px color-mix(in srgb, var(--on) 15%, transparent); }
 .state-activating .dot, .state-deactivating .dot, .busy .dot { background: var(--warn); }
 .state-failed .dot { background: var(--bad); }
@@ -277,11 +274,11 @@ button.link:hover { color: var(--accent-soft); }
 .switch.big { width: 52px; height: 28px; }
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
 .switch span {
-  position: absolute; inset: 0; border-radius: 99px; background: var(--switch-off); transition: background .15s;
+  position: absolute; inset: 0; border-radius: 0; background: var(--switch-off); transition: background .15s;
 }
 .switch span::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-  border-radius: 50%; background: var(--accent-soft); transition: transform .15s;
+  border-radius: 0; background: var(--accent-soft); transition: transform .15s;
 }
 .switch.big span::after { width: 22px; height: 22px; }
 .switch input:checked + span { background: var(--accent); }
@@ -357,27 +354,31 @@ button.link:hover { color: var(--accent-soft); }
   --radius: 0px;
   --radius-sm: 0px;
 }
+/* corner ticks: Wireframe and ODE violet */
 :is([data-theme="wireframe"], [data-theme="ode"]) .panel, :is([data-theme="wireframe"], [data-theme="ode"]) .tabs, :is([data-theme="wireframe"], [data-theme="ode"]) .login,
-:is([data-theme="wireframe"], [data-theme="ode"]) .netcard, .theme-card:is(:is([data-theme="wireframe"], [data-theme="ode"]), [data-theme="ode"]) .tp-panel { background: var(--ticks), var(--card); }
+:is([data-theme="wireframe"], [data-theme="ode"]) .netcard, .theme-card:is([data-theme="wireframe"], [data-theme="ode"]) .tp-panel { background: var(--ticks), var(--card); }
 :is([data-theme="wireframe"], [data-theme="ode"]) .tabs { background: var(--ticks), var(--card-2); }
-:is([data-theme="wireframe"], [data-theme="ode"]) .panel-head h2 { font-weight: 400; letter-spacing: .01em; }
-:is([data-theme="wireframe"], [data-theme="ode"]) h1 { font-weight: 400; color: var(--text); }
-:is([data-theme="wireframe"], [data-theme="ode"]) .fields .group, :is([data-theme="wireframe"], [data-theme="ode"]) .netnow .group,
-:is([data-theme="wireframe"], [data-theme="ode"]) .stat-label, :is([data-theme="wireframe"], [data-theme="ode"]) table.top th, :is([data-theme="wireframe"], [data-theme="ode"]) .tab-state,
-.theme-card:is(:is([data-theme="wireframe"], [data-theme="ode"]), [data-theme="ode"]) .tp-label {
-  font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: .14em;
-}
-:is([data-theme="wireframe"], [data-theme="ode"]) .fields .group, :is([data-theme="wireframe"], [data-theme="ode"]) .netnow .group { color: var(--accent); }
-:is([data-theme="wireframe"], [data-theme="ode"]) button:not(.tab), :is([data-theme="wireframe"], [data-theme="ode"]) a.button {
-  font-family: var(--mono); font-size: 12.5px; font-weight: 500; text-transform: uppercase; letter-spacing: .1em;
-  border-radius: 99px;
-}
-:is([data-theme="wireframe"], [data-theme="ode"]) button:not(.secondary):not(.link):not(.term-x):not(.tab) { background: var(--text); color: var(--on-accent); }
-:is([data-theme="wireframe"], [data-theme="ode"]) button.link, :is([data-theme="wireframe"], [data-theme="ode"]) .term-x { text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 14px; }
-:is([data-theme="wireframe"], [data-theme="ode"]) .stat-value, :is([data-theme="wireframe"], [data-theme="ode"]) .core-num { font-family: var(--mono); font-weight: 400; }
-:is([data-theme="wireframe"], [data-theme="ode"]) .tab-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
 
-/* Walnut: warm minimal. Deep brown, cream type, hairlines, monospace numbers. */
+/* one type style for every theme: light headings, small capitalised monospace labels and
+   buttons, monospace numbers. Themes change colours only. Every element is square. */
+.panel-head h2 { font-weight: 400; letter-spacing: .01em; }
+h1 { font-weight: 400; color: var(--text); }
+.fields .group, .netnow .group, .stat-label, table.top th, .tab-state, .tab-group, .theme-card .tp-label {
+  font-family: var(--mono); font-size: 11.5px; font-weight: 400; text-transform: uppercase; letter-spacing: .14em;
+}
+.fields .group, .netnow .group { color: var(--accent); }
+button:not(.tab), a.button {
+  font-family: var(--mono); font-size: 12.5px; font-weight: 500; text-transform: uppercase; letter-spacing: .1em;
+  border-radius: 0;
+}
+button:not(.secondary):not(.link):not(.term-x):not(.tab) { background: var(--text); color: var(--on-accent); }
+button.link, .term-x { text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 14px; }
+.stat-value, .core-num { font-family: var(--mono); font-weight: 400; }
+.tab-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
+/* the small notes beside a heading keep normal type */
+.group .live-note, .group .tls-state { font-family: var(--font); text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* Walnut: warm minimal. Deep brown, cream type, hairlines. */
 [data-theme="walnut"] {
   --bg: #1b130e;
   --card: #241a13;
@@ -398,15 +399,10 @@ button.link:hover { color: var(--accent-soft); }
   --warn: #e3b260;
   --muted: #ad977f;
   --backdrop: radial-gradient(1100px 520px at 10% -10%, rgba(195, 141, 85, .08), transparent 60%);
-  --radius: 8px;
-  --radius-sm: 6px;
+  --radius: 0px;
+  --radius-sm: 0px;
 }
 [data-theme="walnut"] .panel-head, [data-theme="walnut"] .savebar { background: var(--card); }
-[data-theme="walnut"] .panel-head h2 { font-weight: 500; }
-[data-theme="walnut"] .stat-value, [data-theme="walnut"] .core-num, [data-theme="walnut"] table.top td {
-  font-family: var(--mono); font-weight: 400;
-}
-[data-theme="walnut"] .stat-value { font-size: 15px; }
 
 /* Studio: rack gear. Brass rules, a dotted grid, double-ruled panels. */
 [data-theme="studio"] {
@@ -429,21 +425,16 @@ button.link:hover { color: var(--accent-soft); }
   --warn: #e2b24f;
   --muted: #a3927a;
   --backdrop: radial-gradient(rgba(193, 154, 75, .13) 1px, transparent 1.5px) 0 0 / 22px 22px;
-  --radius: 4px;
-  --radius-sm: 3px;
+  --radius: 0px;
+  --radius-sm: 0px;
 }
 [data-theme="studio"] .panel, [data-theme="studio"] .tabs, [data-theme="studio"] .login {
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px color-mix(in srgb, var(--card-edge) 55%, transparent);
 }
-[data-theme="studio"] .fields .group, [data-theme="studio"] .netnow .group, [data-theme="studio"] .stat-label,
-.theme-card[data-theme="studio"] .tp-label {
-  text-transform: uppercase; letter-spacing: .12em; font-size: 12px; font-weight: 600;
-}
-[data-theme="studio"] .stat-value, [data-theme="studio"] .core-num { font-family: var(--mono); }
 
 /* the name in the header, in plain type until ODE has a new logo */
 .wordmark { font-size: 34px; font-weight: 600; letter-spacing: .14em; line-height: 1; color: var(--text); }
-:is([data-theme="wireframe"], [data-theme="ode"]) .wordmark { font-family: var(--mono); font-weight: 500; }
+.wordmark { font-family: var(--mono); font-weight: 500; }
 @media (max-width: 760px) { .wordmark { font-size: 28px; } }
 
 /* System > Appearance: one card per theme, drawn in its own colours */
@@ -463,14 +454,9 @@ button.link:hover { color: var(--accent-soft); }
   box-shadow: inset 2px 0 0 var(--accent); }
 .theme-card .tp-main { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .theme-card .tp-label { font-size: 9px !important; color: var(--accent-soft); }
-.theme-card .tp-bar { height: 5px; background: var(--field); border: 1px solid var(--card-edge); border-radius: 3px; overflow: hidden; }
+.theme-card .tp-bar { height: 5px; background: var(--field); border: 1px solid var(--card-edge); border-radius: 0; overflow: hidden; }
 .theme-card .tp-bar i { display: block; width: 62%; height: 100%; background: var(--accent); }
-.theme-card .tp-btn { align-self: flex-start; width: 38px; height: 10px; border-radius: 99px; background: var(--accent-soft); }
+.theme-card .tp-btn { align-self: flex-start; width: 38px; height: 10px; border-radius: 0; background: var(--accent-soft); }
 .theme-card .tp-name { font-size: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; font-family: var(--font); }
 .theme-card .tp-desc { font-size: 12px; color: var(--muted); line-height: 1.35; text-transform: none; letter-spacing: 0; font-family: var(--font); font-weight: 400; }
 .theme-msg { margin-top: 10px; font-size: 13px; }
-/* the small notes beside a heading keep normal type in the themes that set headings in capitals */
-:is([data-theme="wireframe"], [data-theme="ode"]) .group .live-note, :is([data-theme="wireframe"], [data-theme="ode"]) .group .tls-state,
-[data-theme="studio"] .group .live-note, [data-theme="studio"] .group .tls-state {
-  font-family: var(--font); text-transform: none; letter-spacing: 0; font-weight: 400;
-}
