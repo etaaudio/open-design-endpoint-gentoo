@@ -257,6 +257,9 @@ function buildEndpoint(ep) {
   panel.querySelector(".note").textContent = ep.note || "";
 
   panel.querySelector(".restart").addEventListener("click", () => restart(ep.id));
+  panel.querySelector(".install-name").textContent = ep.name;
+  panel.querySelector(".install-btn").textContent = `Install ${ep.name}`;
+  panel.querySelector(".install-what").textContent = `${ep.desc}.` + (ep.info ? ` ${ep.info}` : "");
 
   const form = panel.querySelector(".options");
   if (!ep.hasSettings) {
@@ -285,6 +288,10 @@ function buildEndpoint(ep) {
   revert.addEventListener("click", () => { setValues(form, panels.get(ep.id).ep.settings); onEdit(); });
   form.addEventListener("submit", (ev) => { ev.preventDefault(); saveSettings(ep.id); });
 
+  // the first endpoint that isn't installed starts the sidebar's second group
+  if (!ep.installed && !document.querySelector(".tab-group")) {
+    $("tabs").append(el("p", { className: "tab-group", textContent: "Not installed" }));
+  }
   const { row, tab, box } = addTab(ep.id, ep.name, panel, true);
   box.addEventListener("change", () => toggle(ep.id, box.checked));
   panels.set(ep.id, { row, tab, box, panel, ep: { ...ep, settings: [] }, onEdit, built: false });
@@ -314,7 +321,7 @@ function applySettings(full) {
 
 async function loadSettings(id) {
   const entry = panels.get(id);
-  if (!entry || !entry.ep || !entry.ep.hasSettings) return;
+  if (!entry || !entry.ep || !entry.ep.hasSettings || !entry.ep.installed) return;
   try {
     const full = await api(`/api/endpoints/${id}`);
     applySettings(full);
@@ -340,6 +347,10 @@ function updateEndpoint(ep) {
 
   box.checked = ep.enabled;
   box.disabled = !ep.installed;
+  box.closest(".switch").hidden = !ep.installed;
+  panel.querySelector(".install-prompt").hidden = ep.installed;
+  panel.querySelector(".options").hidden = !ep.installed;
+  panel.querySelector(".restart").hidden = !ep.installed;
   panel.querySelector(".restart").disabled = ep.state !== "active" && ep.state !== "failed";
   let text = STATE_TEXT[ep.state] || ep.state;
   if (ep.state === "active" && !ep.enabled) text += " (off at next boot)";

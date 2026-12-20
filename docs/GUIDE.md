@@ -4,7 +4,7 @@ The technical guide: how ODE is built, how it runs, and every setting. New to Li
 
 ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3, 4 and 5, built on Gentoo. This project builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
 
-**First release: ETA and AirPlay**, with btop and htop as system monitors. The other endpoints below are packaged and ready, and return by uncommenting their lines in `config/portage/sets/rpi4-audio`. The control panel shows only what's installed.
+**First release: ETA and AirPlay**, with btop and htop as system monitors. The other endpoints below are packaged and ready, and return by uncommenting their lines in `config/portage/sets/rpi4-audio`. The control panel lists every endpoint; the ones not on the image are shown as not installed, with an install prompt (installing add-ons from the panel comes in a later release).
 
 | Tile | Package | OpenRC service | Source |
 |---|---|---|---|

@@ -101,6 +101,15 @@ h1 { font-size: 19px; font-weight: 600; color: var(--accent-soft); letter-spacin
 .tab-state { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.3; }
 .state-failed .tab-state { color: var(--bad); }
 .tab-row.missing .tab-text { opacity: .55; }
+.tab-row.missing .tab-state { display: none; }   /* the group heading says it */
+.tab-row.missing .dot { background: none; border: 1.5px dashed var(--dot-off); }
+.tab-group { margin: 12px 14px 4px; font-size: 12px; color: var(--muted); }
+:is([data-theme="wireframe"], [data-theme="ode"], [data-theme="studio"]) .tab-group {
+  font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .14em;
+}
+.install-prompt { padding: 28px; max-width: 620px; display: flex; flex-direction: column; gap: 10px; }
+.install-lead { font-size: 16px; }
+.install-prompt .install-btn { align-self: flex-start; }
 .tab-row.system { margin-top: auto; border-top: 1px solid var(--card-edge); border-radius: 0 0 10px 10px; padding-top: 4px; }
 .tab-row.system.selected { border-radius: var(--radius-sm); }
 .tab-row.system .dot { background: none; border: 1.5px solid var(--muted); }

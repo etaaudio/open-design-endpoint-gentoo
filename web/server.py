@@ -79,12 +79,14 @@ INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
 
 
 def load_endpoints():
-    """The endpoints this image has: each needs all its services' init scripts.
-    (Without an init.d at all, e.g. a development copy, list everything.)"""
-    endpoints = json.loads((SHARE / "endpoints.json").read_text(encoding="utf-8"))
-    if not INITD.is_dir():
-        return endpoints
-    return [e for e in endpoints if all((INITD / s).exists() for s in e["services"])]
+    """Every endpoint ODE knows. The panel lists them all; the ones this Pi doesn't have
+    are shown as not installed, with an install prompt."""
+    return json.loads((SHARE / "endpoints.json").read_text(encoding="utf-8"))
+
+
+def is_installed(e) -> bool:
+    """An endpoint is installed when all its services' init scripts are."""
+    return all((INITD / s).exists() for s in e["services"])
 
 
 # ------------------------------------------------------------------ passwords
@@ -210,7 +212,9 @@ def endpoint_view(endpoints, with_settings=()):
     """State of every endpoint. Settings are read only for the ids in with_settings:
     the page asks for an endpoint's settings when its tab is opened or it's switched on."""
     view = []
-    for e in endpoints:
+    for e in sorted(endpoints, key=lambda e: not is_installed(e)):   # installed first
+        state = service_state(e["services"][0]) if is_installed(e) else \
+            {"installed": False, "enabled": False, "state": "missing"}
         item = {
             "id": e["id"],
             "name": e["name"],
@@ -218,9 +222,9 @@ def endpoint_view(endpoints, with_settings=()):
             "note": e.get("note"),
             "info": e.get("info"),
             "hasSettings": bool(e.get("settings")),
-            **service_state(e["services"][0]),
+            **state,
         }
-        if e["id"] in with_settings:
+        if e["id"] in with_settings and state["installed"]:
             values = audiosettings.read_values(e)
             item["settings"] = [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])]
         view.append(item)
@@ -230,7 +234,7 @@ def endpoint_view(endpoints, with_settings=()):
 def one_endpoint(endpoints, eid):
     """One endpoint with its settings, and the sound devices its menus offer."""
     item = next(v for v in endpoint_view([e for e in endpoints if e["id"] == eid], (eid,)))
-    if any(s["type"] == "device" for s in item["settings"]):
+    if any(s["type"] == "device" for s in item.get("settings", [])):
         item["devices"] = audiosettings.output_devices()
     return item
 
@@ -247,7 +251,8 @@ def performance_view(endpoints):
     return {"settings": p.read_settings(), "rebootNeeded": p.reboot_needed(),
             "governors": [g for g in p.GOVERNORS if not g[0] or not available or g[0] in available],
             "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS,
-            "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED],
+            "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints
+                          if e["id"] not in p.SELF_PINNED and is_installed(e)],
             "monitors": [{"id": k, "label": m["label"], "lang": m["lang"], "shows": m["shows"],
                           "net": bool(m.get("net")), "installed": k in installed}
                          for installed in [webterm.available()]
@@ -633,6 +638,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             endpoint = next((e for e in self.endpoints if e["id"] == m.group(1)), None)
             if endpoint is None:
                 return self.error(HTTPStatus.NOT_FOUND, "no such endpoint")
+            if not is_installed(endpoint):
+                return self.error(HTTPStatus.CONFLICT, f"{endpoint['name']} isn't installed on this Pi")
             try:
                 audiosettings.validate(endpoint, data)  # early, friendly check; svcctl checks again
                 ok, message = change(endpoint["id"], "set", json.dumps(data))
@@ -647,8 +654,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         m = ENDPOINT_ID.match(path)
         if m:
             eid = m.group(1)
-            if eid not in {e["id"] for e in self.endpoints}:
+            endpoint = next((e for e in self.endpoints if e["id"] == eid), None)
+            if endpoint is None:
                 return self.error(HTTPStatus.NOT_FOUND, "no such endpoint")
+            if not is_installed(endpoint):
+                return self.error(HTTPStatus.CONFLICT, f"{endpoint['name']} isn't installed on this Pi")
             if data.get("action") == "restart":
                 action = "restart"
             elif isinstance(data.get("enabled"), bool):
