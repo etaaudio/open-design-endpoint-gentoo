@@ -33,6 +33,8 @@
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image; it then sits in RAM too (default: 0)
 #   DATA_MB              initial size of the ODE_DATA settings partition; it grows on first boot (default: 64)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
+#   ADDONS               add-on modules to build from the stage-1 packages: all (default), none,
+#                        or ids from addons/catalog (scripts/build-addons.sh, docs/ADDONS.md)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -207,6 +209,11 @@ if [ "$STAGE" = image ]; then
 	copy_panel
 	copy_rootfs
 fi
+# add-ons are emerged on top of the finished system, which no longer has the Gentoo tree
+# (configure.sh drops it): keep a hard-linked copy (no extra space) for scripts/build-addons.sh
+rm -rf "$WORK/addon-tree"
+[ "${ADDONS:-all}" = none ] || [ ! -d "$ROOT/var/db/repos/gentoo/profiles" ] ||
+	cp -al "$ROOT/var/db/repos/gentoo" "$WORK/addon-tree"
 log "Setting the system up (chroot)"
 in_chroot configure.sh
 
@@ -324,6 +331,14 @@ if [ -n "$UPDATE_SIGNING_KEY" ]; then
 else
 	log "No UPDATE_SIGNING_KEY: skipping the update files"
 fi
+
+# ---------------------------------------------------------------- add-on modules
+# Every player but ETA, one squashfs each, listed in the signed ode-$BOARD-addons.json
+log "Building the add-on modules"
+ROOT=$ROOT WORK=$WORK OUT=$OUT BOARD=$BOARD ODE_VERSION=$ODE_VERSION RELEASES_URL=$RELEASES_URL \
+	UPDATE_SIGNING_KEY=$UPDATE_SIGNING_KEY JOBS=$JOBS ADDONS=${ADDONS:-all} \
+	bash "$HERE/scripts/build-addons.sh"
+rm -rf "$WORK/addon-tree"
 rm -rf "$IMG_DIR"
 
 log "Compressing"
