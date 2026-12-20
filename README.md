@@ -69,7 +69,6 @@ Each one installs from the side menu, signed and checksummed like ODE's updates,
 - **No browser warnings.** Your Pi can give the panel a secure `https://` address. Under *System → Secure connection* there's a certificate to install once on each device, with step-by-step instructions for iPhone, Mac, Windows, Android and Linux.
 - **One player at a time** can use the DAC. If two fight over it, switch off the one you don't use.
 - **Updates.** Under *System → Updates* the Pi checks once a day for a new version and shows it there; it installs only when you click *Install*. Every update is signed by ODE and checksummed, and the Pi checks both before installing. The old version stays on the card until the new one has started, so a failed update leaves your Pi as it was. You can switch the daily check off.
-- **Other kernels** (Pi 4 and 5). Under *System → Kernel* you can switch from ODE's standard real-time kernel to one with the BORE scheduler, or one with fully tickless audio cores. It installs like an update and needs a restart. If the new kernel doesn't start, the Pi goes back to the one it had.
 - **Renamed the Pi?** If you change its name under *System*, the panel moves to the new name, for example `http://livingroom.local/`.
 
 ## Something not working?

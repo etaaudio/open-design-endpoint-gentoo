@@ -9,6 +9,8 @@
 
   function build(box) {
     const sec = document.createElement("section");
+    sec.id = "kern-section";
+    sec.hidden = true;                 // shown once this release offers another kernel
     sec.className = "netnow updsec";
     sec.setAttribute("aria-label", "Kernel");
     sec.innerHTML = `
@@ -43,6 +45,10 @@
     const prog = k.progress;
     const running = prog && prog.state in UPD_STATE && Date.now() / 1000 - prog.time < 600;
     const names = Object.keys(k.available || {});
+    // Only when this release offers a kernel besides the standard one (or this Pi already
+    // runs another, so it can go back): the first releases ship the standard kernel only
+    $("kern-section").hidden = !(names.some((n) => n !== "standard")
+      || (k.choice && k.choice !== "standard") || res || running);
     $("kern-pick").hidden = !names.length || running;
     $("kern-msg").textContent = !k.supported ? "Other kernels need a Raspberry Pi 4 or 5."
       : prog && prog.state === "failed" ? `Kernel change failed: ${prog.message}`

@@ -50,12 +50,21 @@ kernel_choice() {   # <name> <extra scripts/config args> <CONFIG_ that must be =
 	tar -C / -cpf "$cache" "boot/kernels/$name" "lib/modules/$krel"
 	echo "  kernel choice $name: $krel"
 }
-if [ "$BOARD" = rpi4 ] || [ "$BOARD" = rpi5 ]; then
-	log "Building the kernel choices (bore, lowlatency)"
-	kernel_choice bore '-e SCHED_BORE' CONFIG_SCHED_BORE=y "$BORE_URL" \
-		|| log "WARNING: the bore kernel did not build (does BORE's 6.18 patch still apply?); left out"
-	kernel_choice lowlatency '-d HZ_PERIODIC -d NO_HZ_IDLE -e NO_HZ_FULL -e RCU_NOCB_CPU' \
-		'CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y' \
-		|| log "WARNING: the lowlatency kernel did not build; left out"
+# KERNEL_CHOICES (build.d/kernel.sh): which to build, e.g. "bore lowlatency". Empty, the
+# default for now: images ship the standard kernel only, and System → Kernel stays hidden.
+if [ -z "${KERNEL_CHOICES:-}" ]; then
+	log "No kernel choices (KERNEL_CHOICES is empty): the standard kernel only"
+elif [ "$BOARD" = rpi4 ] || [ "$BOARD" = rpi5 ]; then
+	log "Building the kernel choices ($KERNEL_CHOICES)"
+	for choice in $KERNEL_CHOICES; do
+		case $choice in
+			bore) kernel_choice bore '-e SCHED_BORE' CONFIG_SCHED_BORE=y "$BORE_URL" \
+				|| log "WARNING: the bore kernel did not build (does BORE's 6.18 patch still apply?); left out" ;;
+			lowlatency) kernel_choice lowlatency '-d HZ_PERIODIC -d NO_HZ_IDLE -e NO_HZ_FULL -e RCU_NOCB_CPU' \
+				'CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y' \
+				|| log "WARNING: the lowlatency kernel did not build; left out" ;;
+			*) log "WARNING: unknown kernel choice $choice; left out" ;;
+		esac
+	done
 	cd /
 fi
