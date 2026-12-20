@@ -5,5 +5,5 @@ if [ -n "${ODE_DISTCC:-}" ] && [ -x /usr/bin/distcc ]; then
 	PATH=${PATH#/usr/lib/distcc/bin:}
 	emerge --unmerge --quiet sys-devel/distcc acct-user/distcc acct-group/distcc >/dev/null 2>&1 || true
 	sed -i '/^distcc:/d' /etc/passwd /etc/shadow /etc/group /etc/gshadow 2>/dev/null || true
-	rm -rf /var/tmp/.distcc
+	rm -rf /var/tmp/.distcc /usr/lib/distcc   # with the links distcc.pre.sh made
 fi
