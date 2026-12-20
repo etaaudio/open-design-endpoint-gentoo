@@ -17,3 +17,5 @@ net-analyzer/nethogs ~arm64
 # no arm64 keyword in ::gentoo: tried, and left out if they don't build
 net-analyzer/bandwhich **
 sys-process/below **
+# AirPlay (shairport-sync) config parser: only ~arm64 in Gentoo
+dev-libs/libconfig ~arm64
