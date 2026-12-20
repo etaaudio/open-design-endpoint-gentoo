@@ -1,0 +1,15 @@
+# Run-time tools the control panel (svcctl, updates.py, tlscerts.py), rpi-persist and the
+# init scripts call. Most come with Gentoo's @system; they're named here because
+# scripts/lean-root.sh keeps only what the base runs (@rpi4-audio and this set, @system
+# without its toolchain), docs/LEAN.md.
+dev-libs/openssl
+app-misc/ca-certificates
+app-arch/tar
+app-arch/zstd
+app-arch/xz-utils
+app-arch/gzip
+sys-apps/util-linux
+sys-apps/coreutils
+sys-apps/kmod
+sys-apps/shadow
+sys-libs/timezone-data

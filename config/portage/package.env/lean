@@ -1,0 +1,11 @@
+# Per-package build settings (files in env/). packages.d/addon-sets.sh rebuilds a package
+# whose installed copy was built at another -O level, so a change here takes effect.
+#
+# -O3 for the audio DSP: resamplers (SoX and libsamplerate: AirPlay, Lyrion, MPD, alsa
+# plug), ALSA's library (format conversion and mixing in its plugins) and FLAC decoding.
+# No LTO: these are shared libraries called through their public API, so LTO gains
+# little, and it is the usual source of subtle miscompiles.
+media-libs/soxr o3-dsp.conf
+media-libs/libsamplerate o3-dsp.conf
+media-libs/alsa-lib o3-dsp.conf
+media-libs/flac o3-dsp.conf

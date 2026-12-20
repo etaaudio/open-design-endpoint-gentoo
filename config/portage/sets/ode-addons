@@ -1,0 +1,11 @@
+# Every add-on, for stage 1: scripts/packages.d/addon-sets.sh compiles each set on its own
+# into binary packages (one that fails leaves only itself out), and build-addons.sh makes
+# the modules from them. One line per sets/ode-addon-<endpoint id>.
+@ode-addon-roon
+@ode-addon-lyrion
+@ode-addon-music-assistant
+@ode-addon-airplay
+@ode-addon-spotify
+@ode-addon-hqplayer
+@ode-addon-tune
+@ode-addon-upnp
