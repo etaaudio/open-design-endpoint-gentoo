@@ -10,6 +10,11 @@
 #                   (scripts/configure.sh), then write the SD card image and the update
 #                   files. Minutes.
 #   STAGE=all       both, without saving a snapshot (the default, for a local build).
+#   STAGE=kernel    stage3 -> only the kernel, into $WORK/binpkgs/kernel (CI compiles it on
+#                   a second runner while the first compiles the packages).
+#   STAGE=preflight stage3 -> dry run (scripts/preflight.sh): every set resolves (masks,
+#                   keywords, licences, Manifests), the overlay installs, nothing compiles.
+#                   Minutes; CI runs it before the long compile.
 #
 # Run as root on an arm64 Linux host (GitHub's ubuntu-24.04-arm runner, a Pi 5, an
 # Ampere box...). An x86_64 host works too if qemu-user-static is registered with
@@ -33,6 +38,13 @@
 #   KEEP_PORTAGE_TREE    1 keeps /var/db/repos/gentoo in the image; it then sits in RAM too (default: 0)
 #   DATA_MB              initial size of the ODE_DATA settings partition; it grows on first boot (default: 64)
 #   GENTOO_MIRROR        default: https://distfiles.gentoo.org
+#   ODE_STAGE3           stage3 to start from, as a path under the mirror's arm64 autobuilds
+#                        (default: the latest)
+#   ODE_TREE             Gentoo tree to build with: a commit of github.com/gentoo-mirror/gentoo,
+#                        signature checked (default: today's emerge-webrsync snapshot)
+#                        Stage 1 writes the two it used to $WORK/pin.txt; CI keeps them, so
+#                        a later build compiles only what changed here, not Gentoo's updates.
+#   KERNEL_WAIT          minutes to wait for a kernel compiled by a parallel job (CI)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -77,7 +89,7 @@ SNAPSHOT=${SNAPSHOT:-$WORK/rootfs-$BOARD.tar.zst}
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
-case $STAGE in packages|image|all) ;; *) die "STAGE must be packages, image or all" ;; esac
+case $STAGE in packages|image|all|kernel|preflight) ;; *) die "STAGE must be packages, image, all, kernel or preflight" ;; esac
 [ "$(id -u)" = 0 ] || die "run as root (the chroot and file ownership need it)"
 for t in curl gpg xz zstd tar git sfdisk mkfs.vfat mkfs.ext4 mcopy truncate od mksquashfs cpio gzip openssl sha256sum; do
 	command -v "$t" >/dev/null || die "missing host tool: $t"
@@ -102,6 +114,7 @@ bind() { mkdir -p "$2"; mount --rbind "$1" "$2"; mount --make-rslave "$2"; MOUNT
 # chroot "$ROOT" <script>: run one of scripts/ inside the build root
 in_chroot() {
 	install -m 0755 "$HERE/scripts/$1" "$ROOT/root/$1"
+	install -m 0755 "$HERE/scripts/build-kernel.sh" "$ROOT/root/build-kernel.sh"
 	cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
 	mkdir -p "$ROOT/proc"; mount -t proc proc "$ROOT/proc"; MOUNTS+=("$ROOT/proc")
 	bind /sys "$ROOT/sys"
@@ -118,9 +131,10 @@ in_chroot() {
 		UPDATE_URL="$RELEASES_URL/latest/download" \
 		BOARD="$BOARD" BOARD_NAME="$BOARD_NAME" MCPU="$MCPU" DEFCONFIG="$DEFCONFIG" \
 		KIMG="$KIMG" KLOCAL="$KLOCAL" DTB="$DTB" \
+		KERNEL_WAIT="${KERNEL_WAIT:-0}" KERNEL_ONLY="${KERNEL_ONLY:-0}" \
 		/bin/bash "/root/$1"
 	cleanup; MOUNTS=()
-	rm -f "$ROOT/root/$1" "$ROOT/etc/resolv.conf"
+	rm -f "$ROOT/root/$1" "$ROOT/root/build-kernel.sh" "$ROOT/etc/resolv.conf"
 }
 
 # files that go into the root (units are enabled in the chroot). tar, not cp: the
@@ -143,13 +157,17 @@ copy_panel() {
 
 # ================================================================ stage 1: packages
 if [ "$STAGE" != image ]; then
-	if [ ! -e "$ROOT/.stage3-openrc-done" ]; then
-		log "Fetching the latest arm64 OpenRC stage3"
-		base=$MIRROR/releases/arm64/autobuilds
-		path=$(curl -fsSL "$base/latest-stage3-arm64-openrc.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-openrc-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
-		[ -n "$path" ] || die "could not find the latest stage3"
-		curl -fL --retry 3 -o "$WORK/stage3.tar.xz" "$base/$path"
-		curl -fL --retry 3 -o "$WORK/stage3.tar.xz.asc" "$base/$path.asc"
+	log "Build host: $(nproc) CPUs, $(free -g | awk '/^Mem:/ {print $2}') GB RAM, $(df -h --output=avail "$WORK" | tail -n1 | tr -d ' ') free in $WORK"
+	base=$MIRROR/releases/arm64/autobuilds
+	stage3=${ODE_STAGE3:-}
+	if [ -z "$stage3" ]; then
+		stage3=$(curl -fsSL "$base/latest-stage3-arm64-openrc.txt" | grep -m1 -E '^[0-9TZ]+/stage3-arm64-openrc-[0-9TZ]+\.tar\.xz' | cut -d' ' -f1)
+		[ -n "$stage3" ] || die "could not find the latest stage3"
+	fi
+	if [ "$(cat "$ROOT/.stage3-openrc-done" 2>/dev/null)" != "$stage3" ]; then
+		log "Fetching the arm64 OpenRC stage3 ($stage3)"
+		curl -fL --retry 3 -o "$WORK/stage3.tar.xz" "$base/$stage3"
+		curl -fL --retry 3 -o "$WORK/stage3.tar.xz.asc" "$base/$stage3.asc"
 
 		log "Verifying the stage3 signature (Gentoo release key via WKD)"
 		export GNUPGHOME=$WORK/gnupg
@@ -160,15 +178,41 @@ if [ "$STAGE" != image ]; then
 
 		rm -rf "$ROOT"; mkdir -p "$ROOT"
 		tar xpf "$WORK/stage3.tar.xz" --xattrs-include='*.*' --numeric-owner -C "$ROOT"
-		touch "$ROOT/.stage3-openrc-done"
+		rm -f "$WORK/stage3.tar.xz"
+		echo "$stage3" > "$ROOT/.stage3-openrc-done"
 	fi
+
+	# The Gentoo tree at a fixed commit of Gentoo's git mirror, its signature checked
+	# against the repository key (WKD), instead of whatever today's snapshot is.
+	if [ -n "${ODE_TREE:-}" ]; then
+		log "Fetching the Gentoo tree at $ODE_TREE"
+		G=$WORK/gentoo.git
+		[ -d "$G" ] || git init -q --bare "$G"
+		git -C "$G" fetch -q --depth 1 https://github.com/gentoo-mirror/gentoo "$ODE_TREE"
+		export GNUPGHOME=$WORK/gnupg
+		mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
+		gpg --batch --auto-key-locate=clear,nodefault,wkd --locate-keys repomirrorci@gentoo.org >/dev/null
+		v=$(git -C "$G" verify-commit "$ODE_TREE" 2>&1 || true)
+		grep -q 'Good signature' <<<"$v" \
+			|| die "the Gentoo tree commit $ODE_TREE is not signed by Gentoo's repository key: $v"
+		unset GNUPGHOME
+		rm -rf "$ROOT/var/db/repos/gentoo"; mkdir -p "$ROOT/var/db/repos/gentoo"
+		git -C "$G" --work-tree="$ROOT/var/db/repos/gentoo" checkout -q -f "$ODE_TREE" -- .
+		git -C "$G" log -1 --format='%H (%cd)' --date=iso-strict "$ODE_TREE" > "$ROOT/var/db/repos/gentoo/.ode-tree"
+		tree=$ODE_TREE
+	else
+		rm -f "$ROOT/var/db/repos/gentoo/.ode-tree"
+		tree=$(git ls-remote https://github.com/gentoo-mirror/gentoo refs/heads/master | cut -f1)
+	fi
+	# what this build started from, for CI to keep (see ODE_TREE). Without a pinned tree
+	# it names the mirror's head now, close to (not exactly) today's snapshot.
+	printf 'stage3=%s\ntree=%s\n' "$stage3" "$tree" > "$WORK/pin.txt"
 
 	log "Installing Portage configuration and overlays"
 	cp -a "$HERE/config/portage/." "$ROOT/etc/portage/"
-	sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l${JOBS}\"/" "$ROOT/etc/portage/make.conf"
+	sed -i "s/^MAKEOPTS=.*/MAKEOPTS=\"-j${JOBS} -l$((JOBS + 1))\"/" "$ROOT/etc/portage/make.conf"
 	# compile for this board's CPU (make.conf is written for the Pi 4's Cortex-A72)
 	sed -i "s/cortex-a72/${MCPU}/g; s/^# Raspberry Pi 4 (Cortex-A72)/# ${BOARD_NAME} (${MCPU})/" "$ROOT/etc/portage/make.conf"
-
 	rm -rf "$ROOT/var/db/repos/rpi4-audio"
 	mkdir -p "$ROOT/var/db/repos"
 	cp -a "$HERE/overlay" "$ROOT/var/db/repos/rpi4-audio"
@@ -179,9 +223,61 @@ if [ "$STAGE" != image ]; then
 	git clone -q --depth 1 --branch "v$ETA_VERSION" https://github.com/etaaudio/ETA "$WORK/eta-src"
 	cp -a "$WORK/eta-src/packaging/gentoo" "$ROOT/var/db/repos/eta"
 
+	# Stored packages are used whenever version and USE match, so an overlay package
+	# edited without a revision bump would come back from the cache unchanged. Compare
+	# each overlay package's files with the last finished stage 1's, and compile the
+	# changed ones again.
+	SUMS=$WORK/binpkgs/.ode-overlay.sums
+	overlay_sums() {
+		local d
+		for d in "$ROOT"/var/db/repos/rpi4-audio/*/* "$ROOT"/var/db/repos/eta/*/*; do
+			[ -d "$d" ] && ls "$d"/*.ebuild >/dev/null 2>&1 || continue
+			printf '%s %s\n' "$( (cd "$d" && find . -type f ! -name Manifest -print0 | sort -z | xargs -0 sha256sum) | sha256sum | cut -c1-16)" \
+				"${d#"$ROOT"/var/db/repos/*/}"
+		done | sort -k2
+	}
+	overlay_sums > "$WORK/overlay.sums"
+	changed=
+	if [ -f "$SUMS" ]; then
+		changed=$(grep -vxFf "$SUMS" "$WORK/overlay.sums" | cut -d' ' -f2 | tr '\n' ' ' || true)
+		[ -z "$changed" ] || log "Overlay packages changed since the stored build, compiled again: $changed"
+	fi
+
+	# Build-host tuning, kept out of the image (stripped again before the snapshot): enough
+	# packages at once to keep every core busy through the serial configure steps, and
+	# binary packages installed side by side.
+	cat >> "$ROOT/etc/portage/make.conf" <<-EOF
+	# ode-build-host (begin)
+	EMERGE_DEFAULT_OPTS="\${EMERGE_DEFAULT_OPTS} --jobs=$(( JOBS > 3 ? JOBS : 3 )) --load-average=$((JOBS + 1))"
+	FEATURES="\${FEATURES} parallel-install"
+	EMERGE_DEFAULT_OPTS="\${EMERGE_DEFAULT_OPTS}$(for p in $changed; do printf ' --usepkg-exclude %s' "$p"; done)"
+	# ode-build-host (end)
+	EOF
+
 	copy_rootfs
+	# the stage3 merges /usr: these must still be links after rootfs/ went on top
+	for l in bin sbin lib usr/sbin; do
+		[ -L "$ROOT/$l" ] || [ ! -e "$ROOT/$l" ] || die "/$l is no longer a symlink after copying rootfs/ (merged /usr broken)"
+	done
+
+	case $STAGE in
+	preflight)
+		log "Preflight: dry run of everything stage 1 installs (chroot)"
+		in_chroot preflight.sh
+		log "Preflight passed for the $BOARD_NAME"
+		exit 0 ;;
+	kernel)
+		log "Compiling only the kernel (chroot)"
+		KERNEL_ONLY=1 in_chroot build-kernel.sh
+		ls -l "$WORK/binpkgs/kernel/"
+		log "Done: the kernel for the $BOARD_NAME"
+		exit 0 ;;
+	esac
+
 	log "Compiling and installing the packages (chroot)"
 	in_chroot build-packages.sh
+	cp "$WORK/overlay.sums" "$SUMS"
+	sed -i '/^# ode-build-host (begin)/,/^# ode-build-host (end)/d' "$ROOT/etc/portage/make.conf"
 
 	if [ "$STAGE" = packages ]; then
 		log "Saving the system as $SNAPSHOT"
