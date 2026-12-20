@@ -137,7 +137,7 @@ final. It needs the stage-1 binary packages in `$WORK/binpkgs`. For each id in
 At the end it writes the list `ode-<board>-addons.json`, signs it if `UPDATE_SIGNING_KEY`
 is set, and checks the signature against the key in the image. An add-on that can't be
 built (no binary package) is left out with a warning, and the release still goes out.
-`ADDONS=none|all|"<ids>"` chooses what to build.
+`ADDONS=none|all|"<ids>"` chooses what to build, in stage 1 (which players are compiled) and after it (which modules are made). `ADDONS=none` makes an ETA-only image fast; a later build with the default compiles the players and reuses everything else from the binary packages.
 
 The Gentoo tree is needed for the profile, and configure.sh deletes it. So `scripts/build.d/addons.sh` keeps
 a hard-linked copy in `$WORK/addon-tree` while the add-ons build.

@@ -61,10 +61,21 @@ if [ -n "$ode_rebuild" ]; then
 fi
 [ -z "$ode_exclude" ] || echo "  compiled again, not from their stored packages:$ode_exclude"
 
-log "Compiling the add-on sets into binary packages"
+# ADDONS (build.d/addons.sh): all, none, or ids. "none" builds ETA and the base only; the
+# players can be compiled by a later build, which reuses everything else from binpkgs.
+ode_sets=$(grep -oE '^@ode-addon-[a-z0-9-]+' /etc/portage/sets/ode-addons)
+case ${ADDONS:-all} in
+	all) ;;
+	none) ode_sets= ;;
+	*) ode_sets=$(for i in $ADDONS; do printf '%s\n' "$ode_sets" | grep -x "@ode-addon-$i"; done) ;;
+esac
+if [ -z "$ode_sets" ]; then
+	log "No add-on sets to compile (ADDONS=${ADDONS:-all})"
+else
+log "Compiling the add-on sets into binary packages:" $ode_sets
 ode_installed() { ls -d /var/db/pkg/*/* | sed 's|^/var/db/pkg/||' | sort; }
 ode_installed > /tmp/ode-before
-for s in $(grep -oE '^@ode-addon-[a-z0-9-]+' /etc/portage/sets/ode-addons); do
+for s in $ode_sets; do
 	# shellcheck disable=SC2086
 	emerge --noreplace --quiet-build $ode_exclude "$s" ||
 		log "WARNING: add-on ${s#@ode-addon-} did not build; left out"
@@ -81,4 +92,5 @@ if [ -n "$ode_new" ]; then
 	emerge --unmerge --quiet $ode_new
 fi
 rm -f /tmp/ode-before
-unset ode_drift ode_rebuild ode_exclude ode_new
+fi
+unset ode_drift ode_rebuild ode_exclude ode_new ode_sets

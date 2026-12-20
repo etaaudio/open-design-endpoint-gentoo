@@ -5,6 +5,7 @@
 #
 #   ADDONS   add-on modules to build: all (default), none, or ids from addons/catalog
 ADDONS=${ADDONS:-all}
+CHROOT_ENV+=("ADDONS=$ADDONS")   # stage 1 compiles only these (packages.d/addon-sets.sh)
 
 # add-ons are emerged on top of the finished system, which no longer has the Gentoo tree
 # (configure.sh drops it): keep a hard-linked copy (no extra space) for build-addons.sh
