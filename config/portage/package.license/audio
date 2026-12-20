@@ -2,5 +2,6 @@
 media-sound/roonbridge Roon-EULA
 media-sound/networkaudiod HQPlayer-NAA
 sys-boot/raspberrypi-firmware raspberrypi-videocore-bin
+sys-kernel/raspberrypi-image raspberrypi-videocore-bin
 # the Pi 4's Wi-Fi chip firmware (Broadcom/Cypress, redistributable binary)
 sys-firmware/raspberrypi-wifi-ucode *
