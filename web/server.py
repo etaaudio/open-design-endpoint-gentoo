@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import audiosettings  # noqa: E402  (installed next to this file)
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
+import webterm  # noqa: E402
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -59,6 +60,10 @@ STATIC = {  # path -> (file, content type)
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/eta-lockup.svg": ("eta-lockup.svg", "image/svg+xml"),
     "/favicon.svg": ("eta-icon.svg", "image/svg+xml"),
+    # the browser terminal (Performance tab), loaded only when a terminal is opened
+    "/vendor/xterm.js": ("vendor/xterm.js", "text/javascript; charset=utf-8"),
+    "/vendor/xterm.css": ("vendor/xterm.css", "text/css; charset=utf-8"),
+    "/vendor/addon-fit.js": ("vendor/addon-fit.js", "text/javascript; charset=utf-8"),
 }
 ENDPOINT_ID = re.compile(r"^/api/endpoints/([a-z0-9-]+)$")
 SETTINGS_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/settings$")
@@ -179,20 +184,33 @@ def service_state(svc: str) -> dict:
     return {"installed": True, "enabled": enabled, "state": state}
 
 
-def endpoint_view(endpoints):
+def endpoint_view(endpoints, with_settings=()):
+    """State of every endpoint. Settings are read only for the ids in with_settings:
+    the page asks for an endpoint's settings when its tab is opened or it's switched on."""
     view = []
     for e in endpoints:
-        values = audiosettings.read_values(e)
-        view.append({
+        item = {
             "id": e["id"],
             "name": e["name"],
             "desc": e["desc"],
             "note": e.get("note"),
             "info": e.get("info"),
-            "settings": [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])],
+            "hasSettings": bool(e.get("settings")),
             **service_state(e["services"][0]),
-        })
+        }
+        if e["id"] in with_settings:
+            values = audiosettings.read_values(e)
+            item["settings"] = [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])]
+        view.append(item)
     return view
+
+
+def one_endpoint(endpoints, eid):
+    """One endpoint with its settings, and the sound devices its menus offer."""
+    item = next(v for v in endpoint_view([e for e in endpoints if e["id"] == eid], (eid,)))
+    if any(s["type"] == "device" for s in item["settings"]):
+        item["devices"] = audiosettings.output_devices()
+    return item
 
 
 def change(endpoint_id: str, action: str, stdin: str = ""):
@@ -207,7 +225,8 @@ def performance_view(endpoints):
     return {"settings": p.read_settings(), "rebootNeeded": p.reboot_needed(),
             "governors": [g for g in p.GOVERNORS if not g[0] or not available or g[0] in available],
             "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS, "themes": p.THEMES, "boxes": p.SCREEN_BOXES,
-            "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED]}
+            "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints if e["id"] not in p.SELF_PINNED],
+            "terminals": webterm.available()}
 
 
 def svcctl(*args, stdin=""):
@@ -266,7 +285,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+                         # xterm.js adds a <style> element for its colours; scripts stay 'self' only
+                         "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                         "connect-src 'self'; frame-ancestors 'none'")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -311,6 +332,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path in STATIC:
             name, ctype = STATIC[path]
+            # before login only the login page is served; the terminal's files come after
+            if path.startswith("/vendor/") and not self.authed():
+                return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             return self.send(HTTPStatus.OK, (SHARE / name).read_bytes(), ctype)
         if path == "/api/session":
             return self.send(HTTPStatus.OK, {
@@ -323,14 +347,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             try:
-                return self.send(HTTPStatus.OK, {"endpoints": endpoint_view(self.endpoints),
-                                                 "devices": audiosettings.output_devices()})
+                return self.send(HTTPStatus.OK, {"endpoints": endpoint_view(self.endpoints)})
+            except (OSError, subprocess.SubprocessError) as e:
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
+        m = ENDPOINT_ID.match(path)
+        if m:
+            if not self.authed():
+                return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+            if m.group(1) not in {e["id"] for e in self.endpoints}:
+                return self.error(HTTPStatus.NOT_FOUND, "no such endpoint")
+            try:
+                return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, m.group(1)))
             except (OSError, subprocess.SubprocessError) as e:
                 return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
         if path == "/api/network":
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
             return self.send(HTTPStatus.OK, network_view())
+        if path == "/api/term":
+            return self.terminal()
         if path in ("/api/performance", "/api/monitor"):
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
@@ -340,6 +375,33 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.error(HTTPStatus.NOT_FOUND, "not found")
 
     do_HEAD = do_GET
+
+    def terminal(self):
+        """WebSocket: one of webterm.APPS on a pseudo-terminal, until the page closes it."""
+        if not self.authed():
+            return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+        # WebSockets aren't covered by the same-origin rule: only our own page may open one
+        origin = self.headers.get("Origin", "")
+        host = self.headers.get("Host", "")
+        if origin not in (f"http://{host}", f"https://{host}"):
+            return self.error(HTTPStatus.FORBIDDEN, "bad origin")
+        query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
+        app = query.get("app", "")
+        if app not in webterm.available():
+            return self.error(HTTPStatus.NOT_FOUND, "no such program here")
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        if self.headers.get("Upgrade", "").lower() != "websocket" or not key:
+            return self.error(HTTPStatus.BAD_REQUEST, "expected a WebSocket")
+        try:
+            cols, rows = int(query.get("cols", 100)), int(query.get("rows", 30))
+        except ValueError:
+            cols, rows = 100, 30
+        self.wfile.write((
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"Sec-WebSocket-Accept: {webterm.accept_key(key)}\r\n\r\n").encode())
+        self.wfile.flush()
+        self.close_connection = True
+        webterm.run(self.connection, app, max(10, min(cols, 500)), max(5, min(rows, 200)))
 
     # -- POST
     def do_POST(self):
@@ -448,8 +510,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ok, message = False, str(e)
             if not ok:
                 return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "saving failed")
-            view = {e["id"]: e for e in endpoint_view(self.endpoints)}
-            return self.send(HTTPStatus.OK, view[endpoint["id"]])
+            return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, endpoint["id"]))
 
         m = ENDPOINT_ID.match(path)
         if m:
@@ -468,8 +529,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ok, message = False, str(e)
             if not ok:
                 return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or f"{action} failed")
-            view = {e["id"]: e for e in endpoint_view(self.endpoints)}
-            return self.send(HTTPStatus.OK, view[eid])
+            if action == "disable":   # off: just its state
+                return self.send(HTTPStatus.OK, endpoint_view([e for e in self.endpoints if e["id"] == eid])[0])
+            return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, eid))   # on: with its settings
 
         self.error(HTTPStatus.NOT_FOUND, "not found")
 

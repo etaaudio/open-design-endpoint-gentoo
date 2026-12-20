@@ -43,6 +43,8 @@ net-wireless/wpa_supplicant
 net-wireless/wireless-regdb
 # System monitor for the HDMI screen: installed, runs only when turned on in the panel
 sys-process/btop
+# The boot on the HDMI console as a live tree of services (sysinit; Performance tab)
+sys-apps/bootvine
 net-misc/chrony
 app-admin/sysklogd
 # RAM boot: static busybox for the initramfs

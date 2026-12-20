@@ -31,11 +31,13 @@ src_install() {
 	doexe "${FILESDIR}"/svcctl
 	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/svcctl
 	insinto /usr/lib/rpi-audio-web
-	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings}.py
+	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,webterm}.py
 	keepdir /etc/rpi-audio
 
 	insinto /usr/share/rpi-audio-web
 	doins "${FILESDIR}"/{index.html,app.js,app.css,endpoints.json,eta-lockup.svg,eta-icon.svg}
+	insinto /usr/share/rpi-audio-web/vendor
+	doins "${FILESDIR}"/vendor/{xterm.js,xterm.css,addon-fit.js,LICENSE.xterm}
 
 	dosbin "${FILESDIR}"/rpi-audio-web-passwd
 	insinto /etc/sudoers.d

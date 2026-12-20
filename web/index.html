@@ -88,6 +88,19 @@
           <tbody id="mon-top"></tbody>
         </table>
       </section>
+      <section class="netnow termsec" aria-label="Terminal">
+        <h3 class="group">Terminal <span class="muted live-note">runs on the Pi; closing it ends the program</span></h3>
+        <div class="term-launch" id="term-launch"></div>
+        <p class="muted term-note">bootvine isn't here: it only runs while the Pi boots and exits once the boot is done.
+          It draws the boot on the Pi's HDMI screen; switch it on or off under <a href="#perf-bootvine">Boot screen (bootvine)</a> below.</p>
+        <div class="term-box" id="term-box" hidden>
+          <div class="term-bar">
+            <span class="dot"></span><span id="term-title"></span>
+            <button type="button" class="secondary" id="term-close">Close terminal</button>
+          </div>
+          <div class="term-screen" id="term-screen"></div>
+        </div>
+      </section>
       <form class="options" id="perf-form" novalidate>
         <div class="fields" id="perf-fields"></div>
         <footer class="savebar">

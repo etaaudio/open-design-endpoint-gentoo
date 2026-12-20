@@ -82,7 +82,9 @@
       "options": [["", "Allowed"], ["off", "Not allowed"]]},
      {"key": "mode", "var": "ETA_MODE", "type": "select", "label": "Timing mode",
       "help": "Busy polls the network on its own core for the lowest jitter; it needs that core reserved (Performance → Reserved cores) and a real-time (PREEMPT_RT) kernel, which this image doesn't have yet, so Busy is refused and Auto runs as Sleep. The log says why.",
-      "options": [["", "Auto: busy when the system is ready, else sleep"], ["busy", "Busy (real-time polling)"], ["sleep", "Sleep (no real-time needs)"]]},
+      "options": [["", "Auto: busy when the system is ready, else sleep"], ["busy", "Busy (real-time polling)"], ["sleep", "Sleep (no real-time needs)"]],
+      "warn": {
+        "busy": "Busy mode takes the polling core over completely, at 100 %. Every other program shares the cores left, so endpoints that are on ({others}) may stutter or lose performance. Busy suits a Pi that only plays ETA."}},
      {"key": "poll_cpu", "var": "ETA_POLL_CPU", "type": "select", "label": "Polling core (busy mode)",
       "help": "The core busy mode takes over. Reserve it in Performance.",
       "options": [["", "Core 3 (default)"], ["1", "Core 1"], ["2", "Core 2"], ["3", "Core 3"]]},

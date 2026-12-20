@@ -90,7 +90,9 @@ function select(id, focus = false) {
   const { tab } = panels.get(id);
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
-  if (id === "performance") loadMonitor();
+  if (id === "performance") { loadPerformance(); loadMonitor(); }
+  else if (id === "system") loadNetwork();
+  else if (!panels.get(id).built) loadSettings(id);
   // phones: the panel is below the tab list, so bring it into view
   if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
   history.replaceState(null, "", `#${id}`);
@@ -130,8 +132,27 @@ function field(s) {
     if (s.type === "number") Object.assign(input, { min: s.min ?? 0, max: s.max ?? 999999, step: 1 });
     else input.maxLength = 40;
   }
+  const warn = s.warn ? el("small", { className: "warn-inline", hidden: true }) : null;
   return el("label", { className: "field" + (s.type === "device" ? " wide" : "") },
-    el("span", { className: "field-label", textContent: s.label }), input, help);
+    el("span", { className: "field-label", textContent: s.label }), input, help, warn);
+}
+
+// names of the endpoints that are on, other than this one
+function othersOn(id) {
+  return [...panels.values()].filter((p) => p.ep && p.ep.id !== id && p.ep.enabled).map((p) => p.ep.name);
+}
+
+// a setting's "warn": {value: text} shows under it while that value is chosen;
+// {others} becomes the other endpoints that are on
+function updateWarnings(form, ep) {
+  for (const s of ep.settings) {
+    if (!s.warn) continue;
+    const node = form.elements[s.key].closest(".field").querySelector(".warn-inline");
+    const text = s.warn[form.elements[s.key].value];
+    const others = othersOn(ep.id);
+    node.textContent = text ? text.replace("{others}", others.length ? others.join(", ") : "none right now") : "";
+    node.hidden = !text;
+  }
 }
 
 function fillDevices(select, value) {
@@ -177,26 +198,26 @@ function buildEndpoint(ep) {
   panel.querySelector(".restart").addEventListener("click", () => restart(ep.id));
 
   const form = panel.querySelector(".options");
-  const fields = form.querySelector(".fields");
-  if (ep.settings.length) {
-    for (const s of ep.settings) fields.append(field(s));
-    panel.querySelector(".info").textContent = ep.info || "";
-  } else {
+  if (!ep.hasSettings) {
     // nothing to set here: the options panel says where it is set up instead
     const none = form.querySelector(".no-options");
     none.hidden = false;
     if (ep.info) none.textContent = ep.info;
     form.querySelector(".savebar").hidden = true;
+  } else {
+    form.querySelector(".fields").append(el("p", { className: "muted loading", textContent: "Loading settings…" }));
   }
   const msg = form.querySelector(".saved-msg");
   const save = form.querySelector(".save");
   const revert = form.querySelector(".revert");
   const onEdit = () => {
-    const dirty = ep.settings.length > 0 && isDirty(form, panels.get(ep.id).ep.settings);
+    const loaded = panels.get(ep.id).ep.settings;
+    const dirty = loaded.length > 0 && isDirty(form, loaded);
     save.disabled = revert.disabled = !dirty;
     if (dirty) msg.textContent = "Unsaved changes";
     else if (msg.textContent === "Unsaved changes") msg.textContent = "";
     panels.get(ep.id).tab.classList.toggle("dirty", dirty);
+    updateWarnings(form, panels.get(ep.id).ep);
   };
   form.addEventListener("input", onEdit);
   form.addEventListener("change", onEdit);
@@ -205,14 +226,48 @@ function buildEndpoint(ep) {
 
   const { row, tab, box } = addTab(ep.id, ep.name, panel, true);
   box.addEventListener("change", () => toggle(ep.id, box.checked));
-  panels.set(ep.id, { row, tab, box, panel, ep, onEdit });
-  setValues(form, ep.settings);
+  panels.set(ep.id, { row, tab, box, panel, ep: { ...ep, settings: [] }, onEdit, built: false });
+}
+
+// an endpoint's settings, fetched when its tab is opened or it's switched on
+function applySettings(full) {
+  const entry = panels.get(full.id);
+  if (!entry || !full.settings) return;
+  if (full.devices) devices = full.devices;
+  const form = entry.panel.querySelector(".options");
+  if (!entry.built) {
+    const fields = form.querySelector(".fields");
+    fields.replaceChildren(...full.settings.map(field));
+    entry.panel.querySelector(".info").textContent = full.info || "";
+    entry.built = true;
+    entry.ep = full;
+    setValues(form, full.settings);
+  } else {
+    // keep device lists current (a DAC plugged in later) without touching unsaved edits
+    const dirty = isDirty(form, entry.ep.settings);
+    entry.ep = { ...entry.ep, ...full };
+    if (!dirty && !form.contains(document.activeElement)) setValues(form, full.settings);
+  }
+  entry.onEdit();
+}
+
+async function loadSettings(id) {
+  const entry = panels.get(id);
+  if (!entry || !entry.ep || !entry.ep.hasSettings) return;
+  try {
+    const full = await api(`/api/endpoints/${id}`);
+    applySettings(full);
+    updateEndpoint(full);
+  } catch (e) {
+    if (e.status === 401) return showLogin();
+    if (!entry.built) entry.panel.querySelector(".loading").textContent = `Couldn't load the settings: ${e.message}`;
+  }
 }
 
 function updateEndpoint(ep) {
   const entry = panels.get(ep.id);
   if (!entry) return;
-  entry.ep = ep;
+  entry.ep = { ...ep, settings: ep.settings || entry.ep.settings };   // keep loaded settings
   const { row, tab, box, panel } = entry;
   const cls = `state-${ep.state}` + (ep.installed ? "" : " missing") + (ep.enabled ? " enabled" : "");
   const isBusy = busy.has(ep.id) ? " busy" : "";
@@ -220,11 +275,6 @@ function updateEndpoint(ep) {
   tab.className = "tab" + (tab.classList.contains("dirty") ? " dirty" : "");
   panel.className = `panel ${cls}${isBusy}`;
 
-  // keep device lists current (a DAC plugged in later) without touching unsaved edits
-  const form = panel.querySelector(".options");
-  if (ep.settings.length && !isDirty(form, ep.settings) && !form.contains(document.activeElement)) {
-    setValues(form, ep.settings);
-  }
   if (busy.has(ep.id)) return;
 
   box.checked = ep.enabled;
@@ -243,6 +293,14 @@ function render(endpoints) {
     if (!panels.has(ep.id)) buildEndpoint(ep);
     updateEndpoint(ep);
   }
+  // warnings that name the endpoints that are on
+  for (const ep of endpoints) {
+    const entry = panels.get(ep.id);
+    // settings load for endpoints that are on (their warnings need them) and the open tab
+    if (ep.enabled && !entry.built && !entry.loading) { entry.loading = true; loadSettings(ep.id); }
+    updateWarnings(entry.panel.querySelector(".options"), entry.ep);
+  }
+  if (perf) perfWarnings();
   if (first) {
     buildPerformance();
     buildSystem();
@@ -257,7 +315,6 @@ function buildSystem() {
   panels.set("system", { row, tab, panel });
   panel.querySelector("#password-form").addEventListener("submit", changePassword);
   buildNetwork(panel);
-  loadNetwork();
 }
 
 // ------------------------------------------------------------------ Performance tab
@@ -277,7 +334,11 @@ function buildPerformance() {
   form.addEventListener("submit", (ev) => { ev.preventDefault(); savePerformance(); });
   panel.querySelector("#perf-revert").addEventListener("click", () => { setPerfValues(perf.settings); perfEdited(); $("perf-msg").textContent = ""; });
   panel.querySelector("#perf-reboot-btn").addEventListener("click", rebootPi);
-  loadPerformance();
+  panel.querySelector("#term-close").addEventListener("click", closeTerminal);
+  panel.querySelector('a[href="#perf-bootvine"]').addEventListener("click", (ev) => {
+    ev.preventDefault();
+    $("perf-bootvine").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   monTimer = setInterval(() => { if (current === "performance" && !document.hidden) loadMonitor(); }, 2000);
 }
 
@@ -301,7 +362,11 @@ function perfFields(p) {
       "Kept free of everything but what you pin there (isolcpus, nohz_full, rcu_nocbs), e.g. ETA's busy-mode polling core. Needs a restart."),
     el("h3", { className: "group", textContent: "Affinity: the cores each endpoint runs on" }),
     ...p.endpoints.map((e) => sel(`aff-${e.id}`, e.name, p.coreSets.map((c) => [c, CORE_LABEL(c)]))),
-    el("p", { className: "field-help-row muted", textContent: "ETA isn't listed: it places itself (its polling and interrupt cores are in ETA's tab). Applied at once, and to restarts." }),
+    el("p", { className: "field-help-row muted", textContent: "ETA isn't listed: it places itself (its polling and interrupt cores are in ETA's tab). Applied at once, and to restarts. Pinning several running endpoints to the same core, or leaving them few cores, makes them compete and can reduce performance." }),
+    el("div", { className: "field-warn perf-warn", id: "perf-warn", hidden: true }),
+    el("h3", { className: "group", id: "perf-bootvine", textContent: "Boot screen (bootvine)" }),
+    field({ key: "bootvine", type: "bool", label: "Show the boot as a live tree of services",
+      help: "On the Pi's HDMI screen while it starts: what's still starting, and a timeline of the slowest. It exits when the boot is done, so it can't run in the terminal above." }),
     el("h3", { className: "group", textContent: "Screen monitor (btop)" }),
     field({ key: "screen", type: "bool", label: "Show btop on the Pi's HDMI screen",
       help: "Off by default, and btop doesn't run while off. On: it runs on the screen's console (tty8), with the look you choose below." }),
@@ -324,7 +389,7 @@ function perfFields(p) {
 function perfValues() {
   const f = $("perf-form").elements;
   const v = { governor: f.governor.value, cores: Number(f.cores.value), isolated: f.isolated.value,
-    irq_core: f.irq_core.value, affinity: {}, screen: f.screen.checked,
+    irq_core: f.irq_core.value, affinity: {}, screen: f.screen.checked, bootvine: f.bootvine.checked,
     screen_boxes: perf.boxes.filter((b) => f[`box-${b}`].checked).join(" "),
     screen_theme: f.screen_theme.value, screen_update: Number(f.screen_update.value) };
   for (const e of perf.endpoints) if (f[`aff-${e.id}`].value) v.affinity[e.id] = f[`aff-${e.id}`].value;
@@ -337,6 +402,7 @@ function setPerfValues(s) {
   f.cores.value = String(s.cores);
   f.screen_update.value = String(s.screen_update);
   f.screen.checked = s.screen;
+  f.bootvine.checked = s.bootvine;
   for (const b of perf.boxes) f[`box-${b}`].checked = s.screen_boxes.split(" ").includes(b);
   for (const e of perf.endpoints) f[`aff-${e.id}`].value = s.affinity[e.id] || "";
   $("perf-form").dataset.saved = JSON.stringify(perfValues());
@@ -357,6 +423,40 @@ function perfEdited() {
   $("perf-save").disabled = !dirty;
   $("perf-revert").disabled = !dirty;
   panels.get("performance").tab.classList.toggle("dirty", dirty);
+  perfWarnings();
+}
+
+// warn when endpoints that are on will compete for the same cores
+function perfWarnings() {
+  const node = $("perf-warn");
+  if (!node || !perf) return;
+  const v = perfValues();
+  const on = perf.endpoints.filter((e) => panels.get(e.id)?.ep?.enabled);
+  // every endpoint that's on, ETA included (it isn't in the affinity list: it places itself)
+  const running = [...panels.values()].filter((p) => p.ep && p.ep.enabled).map((p) => p.ep.name);
+  const reserved = perfCpus(v.isolated);
+  const free = [...Array(v.cores).keys()].filter((c) => !reserved.has(c));
+  const warn = [];
+  // pinned endpoints that are on and share a core
+  const byCore = new Map();
+  for (const e of on) {
+    const spec = v.affinity[e.id];
+    if (!spec) continue;
+    for (const c of perfCpus(spec)) byCore.set(c, [...(byCore.get(c) || []), e.name]);
+  }
+  for (const [c, names] of [...byCore].sort((a, b) => a[0] - b[0]))
+    if (names.length > 1) warn.push(`${names.join(" and ")} are pinned to core ${c} together: they take turns on it and may stutter or lose performance.`);
+  const single = on.filter((e) => v.affinity[e.id] && perfCpus(v.affinity[e.id]).size === 1);
+  if (single.length && running.length > 1)
+    warn.push("An endpoint pinned to a single core can't move when that core is busy; with several programs running, performance may drop.");
+  if (running.length > 1 && free.length <= 2 && (reserved.size || v.cores < 4))
+    warn.push(`${running.length} endpoints are on (${running.join(", ")}) and only ${free.length === 1 ? "1 core is" : free.length + " cores are"} left for them and the system${reserved.size ? " (the rest are reserved)" : ""}: they compete, and performance may drop.`);
+  const eta = panels.get("eta")?.ep;
+  const etaBusy = eta && eta.enabled && eta.settings.some((s) => s.key === "mode" && s.value === "busy");
+  if (etaBusy && on.length)
+    warn.push(`ETA is in busy mode, which takes its polling core over completely: ${on.map((e) => e.name).join(", ")} share${on.length === 1 ? "s" : ""} the cores left and may stutter.`);
+  node.replaceChildren(...warn.map((t) => el("p", { textContent: t })));
+  node.hidden = !warn.length;
 }
 
 function showReboot(needed) {
@@ -369,7 +469,7 @@ async function loadPerformance() {
     const data = await api("/api/performance");
     const first = !perf;
     perf = data;
-    if (first) perfFields(data);
+    if (first) { perfFields(data); termLaunchers(data.terminals); }
     // never overwrite unsaved edits, or a save in flight
     if (first || (!perfSaving && $("perf-form").dataset.saved === JSON.stringify(perfValues()))) setPerfValues(data.settings);
     perfEdited();
@@ -419,6 +519,69 @@ async function rebootPi() {
     $("perf-msg").textContent = e.message;
     btn.disabled = false;
   }
+}
+
+// ---- the browser terminal: one program on the Pi, ended when the terminal closes
+let term = null;   // { xterm, ws, fit, onResize }
+
+function termLaunchers(apps) {
+  const box = $("term-launch");
+  const ids = Object.keys(apps || {});
+  box.replaceChildren(...(ids.length ? ids.map((id) => el("button", {
+    type: "button", className: "secondary", textContent: `Open ${apps[id]}`, onclick: () => openTerminal(id, apps[id]),
+  })) : [el("p", { className: "muted", textContent: "btop isn't installed on this system." })]));
+}
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    document.head.append(el("script", { src, onload: ok, onerror: () => fail(new Error(`couldn't load ${src}`)) }));
+  });
+}
+
+async function openTerminal(id, label) {
+  if (term) closeTerminal();
+  if (!document.querySelector('link[href="/vendor/xterm.css"]'))
+    document.head.append(el("link", { rel: "stylesheet", href: "/vendor/xterm.css" }));
+  await loadScript("/vendor/xterm.js");
+  await loadScript("/vendor/addon-fit.js");
+  $("term-box").hidden = false;
+  $("term-title").textContent = `${label} · connecting…`;
+  $("term-box").className = "term-box";
+  const xterm = new window.Terminal({
+    cursorBlink: false, fontSize: 13, scrollback: 0,
+    fontFamily: '"Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace',
+    theme: { background: "#110f29", foreground: "#f1effc", cursor: "#e8c872", selectionBackground: "#2e2a6e" },
+  });
+  const fit = new window.FitAddon.FitAddon();
+  xterm.loadAddon(fit);
+  xterm.open($("term-screen"));
+  fit.fit();
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${scheme}://${location.host}/api/term?app=${encodeURIComponent(id)}&cols=${xterm.cols}&rows=${xterm.rows}`);
+  ws.binaryType = "arraybuffer";
+  const enc = new TextEncoder();
+  const onResize = () => { fit.fit(); if (ws.readyState === 1) ws.send(JSON.stringify({ resize: [xterm.cols, xterm.rows] })); };
+  term = { xterm, ws, fit, onResize };
+  ws.onopen = () => { $("term-title").textContent = `${label} · running on the Pi`; $("term-box").classList.add("live"); xterm.focus(); onResize(); };
+  ws.onmessage = (ev) => xterm.write(new Uint8Array(ev.data));
+  ws.onclose = (ev) => {
+    if (!term || term.ws !== ws) return;
+    $("term-box").classList.remove("live");
+    $("term-title").textContent = `${label} · ${ev.reason || "ended"}`;
+  };
+  xterm.onData((d) => { if (ws.readyState === 1) ws.send(enc.encode(d)); });
+  window.addEventListener("resize", onResize);
+}
+
+function closeTerminal() {
+  if (!term) return;
+  const { xterm, ws, onResize } = term;
+  term = null;
+  window.removeEventListener("resize", onResize);
+  try { ws.close(1000, "closed"); } catch { /* already closed */ }   // the Pi ends the program
+  xterm.dispose();
+  $("term-box").hidden = true;
 }
 
 const fmtBytes = (n) => n == null ? "—" : n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`;
@@ -656,10 +819,11 @@ async function saveNetwork() {
 async function refresh() {
   try {
     const data = await api("/api/endpoints");
-    devices = data.devices;
     render(data.endpoints);
-    if (net) loadNetwork();
-    if (perf) loadPerformance();
+    // only the tab that's open is re-read
+    if (current === "system") loadNetwork();
+    else if (current === "performance") loadPerformance();
+    else if (panels.get(current)?.built) loadSettings(current);
     if (errorFromRefresh) showError(""); // only clear our own error, not a failed switch
   } catch (e) {
     if (e.status === 401) return showLogin();
@@ -678,6 +842,7 @@ async function act(id, body, busyText) {
   try {
     const updated = await api(`/api/endpoints/${id}`, body);
     busy.delete(id);
+    applySettings(updated);
     updateEndpoint(updated);
     showError("");
   } catch (e) {
@@ -704,7 +869,7 @@ async function saveSettings(id) {
   msg.textContent = "Saving…";
   try {
     const updated = await api(`/api/endpoints/${id}/settings`, formValues(form, entry.ep.settings));
-    entry.ep = updated;
+    entry.ep = { ...entry.ep, ...updated };
     setValues(form, updated.settings);
     msg.textContent = updated.state === "active" ? "Saved and restarted." : "Saved. Used next time it starts.";
     entry.onEdit();
@@ -787,6 +952,7 @@ $("default-link").addEventListener("click", (ev) => {
   select("system", true);
 });
 
+window.addEventListener("pagehide", closeTerminal);
 window.addEventListener("beforeunload", (ev) => {
   for (const { tab } of panels.values()) if (tab.classList.contains("dirty")) ev.preventDefault();
 });

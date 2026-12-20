@@ -41,6 +41,8 @@ cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
 	https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
 cargo_template media-sound/librespot librespot-0.8.0.ebuild \
 	https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
+cargo_template sys-apps/bootvine bootvine-0.5.0.ebuild \
+	https://codeberg.org/wvhulle/bootvine/archive/v0.5.0.tar.gz bootvine
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)
 log "Writing overlay Manifests"
@@ -122,6 +124,9 @@ install -d -m 0755 /etc/wpa_supplicant
 # Performance tab: rpi-tune applies its settings after the endpoints start. The
 # screen monitor (btop on tty8, rpi-screen-monitor) stays off until turned on there.
 rc-update add rpi-tune default
+# bootvine draws the boot's service tree on the HDMI console while the Pi starts
+# (it exits once the boot is done). On by default; the Performance tab turns it off.
+rc-update add bootvine sysinit
 
 # web control panel on port 80; its password is flagged as a default until changed
 rc-update add rpi-audio-web default

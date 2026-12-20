@@ -47,7 +47,7 @@ THEMES = [["Default", "Default colours"], ["TTY", "Plain (16 colours)"], ["greys
 
 DEFAULTS = {"governor": "", "cores": 4, "isolated": "", "irq_core": "", "affinity": {},
             "screen": False, "screen_boxes": "cpu mem net proc", "screen_theme": "Default",
-            "screen_update": 2000}
+            "screen_update": 2000, "bootvine": True}
 
 
 class PerfError(ValueError):
@@ -109,6 +109,8 @@ def validate(data: dict, endpoint_ids) -> dict:
         if spec not in CORE_SETS or not cpus(spec) <= online:
             raise PerfError(f"Affinity for {eid}: pick cores that are in use")
     clean["affinity"] = {k: v for k, v in aff.items() if v}
+    if not isinstance(clean["bootvine"], bool):
+        raise PerfError("Boot screen: on or off")
     if not isinstance(clean["screen"], bool):
         raise PerfError("Screen monitor: on or off")
     boxes = clean["screen_boxes"].split() if isinstance(clean["screen_boxes"], str) else None

@@ -146,6 +146,8 @@ def performance(endpoints):
     except OSError as e:
         errors.append(f"boot settings: {e}")
     errors += perfsettings.apply_all(list(endpoints.values()))
+    if clean["bootvine"] != before["bootvine"]:
+        run("rc-update", "add" if clean["bootvine"] else "del", "bootvine", "sysinit")
     screen_changed = any(clean[k] != before[k] for k in clean if k.startswith("screen"))
     if screen_changed or clean["screen"] != is_started("rpi-screen-monitor"):
         screen_monitor(clean["screen"])
