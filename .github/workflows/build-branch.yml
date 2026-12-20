@@ -1,0 +1,98 @@
+name: Test build of a branch
+
+# A whole build (both stages) of a branch, to see a change to the build or the kernels work
+# before it reaches main. It reads the stored packages (scripts/ci-store.sh) but never writes
+# them, signs the update files with a throwaway key instead of ODE's, and publishes nothing:
+# the kernel packages and the signed manifest are workflow artifacts for a week.
+#
+# Started by hand (Actions → Test build of a branch → Run workflow, or
+# `gh workflow run build-branch.yml --ref <branch>`), never by a push: a whole build costs
+# hours of runner time. Pi 4 only unless you list more boards. A newer run of the same
+# branch cancels the older one.
+on:
+  workflow_dispatch:
+    inputs:
+      boards:
+        description: Boards, as a JSON list
+        default: '["rpi4"]'
+
+concurrency:
+  group: branch-build-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.board }}
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BOARD: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl gnupg xz-utils zstd git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio openssl
+
+      - name: Fetch the stored packages (read only)
+        run: ./scripts/ci-store.sh fetch-packages "$BOARD" || echo "none stored, compiling everything"
+
+      - name: Build both stages, signed with a throwaway key
+        run: |
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/test-key.pem"
+          openssl pkey -in "$RUNNER_TEMP/test-key.pem" -pubout -out rootfs/usr/share/rpi-audio/update-key.pem
+          export UPDATE_SIGNING_KEY="$(cat "$RUNNER_TEMP/test-key.pem")" ODE_VERSION=v0.0.0
+          sudo --preserve-env=BOARD,UPDATE_SIGNING_KEY,ODE_VERSION STAGE=all timeout --kill-after=2m 330m bash ./build.sh
+          ls -l out
+
+      - name: Check the kernel packages and the manifest
+        run: |
+          U=out/ode-$BOARD
+          openssl pkeyutl -verify -pubin -inkey rootfs/usr/share/rpi-audio/update-key.pem -rawin \
+            -in "$U-update.json" -sigfile "$U-update.json.sig"
+          python3 - "$U-update.json" <<'EOF'
+          import json, sys
+          k = json.load(open(sys.argv[1]))["kernels"]
+          print("kernels in the manifest:", ", ".join(k))
+          assert "standard" in k and "lowlatency" in k, k
+          if "bore" not in k:
+              print("::warning::no bore kernel: BORE's patch did not build (see the build log)")
+          EOF
+          img=$([ "$BOARD" = rpi5 ] && echo kernel_2712.img || echo kernel8.img)
+          for t in out/ode-$BOARD-kernel-*.tar; do
+            echo "== $t"; tar -tf "$t" | grep -E "^\./(a/$img|a/initramfs8|kernel\.release|modules\.sqfs)$"
+            tar -xOf "$t" ./kernel.release
+            tar -tf "$t" | grep -q "^\./a/$img$"
+            case $t in *-standard.tar) ;; *) tar -tf "$t" | grep -qx './modules.sqfs' ;; esac
+          done
+          # the standard kernel is unchanged, and the choices' modules stay out of the system in RAM
+          tar -xOf "out/ode-$BOARD-kernel-standard.tar" ./kernel.release | grep -E -- '-ode-rt$'
+          if unsquashfs -l "out/ode-$BOARD-root.sqfs" | grep -E 'usr/lib/modules/[^/]+-ode-rt-'; then
+            echo "::error::root.sqfs holds a kernel choice's modules"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernels-${{ matrix.board }}
+          path: |
+            out/ode-*-kernel-*.tar
+            out/ode-*-update.json*
+          retention-days: 7
+          compression-level: 0
