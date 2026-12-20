@@ -10,7 +10,7 @@ feature (`kernel`, `addons`, ...):
 
 | Where | Folder | What a file there does |
 |---|---|---|
-| Build options and image steps | `scripts/build.d/<name>.sh` | Sourced by `build.sh` after its own options. Sets its options (documented at its top), `CHROOT_ENV+=(NAME=value)` for the chroot, `SQFS_EXCLUDE+=('pattern')`, and adds functions to `HOOKS_configured`, `HOOKS_boot` or `HOOKS_release`. `file_json`, `sign_file` and `$WORK/manifest.d/<key>.json` extend the signed update manifest. |
+| Build options and image steps | `scripts/build.d/<name>.sh` | Sourced by `build.sh` after its own options. Sets its options (documented at its top), `CHROOT_ENV+=(NAME=value)` for the chroot, `SQFS_EXCLUDE+=('pattern')`, and adds functions to `HOOKS_prepare` (before `configure.sh`), `HOOKS_configured`, `HOOKS_boot` or `HOOKS_release`. `file_json`, `sign_file` and `$WORK/manifest.d/<key>.json` extend the signed update manifest. |
 | Stage 1 (packages) | `scripts/packages.d/<name>.sh` | Sourced in the chroot at the end of `build-packages.sh`, before the kernel. Part of the packages cache key. |
 | Kernels | `scripts/kernel.d/<name>.sh` | Sourced by `build-kernel.sh` after the standard kernel, on the kernel runner too. Caches its own tars in `/var/cache/binpkgs/kernel/`. Part of the cache key. |
 | System setup | `scripts/configure.d/<name>.sh` | Sourced at the end of `configure.sh` (after the initramfs is assembled). |

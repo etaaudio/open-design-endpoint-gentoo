@@ -1,0 +1,5 @@
+/* add-on players (features/addons.js) */
+.install-progress { margin: 0; }
+.install-progress.bad, .remove-msg.bad { color: var(--bad-text); }
+.addon-manage { padding: 14px 28px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.addon-manage p { margin: 0; flex-basis: 100%; }

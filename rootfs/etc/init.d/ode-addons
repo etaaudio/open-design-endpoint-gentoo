@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+# ODE add-ons (control panel: Install on a player's tab; web/addons.py).
+# The initramfs stacks the add-ons made for this version. After an update that came
+# without some of them (offline, or a module failed its check), this fetches the
+# matching ones from this version's release and brings them in without a restart,
+# then deletes modules made for versions no longer on the card.
+
+description="Fetch ODE add-ons for this version"
+
+depend() {
+	need localmount
+	after net rpi-audio-web
+}
+
+start() {
+	ebegin "Checking the add-ons"
+	# in the background: it waits for the network and retries for a while
+	start-stop-daemon --start --background --exec /usr/lib/rpi-audio-web/svcctl -- addon-refresh
+	eend 0
+}

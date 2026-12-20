@@ -51,8 +51,8 @@
 # the chroot scripts (docs/MODULES.md):
 #   scripts/build.d/*.sh      sourced here after the options; may set their own options,
 #                             add CHROOT_ENV+=(NAME=value) and SQFS_EXCLUDE+=('pattern'),
-#                             and add functions to HOOKS_configured (the system is set
-#                             up in $ROOT), HOOKS_boot (the boot files are in $BOOTFS;
+#                             and add functions to HOOKS_prepare (the system is in $ROOT,
+#                             before configure.sh), HOOKS_configured (after it), HOOKS_boot (the boot files are in $BOOTFS;
 #                             before root.sqfs) and HOOKS_release ($OUT has the image;
 #                             file_json, sign_file and $WORK/manifest.d/<key>.json add
 #                             to the signed update manifest)
@@ -104,7 +104,7 @@ log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- optional parts
-CHROOT_ENV=() SQFS_EXCLUDE=() HOOKS_configured=() HOOKS_boot=() HOOKS_release=()
+CHROOT_ENV=() SQFS_EXCLUDE=() HOOKS_prepare=() HOOKS_configured=() HOOKS_boot=() HOOKS_release=()
 run_hooks() { local fn hooks="HOOKS_$1[@]"; for fn in "${!hooks}"; do "$fn"; done; }
 file_json() {   # <name in the manifest> <file>
 	printf '"%s": {"url": "%s", "size": %s, "sha256": "%s"}' "$1" \
@@ -345,6 +345,7 @@ if [ "$STAGE" = image ]; then
 	copy_panel
 	copy_rootfs
 fi
+run_hooks prepare
 log "Setting the system up (chroot)"
 in_chroot configure.sh
 run_hooks configured
