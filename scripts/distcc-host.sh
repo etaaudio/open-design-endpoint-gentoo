@@ -80,6 +80,7 @@ c "$T-gcc" --version | head -1 >&2
 # restarted every build, on this run's mounts (build.d/distcc.sh unmounts them at the end)
 if [ -f "$X/run/distccd.pid" ]; then kill "$(cat "$X/run/distccd.pid")" 2>/dev/null || true; sleep 1; fi
 mkdir -p "$X/run" "$X/var/log"
+touch "$X/var/log/distccd.log"; c chown distcc "/var/log/distccd.log"   # distccd runs as distcc
 c /usr/bin/distccd --daemon --user distcc --listen 127.0.0.1 --allow 127.0.0.1 \
 	--jobs "$J" --nice 5 --pid-file /run/distccd.pid --log-file /var/log/distccd.log
 sleep 1
