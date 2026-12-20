@@ -8,7 +8,7 @@ PYTHON_COMPAT=( python3_{12..14} )
 inherit python-single-r1
 
 DESCRIPTION="LAN web page to switch the Pi's audio endpoints on and off"
-HOMEPAGE="https://github.com/etaaudio/gentoo-rpi4-audio"
+HOMEPAGE="https://github.com/etaaudio/open-design-endpoint-gentoo"
 # The source lives in web/ of this project; build.sh copies it into files/.
 S="${WORKDIR}"
 
