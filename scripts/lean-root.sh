@@ -338,7 +338,7 @@ if [ "$LEAN_ROOT" = 1 ]; then
 		/usr/include /usr/lib64/pkgconfig /usr/share/pkgconfig /usr/lib64/cmake /usr/share/cmake* \
 		/usr/share/aclocal /usr/share/gettext /usr/share/i18n /usr/share/vala /usr/share/gir-1.0 \
 		/usr/share/sgml /usr/share/xml/docbook /usr/share/zsh /usr/share/fish
-	find /usr/lib64 /lib64 /usr/lib -xdev -type f \( -name '*.a' -o -name '*.la' \) -delete
+	find /usr/lib64 /lib64 /usr/lib -xdev -type f \( -name '*.a' -o -name '*.la' \) -delete || true
 	# translations: English only
 	for d in /usr/share/locale/*/; do
 		case ${d%/} in */en|*/en_US|*/en_GB) ;; *) rm -rf "$d" ;; esac
@@ -350,7 +350,7 @@ if [ "$LEAN_ROOT" = 1 ]; then
 			"$py"/lib2to3 "$py"/config-*
 	done
 	rm -rf /usr/lib/python/ensurepip
-	for py in /usr/lib/python3*; do find "$py" -xdev -name '*.opt-[12].pyc' -delete; done
+	for py in /usr/lib/python3*; do find "$py" -xdev -name '*.opt-[12].pyc' -delete || true; done
 	# udev's hardware database: names for USB/PCI ids, unused by an audio endpoint
 	rm -rf /usr/lib/udev/hwdb.d /usr/lib/udev/hwdb.bin /etc/udev/hwdb.bin
 	# terminal descriptions: the consoles, xterm-likes, screen/tmux and the common macOS
@@ -361,7 +361,7 @@ if [ "$LEAN_ROOT" = 1 ]; then
 			-o -name 'tmux*' -o -name 'rxvt*' -o -name 'putty*' -o -name 'alacritty*' -o -name 'kitty*' \
 			-o -name 'foot*' -o -name 'wezterm*' -o -name 'st-*' -o -name 'st' -o -name 'konsole*' \
 			-o -name 'gnome*' -o -name 'vte*' -o -name 'iTerm*' -o -name 'nsterm*' \) -delete
-		find /usr/share/terminfo -xdev -mindepth 1 -type d -empty -delete
+		find /usr/share/terminfo -xdev -mindepth 1 -type d -empty -delete || true
 	fi
 	# Portage is gone: its configuration, trees (the Gentoo tree too: KEEP_PORTAGE_TREE=1
 	# turns this whole trim off), database and logs
