@@ -24,6 +24,19 @@ In WSL, as root, with this repository checked out inside WSL's own disk (not und
 `ODE_SYNC_BRANCH`) from there, e.g. a checkout on the Windows side under `/mnt/c/...`.
 `times.sh "<date>"` covers everything since that time, to compare runs.
 
+### Reusing an earlier build's packages
+
+A new build in its own folder can take the saved packages of an earlier one that hold no
+compiled code (scripts, data, fonts, docs, virtual and account packages: the same whatever
+compiler built them); everything with machine code in it is compiled again:
+
+    scripts/wsl/reuse-noarch.sh /root/ode/work/binpkgs/cortex-a72 work/binpkgs/cortex-a72
+
+It opens every package and checks each file for ELF or static-library headers, copies
+only the clean ones, and writes `reuse-noarch.list` (reused, compiled code, unreadable).
+Build 1's and 2's folders carry a `NOT-FOR-RELEASE` note: their compiled packages came
+from the native compiler before its USE flags were fixed.
+
 From Windows, through WSL:
 
     wsl -d Ubuntu -u root -- bash -c 'cd ~/ode && scripts/wsl/build.sh'
@@ -161,8 +174,9 @@ step (the `-->` lines in the log) as well.
 ## The PC and WSL
 
 - Keep everything on the NVMe drive (WSL's disk is on C:). Not the hard disk (D:).
-- `.wslconfig`: 16 processors, 12 GB memory, 24 GB swap. The build uses `JOBS=12`, which
-  leaves room for emulation overhead; revisit once compiling is fully native.
+- `.wslconfig`: 16 processors, 12 GB memory, 24 GB swap. The build uses `JOBS=12` by
+  default, which leaves room for emulation and for using the PC; with nothing else
+  running, `JOBS=16` uses every thread (build 3).
 - The Microsoft Store updates WSL in the background, which shuts its VM down and kills a
   running build (seen: 3.0.1 → 3.0.5 mid-build). Turn off automatic app updates while a
   build runs.
