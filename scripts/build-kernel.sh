@@ -19,6 +19,9 @@
 # the side job hands them over too.
 set -euo pipefail
 source /etc/profile
+# /etc/profile resets PATH: put back the compiler folder that distcc or the native
+# toolchain set up in stage 1 (packages.d), or the kernel compiles emulated
+if [ -d /usr/lib/distcc/bin ]; then PATH=/usr/lib/distcc/bin:$PATH; fi
 log() { printf '\n\033[1;34m--> %s\033[0m\n' "$*"; }
 SIDE=/var/cache/binpkgs/.side
 kernel_parts() { local f; for f in /root/kernel.d/*.sh; do [ -f "$f" ] && . "$f"; done; cd /; }
