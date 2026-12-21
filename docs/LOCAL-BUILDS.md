@@ -9,6 +9,25 @@ that runs under qemu, so every arm64 program in it is emulated: roughly 5–10 t
 than native. The goal is to run as little as possible under emulation, without changing
 what ends up in the image.
 
+## Running a build
+
+In WSL, as root, with this repository checked out inside WSL's own disk (not under
+`/mnt/c`, which is many times slower):
+
+    scripts/wsl/build.sh            # the whole image; or preflight, packages, kernel, image
+    scripts/wsl/status.sh           # where it is: steps, packages, errors, native compilers, CPU
+    scripts/wsl/times.sh            # how long each package took, slowest first
+
+`build.sh` takes `BOARD` (default `rpi4`), `JOBS` (default: CPUs minus 4) and `ADDONS`
+(default `none`, ETA only) from the environment, and logs to `logs/`. With
+`ODE_SYNC_FROM=<another checkout>` it first takes the newest commits of `integrate` (or
+`ODE_SYNC_BRANCH`) from there, e.g. a checkout on the Windows side under `/mnt/c/...`.
+`times.sh "<date>"` covers everything since that time, to compare runs.
+
+From Windows, through WSL:
+
+    wsl -d Ubuntu -u root -- bash -c 'cd ~/ode && scripts/wsl/build.sh'
+
 ## Rule: same output, faster
 
 Every speed-up has to produce the same packages as the emulated build would. Each one
@@ -46,7 +65,7 @@ the same machine code for a test file with fortify on, a linked program runs, an
 reports the same version. Checked by hand on the Pi 4 build root: PIE and SSP as before,
 C and C++ link and run, a native program writing outside the sandbox is denied.
 
-## Measurements so far (Pi 4, Ryzen 7 1700, 16 threads, 12 GB for WSL)
+## Measurements so far (Pi 4, an 8-core desktop CPU with 16 threads, 12 GB for WSL)
 
 | | Time |
 |---|---|
