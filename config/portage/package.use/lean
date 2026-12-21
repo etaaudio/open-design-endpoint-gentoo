@@ -7,6 +7,8 @@ net-misc/chrony -nts
 net-dns/avahi -glib -introspection
 # elfutils (libelf, for the kernel build and iproute2): no debuginfod client, which pulls curl
 dev-libs/elfutils -debuginfod
+# binutils' debuginfod needs elfutils with it: off on both, or emerge stops on a slot conflict
+sys-devel/binutils -debuginfod
 # ffmpeg is only for the AirPlay add-on (AAC decoding): no video decoders, fonts,
 # subtitles, XML or TLS, which pulled cairo, harfbuzz, fontconfig and fonts in
 media-video/ffmpeg -dav1d -drm -fontconfig -libass -truetype -xml -gnutls -soc
