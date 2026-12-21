@@ -59,7 +59,7 @@ jobs:
       - name: Assemble the image
         env:
           ODE_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('dev-{0}', github.sha) }}
-          RELEASES_URL: https://github.com/${{ github.repository }}/releases
+          RELEASES_URL: https://github.com/etaaudio/ode-os/releases
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           IMAGE_HOSTNAME: ${{ inputs.hostname || 'ode' }}
           SSH_AUTHORIZED_KEY: ${{ vars.SSH_AUTHORIZED_KEY }}
@@ -99,4 +99,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          # Downloads live in the public etaaudio/ode-os repo; this repo stays private.
+          repository: etaaudio/ode-os
+          token: ${{ secrets.ODE_OS_RELEASE_TOKEN }}
           files: out/*

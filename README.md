@@ -23,7 +23,7 @@ ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/pr
 
 ## Set it up
 
-1. **Download** the image for your Pi from the [Releases page](https://github.com/etaaudio/open-design-endpoint-gentoo/releases):
+1. **Download** the image for your Pi from the [Releases page](https://github.com/etaaudio/ode-os/releases):
    - Pi 3: `ode-rpi3-….img.xz`
    - Pi 4: `ode-rpi4-….img.xz`
    - Pi 5: `ode-rpi5-….img.xz`

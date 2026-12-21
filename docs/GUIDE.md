@@ -126,7 +126,7 @@ The panel's header shows the name, ODE · Open Design Endpoint, in plain type un
 - **Pi 4 and 5: tried once first.** The Pi restarts into the new slot with the firmware's *tryboot* (`tryboot.txt`, one boot only). `ode-update-commit` makes it the default only once the control panel is up. If it doesn't come up, it restarts back. If the new system hangs, power-cycle the Pi: it starts the old one, and the panel says the update didn't start.
 - **Pi 3:** its firmware has no tryboot, so the update switches `config.txt` to the new slot and restarts. If the new version doesn't start, put the card in a computer and change `os_prefix=` at the end of `config.txt` on the `BOOT` partition back to the other slot (`a/` ↔ `b/`).
 - New accounts that a new version brings are merged into your saved `/etc/passwd`, `group`, `shadow` and `gshadow` at boot.
-- Updates come from `https://github.com/etaaudio/open-design-endpoint-gentoo/releases/latest/download/` (`RELEASES_URL` at build time). The repository must be public for Pis to download from it.
+- Updates come from `https://github.com/etaaudio/ode-os/releases/latest/download/` (`RELEASES_URL` at build time). The repository must be public for Pis to download from it.
 
 Over SSH: `sudo /usr/lib/rpi-audio-web/svcctl update-install` installs the newest version; progress is in `/run/ode-update/status.json`.
 
