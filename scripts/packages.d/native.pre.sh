@@ -21,6 +21,11 @@ if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 		# toolchain instead of distcc (build-kernel.sh has it first on PATH too).
 		mkdir -p /usr/lib/distcc; [ -e /usr/lib/distcc/bin ] || ln -s . /usr/lib/distcc/bin
 		for n in "$nb"/*; do ln -sfn "$n" "/usr/lib/distcc/${n##*/}"; done
+		# make, only while it is the very same version as the build root's
+		if [ "$("$nb/make" --version 2>/dev/null | head -1)" != "$(/usr/bin/make --version | head -1)" ]; then
+			rm -f /usr/lib/distcc/make /usr/lib/distcc/gmake
+			log "  (make stays emulated: not the same version)"
+		fi
 		case " ${FEATURES:-} " in *" distcc "*) ;; *) export FEATURES="${FEATURES:-} distcc" ;; esac
 		case ":$PATH:" in *:/usr/lib/distcc/bin:*) ;; *) export PATH=/usr/lib/distcc/bin:$PATH ;; esac
 		log "Compiling with the native toolchain in the build root ($("$nb/gcc" -dumpfullversion), $ODE_NATIVE)"

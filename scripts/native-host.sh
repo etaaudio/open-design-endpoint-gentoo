@@ -7,16 +7,16 @@
 # there (patchelf: interpreter and RUNPATH), and the compiler's sysroot is a link to /, so
 # it reads the build root's own headers and libraries, as the emulated compiler does.
 #
-# Usage: native-host.sh <cross dir, from distcc-host.sh>
+# Usage: native-host.sh <cross dir, from distcc-host.sh> [<output dir inside it>]
 set -euo pipefail
 X=$1
 T=aarch64-unknown-linux-gnu
 P=/usr/lib/ode-native   # where the build root sees it
-N=$X/ode-native
+N=${2:-$X/ode-native}
 say() { printf '  [native] %s\n' "$*" >&2; }
 c() { chroot "$X" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 
-want=$(cat "$X/.ode-cross")
+want="$(cat "$X/.ode-cross") layout 2"   # bump the layout number when the contents change
 [ "$(cat "$N/.ode-native" 2>/dev/null)" = "$want" ] && [ -L "$N/bin/gcc" ] && exit 0   # (its links resolve only in the build root)
 say "packaging the native toolchain for the build root ($want)"
 c emerge --noreplace --quiet-build dev-util/patchelf >&2
@@ -24,7 +24,7 @@ rm -rf "${N:?}"; mkdir -p "$N"
 
 # the toolchain, at its own paths (GCC finds its parts relative to the driver)
 for d in "/usr/x86_64-pc-linux-gnu/$T" "/usr/libexec/gcc/$T" "/usr/lib/gcc/$T" "/usr/lib64/binutils/$T"; do
-	c cp -a --parents "$d" /ode-native/
+	c cp -a --parents "$d" "${N#"$X"}/"
 done
 # absolute links point into the native system: make them point into $P
 find "$N" -type l | while read -r l; do
@@ -34,6 +34,15 @@ done
 # the sysroot GCC and binutils were built for, relocated under $P: the build root itself
 mkdir -p "$N/usr"; ln -sfn / "$N/usr/$T"
 
+# GNU make (the same version as the build root's, checked in packages.d/native.pre.sh), and
+# the sandbox library: Portage preloads libsandbox.so into everything it runs, and an x86
+# program can't load the build root's ARM copy (a warning on every run, which configure
+# scripts can read as a compiler failure). With an x86 copy of the same sandbox here,
+# where the loader looks first, the native programs are sandboxed like the rest.
+mkdir -p "$N/lib64" "$N/tools"
+cp -L "$X/usr/lib64/libsandbox.so" "$N/lib64/"
+cp -L "$X/usr/bin/make" "$N/tools/make"
+
 # the x86_64 libraries they need, with the loader
 mkdir -p "$N/lib64"
 elves=$(find "$N" -type f \( -perm -u+x -o -name '*.so*' \) -exec sh -c \
@@ -42,7 +51,7 @@ for f in $elves; do c ldd "${f#"$X"}" 2>/dev/null | awk '$3 ~ /^\// { print $3 }
 	sort -u | while read -r lib; do cp -L "$X$lib" "$N/lib64/"; done
 LDSO=$P/lib64/ld-linux-x86-64.so.2
 for f in $elves $(find "$N/lib64" -type f); do
-	in=/ode-native${f#"$N"}   # the file as the native system sees it
+	in=${f#"$X"}   # the file as the native system sees it
 	case $f in */ld-linux-x86-64.so.2) continue ;; esac
 	if c patchelf --print-interpreter "$in" >/dev/null 2>&1; then
 		c patchelf --set-interpreter "$LDSO" "$in"
@@ -63,6 +72,7 @@ for t in ar as ld ld.bfd nm objcopy objdump ranlib readelf size strings strip ad
 	[ -e "$X$B/$t" ] || continue
 	ln -sfn "$P$B/$t" "$N/bin/$t"; ln -sfn "$P$B/$t" "$N/bin/$T-$t"
 done
+ln -sfn "$P/tools/make" "$N/bin/make"; ln -sfn "$P/tools/make" "$N/bin/gmake"
 # GCC looks for as and ld in its own folder first; without these it went on to its tool
 # folder, which (the sysroot being /) is the build root's emulated binutils
 for t in as ld ld.bfd; do ln -sfn "$P$B/$t" "$N/usr/libexec/gcc/$T/16/$t"; done
