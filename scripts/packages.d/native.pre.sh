@@ -1,7 +1,8 @@
 # Before stage 1 compiles, after distcc.pre.sh: compile with the native toolchain that
 # build.d/native.sh mounted, once it is shown to be the same compiler as the emulated one
 # (same predefined macros for C and C++, same machine code, links and runs). Then every
-# compiler and binutils call goes to it, through the folder Portage puts first on PATH.
+# compiler and binutils call goes to it, through the folder Portage puts first on PATH,
+# with make and the shell and text tools that are the build root's very versions.
 # docs/MODULES.md
 if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 	nb=$ODE_NATIVE/bin F="-O2 -pipe -mcpu=$MCPU" ok=1 why=
@@ -25,6 +26,39 @@ if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 		if [ "$("$nb/make" --version 2>/dev/null | head -1)" != "$(/usr/bin/make --version | head -1)" ]; then
 			rm -f /usr/lib/distcc/make /usr/lib/distcc/gmake
 			log "  (make stays emulated: not the same version)"
+		fi
+		# the shell and text tools: each only while it is the very package version, with the
+		# same USE flags, installed in the build root (tools.list, from native-host.sh)
+		if [ "${ODE_NATIVE_TOOLS:-0}" = 0 ] && [ -f "$ODE_NATIVE/tools.list" ]; then
+			for l in /usr/lib/distcc/*; do case $(readlink -f "$l") in "$ODE_NATIVE"/tools/*) [ "${l##*/}" = make ] || [ "${l##*/}" = gmake ] || rm -f "$l" ;; esac; done
+			log "  shell and text tools stay emulated (NATIVE_TOOLS=0)"
+		elif [ -f "$ODE_NATIVE/tools.list" ]; then
+			nt=0 off=
+			while read -r t verdict; do
+				if [ "$verdict" = ok ]; then nt=$((nt + 1)); else rm -f "/usr/lib/distcc/$t"; off="$off $t"; fi
+			done < <(python3 - "$ODE_NATIVE/tools.list" <<'PYEOF'
+import re, sys, portage
+vdb = portage.db[portage.root]["vartree"].dbapi
+arch = re.compile(r"^(abi_|amd64$|arm64$|elibc_|kernel_|userland_)")
+seen = {}
+for line in open(sys.argv[1]):
+    t, pkg, cpv, *use = line.split()
+    if pkg not in seen:
+        inst = vdb.match(pkg)
+        iuse = sorted(u for u in vdb.aux_get(inst[-1], ["USE"])[0].split() if not arch.match(u)) if inst else None
+        seen[pkg] = bool(inst) and inst[-1] == cpv and iuse == sorted(use)
+    print(t, "ok" if seen[pkg] else "differs")
+PYEOF
+)
+			# and the other names of the ones left out (sed for gsed, awk for gawk, ...)
+			for l in /usr/lib/distcc/*; do
+				case " $off " in *" $(basename "$(readlink -f "$l")") "*) rm -f "$l" ;; esac
+			done
+			# configure scripts re-run themselves with CONFIG_SHELL, and write it into the
+			# Makefiles as SHELL: their recipes and libtool run native too
+			[ -e /usr/lib/distcc/bash ] && export CONFIG_SHELL=$ODE_NATIVE/tools/bash
+			log "  native shell and text tools: $nt${off:+ (emulated, not the same:$off)}"
+			unset nt off t verdict
 		fi
 		case " ${FEATURES:-} " in *" distcc "*) ;; *) export FEATURES="${FEATURES:-} distcc" ;; esac
 		case ":$PATH:" in *:/usr/lib/distcc/bin:*) ;; *) export PATH=/usr/lib/distcc/bin:$PATH ;; esac

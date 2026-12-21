@@ -11,5 +11,6 @@ fi
 # build.sh unmounts it
 if [ -n "${ODE_NATIVE:-}" ]; then
 	PATH=${PATH#/usr/lib/distcc/bin:}
+	unset CONFIG_SHELL
 	rm -rf /usr/lib/distcc
 fi

@@ -92,9 +92,9 @@ done
 sleep 1
 mkdir -p "$X/run/distccd" "$X/var/log"   # distccd writes both as distcc, not root
 touch "$X/var/log/distccd.log"; c chown distcc /var/log/distccd.log /run/distccd
-c /usr/bin/distccd --daemon --user distcc --listen 127.0.0.1 --port 3633 --allow 127.0.0.1 \
+c /usr/bin/distccd --daemon --user distcc --listen 127.0.0.1 --port "${DISTCC_PORT:-3633}" --allow 127.0.0.1 \
 	--jobs "$J" --nice 5 --pid-file /run/distccd/distccd.pid --log-file /var/log/distccd.log
 sleep 1
 kill -0 "$(cat "$X/run/distccd/distccd.pid" 2>/dev/null)" 2>/dev/null || { say "distccd did not start"; exit 1; }
-say "distccd serving $T-gcc on 127.0.0.1:3633 ($J jobs)"
+say "distccd serving $T-gcc on 127.0.0.1:${DISTCC_PORT:-3633} ($J jobs)"
 echo "$gcc_v"

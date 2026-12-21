@@ -41,16 +41,19 @@ the same versions (GCC 16.2.1_p20260926, binutils 2.47), with the same Gentoo pa
 
 ## What is native now
 
-| Work | Before | Now | How |
+| Work | Build 1 | Build 2 | How |
 |---|---|---|---|
-| Compiling C and C++ (`cc1`, `cc1plus`) | emulated | native | toolchain in the build root |
-| Preprocessing | emulated | native | same |
-| Assembling, linking (`as`, `ld`, `collect2`) | emulated | native | same |
-| `ar`, `ranlib`, `strip`, `objcopy`, ... | emulated | native | same |
-| `make` | emulated | native | same (GNU make 4.4.1-r102, version checked) |
-| Configure scripts, `/bin/sh`, `sed`, `grep`, `awk` | emulated | emulated | next steps |
-| Portage itself, Python build scripts | emulated | emulated | next steps |
-| Rust (`rustc`, `cargo`) | emulated | emulated | next steps |
+| Compiling C and C++ (`cc1`, `cc1plus`) | native | native | toolchain in the build root |
+| Preprocessing | native | native | same |
+| Assembling, linking (`as`, `ld`, `collect2`) | native | native | same |
+| `ar`, `ranlib`, `strip`, `objcopy`, ... | native | native | same |
+| `make` | native | native | same (version checked) |
+| The kernel compile | emulated (PATH bug) | native | `build-kernel.sh` keeps the folder on PATH |
+| Configure scripts, Makefile recipes, libtool | emulated | native | `CONFIG_SHELL` = native bash |
+| `sed`, `grep`, `awk`, coreutils, `find`, `diff`, `tar`, `gzip`, `xz`, `bzip2`, `zstd`, `m4` | emulated | native | shell and text tools, each version checked |
+| Ebuild phases (`ebuild.sh`), `#!/bin/sh` scripts run by path | emulated | emulated | Portage calls `/bin/bash` by path |
+| Portage itself, Python build scripts | emulated | emulated | see next steps |
+| Rust (`rustc`, `cargo`) | emulated | emulated | see next steps |
 
 How the native toolchain gets in (`scripts/native-host.sh`): the x86 toolchain is copied
 from the native system, its programs patched to load their own x86 libraries from
@@ -65,39 +68,75 @@ the same machine code for a test file with fortify on, a linked program runs, an
 reports the same version. Checked by hand on the Pi 4 build root: PIE and SSP as before,
 C and C++ link and run, a native program writing outside the sandbox is denied.
 
-## Measurements so far (Pi 4, an 8-core desktop CPU with 16 threads, 12 GB for WSL)
+### The shell and text tools (off by default: `NATIVE_TOOLS=1` to use them)
+
+**Status:** on the m4 package they cut the build from 49 min 48 s to 4 min 49 s, but the
+`m4` program came out different from the emulated build's (its 37 other files were
+identical). Until that is explained they stay off by default; see the m4 test below.
+
+`native-host.sh` copies the programs of the packages in `TOOLPKGS` from the native system,
+at the very version installed in the build root (building that version in the native
+system first if it has another), and writes `tools.list`: each program with its package,
+version and USE flags. It also copies the build root's own names for them (`sed` → `gsed`,
+`awk` → `gawk`, `unxz` → `xz`, ...). `native.pre.sh` then keeps a program only if the build
+root has that same package version with the same USE flags; anything else stays emulated,
+and the log says which. With bash among them, `CONFIG_SHELL` points at it: configure
+scripts re-run themselves with it and write it into the Makefiles, so their recipes and
+libtool run native too.
+
+Left out on purpose: `install` (Portage's own wrapper keeps file attributes and has to come
+first), `/bin/sh` itself (called by path: Portage's own phases stay emulated), wrapper
+scripts such as `egrep` and `zcat`, and anything with data files of its own (`file`).
+
+**Maintaining it**
+
+- Add a tool: put its package in `TOOLPKGS` in `scripts/native-host.sh` and bump the
+  `layout` number in the same file, so the next build repackages. Only packages whose
+  programs give the same output on any CPU belong there (text and archive tools, not
+  compilers or anything that probes the machine).
+- A tool that stops matching (a new version in the tree, other USE flags) drops back to
+  emulation by itself; the build log's "native shell and text tools" line names it.
+- Turn the tools on for a build: `NATIVE_TOOLS=1`; off (the default for now): `NATIVE_TOOLS=0`. Everything native: `NATIVE_CC=0`
+  (distcc only) or `DISTCC=0 NATIVE_CC=0` (fully emulated, the reference).
+
+## Measurements (Pi 4, an 8-core desktop CPU with 16 threads, 12 GB for WSL)
 
 | | Time |
 |---|---|
 | One 3000-function C file, emulated GCC | 6 min 5 s |
 | The same through distcc | 43 s |
 | The same, native in the build root (machine busy with a build) | 69–73 s |
-| Setup before the first package (tree sync, Rust crate list) | about 7 min, unchanged |
+| Setup before the first package (tree sync, Rust crate list) | about 7 min |
 | glibc, emulated then distcc (cancelled) | over 44 min, unfinished |
-| glibc, native toolchain | *to fill in* |
-| Stage 1, full | *to fill in* |
+| glibc, native toolchain (build 1) | 22 min, start to installed |
+| Build 1: "Updating @world", 17 packages | about 2 h (one package at a time) |
+| Build 1: whole system for the Cortex-A72, 284 packages | 11 h (18:35 → 05:32) |
+| Build 1: firmware and audio endpoints, 87 packages | about 1 h 30 min |
+| Build 1: kernel | emulated by mistake; fixed for build 2 |
+| Build 2 | *to fill in* |
 
-Fill these in from `emerge.log` (start and finish of each package) once a full run is done.
+What build 1 showed: compiling stopped being the cost. Most of the 11 hours one package
+was building and the CPUs were about 90% idle, in emulated configure scripts, `sed`,
+`sort`, shell loops, and installing (ncurses spent half an hour generating its terminal
+database; gettext's configure took 11 minutes). That is what build 2's shell and text
+tools go after.
+
+Per-package times: `scripts/wsl/times.sh "<start of the run>"`. With `emerge --jobs` a
+package's time includes its wait to be installed, so compare runs by the clock of each
+step (the `-->` lines in the log) as well.
 
 ## Next steps, by gain and risk
 
-1. **Measure a full Pi 4 stage 1** with the native toolchain and `make`: per-package
-   times from `emerge.log`, and where the emulated time goes (`top` by program). Everything
-   below is ranked on guesses until this exists.
-2. **Native shell and text tools** (`bash` as `/bin/sh`, `sed`, `grep`, `gawk`, `coreutils`):
-   likely the largest remaining cost, since every configure script and Makefile recipe runs
-   them thousands of times. Harder than the compiler: packages call `/bin/sh` by full path,
-   so it has to replace the build root's shell for stage 1 and be put back after, and each
-   tool's version must match the build root's exactly. Plan: same packaging as the
-   toolchain, a version check per tool, bind-mounted over the build root's copies only
-   while stage 1 runs, never in the image.
-3. **Native Rust**: `rustc` targets aarch64 natively, so the x86 `rust-bin` with the aarch64
+1. **Measure build 2** against build 1, step by step.
+2. **Native Rust**: `rustc` targets aarch64 natively, so the x86 `rust-bin` with the aarch64
    standard library can replace the emulated one. This matters for the add-on players
    (librespot and others), which are hours under emulation. Check: same Rust version as
    the build root's `rust-bin`, and the same output for a test crate.
+3. **Portage's own phases**: `ebuild.sh` runs under `/bin/bash` by path. Making that native
+   means replacing the build root's `/bin/bash` during stage 1, which a package rebuilding
+   bash would collide with. Only if build 2 shows it still dominating.
 4. **Python under emulation** (Portage, meson, build scripts): a native Python can't safely
-   replace the build root's, since packages install modules into it. Leave emulated; look
-   only if measurements show it dominating.
+   replace the build root's, since packages install modules into it. Leave emulated.
 5. **Fewer rebuilds**: binary packages in `$WORK/binpkgs` are reused across builds, so a
    rebuild only compiles what changed. Keep `$WORK` between runs; never delete it to
    "start clean" unless the tree or flags changed.
