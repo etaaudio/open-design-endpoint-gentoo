@@ -17,7 +17,7 @@ ARM=${3:-}   # the build root: its installed versions are the ones to match
 say() { printf '  [native] %s\n' "$*" >&2; }
 c() { chroot "$X" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 
-want="$(cat "$X/.ode-cross") layout 3"   # bump the layout number when the contents change
+want="$(cat "$X/.ode-cross") layout 4"   # bump the layout number when the contents change
 [ "$(cat "$N/.ode-native" 2>/dev/null)" = "$want" ] && [ -L "$N/bin/gcc" ] && exit 0   # (its links resolve only in the build root)
 say "packaging the native toolchain for the build root ($want)"
 c emerge --noreplace --quiet-build dev-util/patchelf >&2
@@ -34,6 +34,21 @@ find "$N" -type l | while read -r l; do
 done
 # the sysroot GCC and binutils were built for, relocated under $P: the build root itself
 mkdir -p "$N/usr"; ln -sfn / "$N/usr/$T"
+# GCC's own target files (crtbegin/crtend, libgcc, libatomic, libstdc++, its headers) are
+# the build root's: the Pi built them with its CFLAGS (-mcpu, -O2), crossdev with generic
+# ones, and a program linked with crossdev's came out different (found on build 3's
+# check). Links into the build root's GCC folder; only the plugin folder (x86) stays.
+if [ -n "$ARM" ]; then
+	for g in "$N/usr/lib/gcc/$T"/*/; do
+		v=$(basename "$g")
+		[ -d "$ARM/usr/lib/gcc/$T/$v" ] || { say "the build root has no GCC $v runtime"; exit 1; }
+		for f in "$ARM/usr/lib/gcc/$T/$v"/*; do
+			b=$(basename "$f")
+			[ "$b" = plugin ] && continue
+			rm -rf "${g:?}$b"; ln -sfn "/usr/lib/gcc/$T/$v/$b" "$g$b"
+		done
+	done
+fi
 
 # GNU make (the same version as the build root's, checked in packages.d/native.pre.sh), and
 # the sandbox library: Portage preloads libsandbox.so into everything it runs, and an x86

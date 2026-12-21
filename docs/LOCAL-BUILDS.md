@@ -129,6 +129,17 @@ native system), and those flags are part of its stamp, so a change rebuilds them
 ways and compares the linked machine code and the hardening flags (`BIND_NOW`, PIE,
 RELRO); any difference falls back to distcc or emulation.
 
+Build 3's check then caught a second difference, at the link: GCC's own target files
+(`crtbeginS.o`, `libgcc`, `libatomic`, libstdc++) came from crossdev, built with generic
+flags, where the Pi's were built with its CFLAGS (`-mcpu`, `-O2`); a linked program's
+`.text` came out 16 bytes longer. `native-host.sh` now links that folder
+(`lib/gcc/aarch64-unknown-linux-gnu/16`) to the build root's own, as the sysroot already
+was; only the x86 plugin folder stays. With both fixes, m4 built natively is **byte for
+byte the same** as built emulated (all installed files; the `m4` program's sha256 equal),
+in 364 s against 2,988 s: 8.2 times faster. One `config.h` line can still differ between
+any two runs: gnulib's `PTHREAD_RWLOCK_BAD_WAITQUEUE` is a timing test of thread
+scheduling, so CPU load decides it, not the compiler.
+
 ## Measurements (Pi 4, an 8-core desktop CPU with 16 threads, 12 GB for WSL)
 
 | | Time |
