@@ -34,6 +34,11 @@ compiler built them); everything with machine code in it is compiled again:
 
 It opens every package and checks each file for ELF or static-library headers, copies
 only the clean ones, and writes `reuse-noarch.list` (reused, compiled code, unreadable).
+Copying is not enough on its own: Portage trusts its index (`Packages`,
+FEATURES=pkgdir-index-trusted) and never looks for files it doesn't list, so build 3
+compiled again every package that had been copied in. build-packages.sh now runs
+`emaint binhost --fix` first whenever `reuse-noarch.list` is newer than the index (about a
+minute, emulated; tested: 290 of 292 files indexed, and the copies then install as binaries).
 Build 1's and 2's folders carry a `NOT-FOR-RELEASE` note: their compiled packages came
 from the native compiler before its USE flags were fixed.
 

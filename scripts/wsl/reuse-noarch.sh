@@ -8,9 +8,12 @@
 #   scripts/wsl/reuse-noarch.sh <from PKGDIR> <to PKGDIR>
 #   e.g. scripts/wsl/reuse-noarch.sh /root/ode/work/binpkgs/cortex-a72 work/binpkgs/cortex-a72
 #
-# Copies (never links) the .gpkg.tar files, keeping their category/package/ folders;
-# Portage indexes new files itself. Writes reuse-noarch.list in <to>: each package, with
-# "reused", "compiled code" or "unreadable". Run it as root in WSL. docs/LOCAL-BUILDS.md
+# Copies (never links) the .gpkg.tar files, keeping their category/package/ folders.
+# Writes reuse-noarch.list in <to>: each package, with "reused", "compiled code" or
+# "unreadable". Portage won't see the copies until its index (<to>/Packages) lists them:
+# a reuse-noarch.list newer than the index makes build-packages.sh run
+# "emaint binhost --fix" before anything is installed. Run it as root in WSL.
+# docs/LOCAL-BUILDS.md
 set -euo pipefail
 FROM=${1:?from PKGDIR} TO=${2:?to PKGDIR}
 [ -d "$FROM" ] || { echo "no $FROM"; exit 1; }
@@ -48,3 +51,4 @@ while IFS= read -r -d '' g; do
 	printf '%s\t%s\n' "$name" "$verdict" >> "$list"
 done < <(find "$FROM" -name '*.gpkg.tar' -print0)
 echo "$r of $n packages hold no compiled code: copied to $TO (list: $list)"
+echo "the next build indexes them before it installs anything (build-packages.sh)"

@@ -27,6 +27,16 @@ locale-gen -q
 eselect locale set en_US.utf8
 env-update && source /etc/profile
 
+# Packages copied in from an earlier build (scripts/wsl/reuse-noarch.sh) are invisible
+# until the index lists them: Portage trusts PKGDIR/Packages (FEATURES=pkgdir-index-trusted)
+# and doesn't look for other files. Re-index once after each copy (about a minute).
+pkgdir=$(portageq envvar PKGDIR)
+if [ -f "$pkgdir/reuse-noarch.list" ] && [ "$pkgdir/reuse-noarch.list" -nt "$pkgdir/Packages" ]; then
+	log "Indexing the packages copied from an earlier build"
+	emaint binhost --fix >/dev/null
+	echo "  $(grep -c '^CPV:' "$pkgdir/Packages") packages in the index"
+fi
+
 # ---------------------------------------------------------------- Rust ebuilds need CRATES
 # The two Rust packages ship as templates with an empty CRATES list. Fill it from
 # each project's Cargo.lock with pycargoebuild, generating the lock file first when
