@@ -70,9 +70,9 @@ C and C++ link and run, a native program writing outside the sandbox is denied.
 
 ### The shell and text tools (off by default: `NATIVE_TOOLS=1` to use them)
 
-**Status:** on the m4 package they cut the build from 49 min 48 s to 4 min 49 s, but the
-`m4` program came out different from the emulated build's (its 37 other files were
-identical). Until that is explained they stay off by default; see the m4 test below.
+**Status:** on the m4 package they cut the build from 49 min 48 s to 4 min 49 s, and the
+result is byte-for-byte the same as with the native compiler alone (configure results,
+all 38 installed files). They stay off by default until a full build has used them.
 
 `native-host.sh` copies the programs of the packages in `TOOLPKGS` from the native system,
 at the very version installed in the build root (building that version in the native
@@ -98,6 +98,23 @@ scripts such as `egrep` and `zcat`, and anything with data files of its own (`fi
   emulation by itself; the build log's "native shell and text tools" line names it.
 - Turn the tools on for a build: `NATIVE_TOOLS=1`; off (the default for now): `NATIVE_TOOLS=0`. Everything native: `NATIVE_CC=0`
   (distcc only) or `DISTCC=0 NATIVE_CC=0` (fully emulated, the reference).
+
+### The compiler's own options must match (found in build 1)
+
+The m4 test also showed that the native compiler did **not** make the same code as the
+build root's emulated GCC: same version, but crossdev had built it without two of the
+USE flags the build root's GCC has, `default-znow` (links with `-z now`, full RELRO) and
+`default-stack-clash-protection` (stack probes in big functions). Nothing changes in how
+programs behave, but everything builds 1 and 2 compiled natively is less hardened than
+Gentoo's default, so their packages must not be released. The first check missed it: it
+compared predefined macros and one small function, which these options don't touch.
+
+Fixed in `distcc-host.sh`: the cross GCC and binutils get every USE flag of the build
+root's own GCC and binutils, on or off (`/etc/portage/package.use/zz-ode-cross` in the
+native system), and those flags are part of its stamp, so a change rebuilds them. And
+`native.pre.sh` now compiles **and links** a test program with a big stack frame both
+ways and compares the linked machine code and the hardening flags (`BIND_NOW`, PIE,
+RELRO); any difference falls back to distcc or emulation.
 
 ## Measurements (Pi 4, an 8-core desktop CPU with 16 threads, 12 GB for WSL)
 

@@ -10,10 +10,17 @@ if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 	[ -z "$ok" ] || cmp -s <(/usr/bin/g++ $F -dM -E -x c++ /dev/null | sort) <("$nb/g++" $F -dM -E -x c++ /dev/null | sort) || { ok=; why="C++ macros differ"; }
 	if [ -n "$ok" ]; then
 		d=$(mktemp -d)
-		printf '#include <stdio.h>\n#include <string.h>\nint main(int c,char**v){char b[16];strcpy(b,c>1?v[1]:"ode");printf("%%s\\n",b);return 0;}\n' > "$d/t.c"
+		# a fortified copy, and a function with a big stack frame (stack-clash probes, if the
+		# compiler adds them by default), compiled and linked by each: the same machine code,
+		# and the same hardening flags on the program (BIND_NOW from -z now, PIE, RELRO)
+		printf '#include <stdio.h>\n#include <string.h>\nint big(const char*s){char a[70000];memset(a,s[0],sizeof a);return a[s[0]%%7000];}\nint main(int c,char**v){char b[16];strcpy(b,c>1?v[1]:"ode");printf("%%s %%d\\n",b,big(b));return 0;}\n' > "$d/t.c"
 		/usr/bin/gcc $F -D_FORTIFY_SOURCE=2 -c "$d/t.c" -o "$d/e.o" && "$nb/gcc" $F -D_FORTIFY_SOURCE=2 -c "$d/t.c" -o "$d/n.o" &&
 			cmp -s <(objdump -d "$d/e.o" | tail -n +4) <(objdump -d "$d/n.o" | tail -n +4) || { ok=; why="machine code differs"; }
-		[ -z "$ok" ] || { "$nb/gcc" $F "$d/t.c" -o "$d/t" && [ "$("$d/t" x)" = x ]; } || { ok=; why="a native-linked program didn't run"; }
+		[ -z "$ok" ] || { /usr/bin/gcc $F -D_FORTIFY_SOURCE=2 "$d/t.c" -o "$d/e" && "$nb/gcc" $F -D_FORTIFY_SOURCE=2 "$d/t.c" -o "$d/t" &&
+			[ "$("$d/t" x)" = "$("$d/e" x)" ]; } || { ok=; why="a native-linked program didn't run"; }
+		[ -z "$ok" ] || cmp -s <(objdump -d "$d/e" | tail -n +4) <(objdump -d "$d/t" | tail -n +4) || { ok=; why="linked machine code differs"; }
+		[ -z "$ok" ] || cmp -s <(readelf -dW "$d/e" | grep -E "FLAGS|BIND_NOW|RELR"; readelf -lW "$d/e" | grep -E "GNU_RELRO|DYN") \
+			<(readelf -dW "$d/t" | grep -E "FLAGS|BIND_NOW|RELR"; readelf -lW "$d/t" | grep -E "GNU_RELRO|DYN") || { ok=; why="hardening flags differ (-z now, PIE, RELRO)"; }
 		rm -rf "$d"
 	fi
 	if [ -n "$ok" ]; then

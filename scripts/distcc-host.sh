@@ -65,20 +65,44 @@ want() { c env ACCEPT_KEYWORDS="-* arm64" portageq best_visible / "$1" | sed "s|
 gcc_v=$(want sys-devel/gcc) bin_v=$(want sys-devel/binutils)
 libc_v=$(want sys-libs/glibc) kern_v=$(want sys-kernel/linux-headers)
 [ -n "$gcc_v" ] && [ -n "$bin_v" ] || { say "could not tell which GCC the arm64 build uses"; exit 1; }
+# built with the very USE flags of the arm64 build's own GCC and binutils (every flag of
+# theirs, on or off): GCC's defaults come from them (default-znow links with -z now,
+# default-stack-clash-protection adds stack probes), and a cross GCC without them made
+# different, less hardened code than the build root's GCC (found on m4)
+usefile=$X/etc/portage/package.use/zz-ode-cross
+if [ -n "$ARM" ]; then
+	mkdir -p "${usefile%/*}"
+	for p in gcc binutils; do
+		d=$(ls -d "$ARM/var/db/pkg/sys-devel/$p"-[0-9]* 2>/dev/null | tail -1)
+		[ -n "$d" ] || continue
+		on=" $(cat "$d/USE") " fl=
+		for f in $(cat "$d/IUSE"); do
+			f=${f#[+-]}
+			case $on in *" $f "*) fl="$fl $f" ;; *) fl="$fl -$f" ;; esac
+		done
+		echo "cross-$T/$p$fl"
+	done > "$usefile"
+fi
+usesum=$(cksum < "$usefile" 2>/dev/null | cut -d' ' -f1 || true)
+stamp="$gcc_v $bin_v${usesum:+ use $usesum}"
 have=$(cat "$X/.ode-cross" 2>/dev/null || true)
 # (checked inside: gcc-config's links are absolute, so they only resolve in there)
-if [ "$have" != "$gcc_v $bin_v" ] || ! c test -x "/usr/bin/$T-gcc"; then
-	say "building the native $T toolchain: gcc $gcc_v, binutils $bin_v (30-60 minutes, once)"
+if [ "$have" != "$stamp" ] || ! c test -x "/usr/bin/$T-gcc"; then
+	say "building the native $T toolchain: gcc $gcc_v, binutils $bin_v, the arm64 build's USE flags (30-60 minutes, once)"
 	c emerge --noreplace sys-devel/crossdev sys-devel/distcc >&2
 	mkdir -p "$X/var/db/repos/crossdev/profiles" "$X/var/db/repos/crossdev/metadata" "$X/etc/portage/repos.conf"
 	echo crossdev > "$X/var/db/repos/crossdev/profiles/repo_name"
 	printf 'masters = gentoo\nthin-manifests = true\n' > "$X/var/db/repos/crossdev/metadata/layout.conf"
 	printf '[crossdev]\nlocation = /var/db/repos/crossdev\npriority = 10\nmasters = gentoo\nauto-sync = no\n' \
 		> "$X/etc/portage/repos.conf/crossdev.conf"
-	c crossdev --target "$T" --gcc "$gcc_v" --binutils "$bin_v" --libc "$libc_v" \
-		--kernel "$kern_v" --ov-output /var/db/repos/crossdev --show-fail-log >&2
+	if [ "${have%% use *}" != "$gcc_v $bin_v" ] || ! c test -x "/usr/bin/$T-gcc"; then
+		c crossdev --target "$T" --gcc "$gcc_v" --binutils "$bin_v" --libc "$libc_v" \
+			--kernel "$kern_v" --ov-output /var/db/repos/crossdev --show-fail-log >&2
+	fi
+	# the same versions already built with other flags: crossdev leaves them, so rebuild
+	c emerge --oneshot --newuse --quiet-build "cross-$T/binutils" "cross-$T/gcc" >&2
 	c distcc-config --update-masquerade-with-crossdev >&2 || true
-	echo "$gcc_v $bin_v" > "$X/.ode-cross"
+	echo "$stamp" > "$X/.ode-cross"
 fi
 c "$T-gcc" --version | head -1 >&2
 
