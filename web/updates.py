@@ -490,9 +490,10 @@ def _install():
         shutil.rmtree(slot_dir, ignore_errors=True)
         slot_dir.mkdir()
         free = shutil.disk_usage(system).free
-        if free < files["root.sqfs"]["size"] + (16 << 20):
+        need = files["root.sqfs"]["size"] + (kfile["size"] if kfile else 0)   # the kernel's modules go here too
+        if free < need + (16 << 20):
             raise UpdateError(f"not enough room on the card's system partition "
-                              f"({free >> 20} MB free, {files['root.sqfs']['size'] >> 20} MB needed)")
+                              f"({free >> 20} MB free, {need >> 20} MB needed)")
         _download(files["root.sqfs"], slot_dir / "root.sqfs", "system", files["boot.tar"]["size"], total)
         (slot_dir / "root.sqfs.sha256").write_text(f"{files['root.sqfs']['sha256']}  root.sqfs\n")
         kstage = None
