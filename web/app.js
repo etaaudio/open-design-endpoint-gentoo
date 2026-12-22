@@ -1024,6 +1024,7 @@ async function act(id, body, busyText) {
     applySettings(updated);
     updateEndpoint(updated);
     showError("");
+    if (body.enabled) ODE.emit("endpoint-switched", id);
   } catch (e) {
     busy.delete(id);
     if (body.enabled !== undefined) box.checked = !body.enabled;   // put the switch back
@@ -1195,6 +1196,7 @@ document.addEventListener("visibilitychange", () => {
 //   ODE.on("system-open", () => ...)            the System tab was opened
 //   ODE.on("endpoint-build", (entry, ep) => ...) an endpoint's tab and panel were made
 //   ODE.on("endpoint-update", (entry, ep) => ...) and shown again with new state
+//   ODE.on("endpoint-switched", (id) => ...)    the user switched an endpoint on
 //   ODE.on("render", (endpoints) => ...)        after every refresh of the endpoints
 //   ODE.on("updates", (u, running) => ...)      after the Updates section was drawn
 const hooks = {};

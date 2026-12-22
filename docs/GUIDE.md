@@ -152,11 +152,13 @@ The Pi 5 has a real time clock, and ODE uses it. The Pi 3 and 4 have none: at sh
 
 Every endpoint plays to ALSA `default`, which is card 0. Onboard audio and HDMI audio are disabled, so card 0 is your USB DAC or I2S HAT. For a HAT, uncomment its overlay in `/boot/config.txt`.
 
-Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sync and mpd release it when idle, and Roon, NAA, ETA and OAAT open it per stream. If two endpoints fight over it, switch off the ones you don't use in the control panel, or over SSH:
+Only one endpoint can hold the DAC at a time. By default, switching one on in the control panel switches off the others that use the same DAC (System → Players, *One player at a time*). With that off, they share: squeezelite (`-C 5`), shairport-sync, mpd and ETA let go of the DAC a few seconds after they stop (ETA's page can keep it instead), and Roon, NAA and OAAT open it per stream. Over SSH, to switch one off:
 
 ```
 sudo rc-service squeezelite stop && sudo rc-update del squeezelite   # for example
 ```
+
+ETA carries patches until its next release has them: `config/portage/patches/media-sound/eta-receiver-<version>/`. They apply to that version only.
 
 Per-endpoint options are in `/etc/conf.d/{squeezelite,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Their messages, and the control panel's, go to `/var/log/syslog`; other notices to `/var/log/messages`.
 

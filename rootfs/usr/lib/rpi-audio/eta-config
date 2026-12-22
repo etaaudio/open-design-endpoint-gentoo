@@ -37,7 +37,7 @@ set_key() {
 		END { if (!done) print line }' "$CONF" "$CONF" > "$CONF.tmp" && cat "$CONF.tmp" > "$CONF" && rm -f "$CONF.tmp"
 }
 
-ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE="" ETA_MODE="" ETA_POLL_CPU="" ETA_IRQ_CPU=""
+ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE="" ETA_MODE="" ETA_POLL_CPU="" ETA_IRQ_CPU="" ETA_HOG=""
 # shellcheck disable=SC1090
 [ -r "$PANEL" ] && . "$PANEL"   # written by the panel's root helper, values checked
 [ -n "$ETA_NAME" ] && set_key name "$ETA_NAME"
@@ -59,6 +59,7 @@ if [ -n "$ETA_BUFFER" ]; then
 fi
 [ -n "$ETA_REMOTE" ] && set_key remote_control "$ETA_REMOTE"
 [ -n "$ETA_MODE" ] && set_key mode "$ETA_MODE"            # after Wi-Fi: an explicit choice wins
+[ -n "$ETA_HOG" ] && set_key hog "$ETA_HOG"
 [ -n "$ETA_POLL_CPU" ] && set_key poll_cpu "$ETA_POLL_CPU"
 [ -n "$ETA_IRQ_CPU" ] && set_key irq_cpu "$ETA_IRQ_CPU"
 

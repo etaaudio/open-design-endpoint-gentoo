@@ -255,6 +255,9 @@ def main():
     services = endpoint["services"]
     rc = 0
     if action == "enable":
+        off = []                             # features may switch others off first (one player at a time)
+        for fn in features.each("before_enable"):
+            off += fn(endpoint, list(endpoints.values()))
         for svc in services:                 # on at boot
             rc |= host.enable(svc)
         for svc in reversed(services):       # helpers first, then the endpoint
@@ -264,6 +267,12 @@ def main():
             for svc in services:
                 host.stop(svc)
                 host.disable(svc)
+            for e in off:                    # and what made room for it is back
+                for svc in e["services"]:
+                    host.enable(svc)
+                for svc in reversed(e["services"]):
+                    prepare(svc)
+                    host.start(svc)
     elif action == "disable":
         for svc in services:                 # endpoint first, then its helpers
             host.stop(svc)

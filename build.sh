@@ -300,7 +300,9 @@ if [ "$STAGE" != image ]; then
 		local d
 		for d in "$ROOT"/var/db/repos/rpi4-audio/*/* "$ROOT"/var/db/repos/eta/*/*; do
 			[ -d "$d" ] && ls "$d"/*.ebuild >/dev/null 2>&1 || continue
-			printf '%s %s\n' "$( (cd "$d" && find . -type f ! -name Manifest -print0 | sort -z | xargs -0 sha256sum) | sha256sum | cut -c1-16)" \
+			# its patches (config/portage/patches/<category>/<package>*) count too
+			printf '%s %s\n' "$( { (cd "$d" && find . -type f ! -name Manifest -print0 | sort -z | xargs -0 sha256sum)
+				cat "$ROOT/etc/portage/patches/${d#"$ROOT"/var/db/repos/*/}"*/*.patch 2>/dev/null; } | sha256sum | cut -c1-16)" \
 				"${d#"$ROOT"/var/db/repos/*/}"
 		done | sort -k2
 	}

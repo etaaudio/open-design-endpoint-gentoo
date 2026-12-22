@@ -1,0 +1,153 @@
+# etaaudio/ETA pull request 66, in ODE until an ETA release has it
+diff --git a/linux/eta-rx/eta-rx.conf b/linux/eta-rx/eta-rx.conf
+index 4a5e2d1..92d67f8 100644
+--- a/linux/eta-rx/eta-rx.conf
++++ b/linux/eta-rx/eta-rx.conf
+@@ -56,3 +56,7 @@ buffer_ms = 50
+ 
+ # Let paired senders change buffer_ms and the DAC (from eta-tui on the Mac, b and o): on or off.
+ # remote_control = on
++
++# on: keep the DAC from the first stream on, so no other player on this machine can take it.
++# off: let go of it 5 seconds after a stream ends, for AirPlay, Roon and the like.
++# hog = off
+diff --git a/linux/eta-rx/helper.c b/linux/eta-rx/helper.c
+index 07c5472..9ebe0c9 100644
+--- a/linux/eta-rx/helper.c
++++ b/linux/eta-rx/helper.c
+@@ -15,6 +15,7 @@
+ #include <unistd.h>
+ 
+ #define MS 1000000ull
++#define DAC_RELEASE_NS (5000 * MS)   /* longer than the gap between tracks, short enough to switch players */
+ enum st { UNPAIRED = ETA_ST_UNPAIRED, IDLE = ETA_ST_IDLE, STREAMING = ETA_ST_STREAMING, NO_DAC = ETA_ST_NO_DAC };
+ static const char *const stname[] = { "UNPAIRED", "IDLE", "STREAMING", "NO_DAC" };
+ 
+@@ -36,6 +37,8 @@ static struct {
+     eta_caps caps;
+     uint32_t s_max_packet, s_ppc, s_cycle_us;   /* the stream's */
+     uint64_t start_ns, next_status, last_error, verify_done_at, rate_t, next_dac_try, next_outputs;
++    bool dac_open;                  /* the sink holds the DAC: from OPEN until DAC_RELEASE_NS after the stream */
++    uint64_t idle_at;               /* when the last stream ended */
+     uint64_t target_at;             /* last SYNC (revision 1.9); a follower without one for 2 s stops slipping */
+     uint64_t outputs_hash;   /* the devices CAPS OUTPUTS listed last: a DAC plugged in or out changes it */
+     uint64_t rate_packets, rate_bytes;
+@@ -90,6 +93,7 @@ static uint8_t out[ETA_MAX_PACKET];
+ static void go(enum st n)
+ {
+     if (n != h.st) fprintf(stderr, "eta-rx: %s -> %s\n", stname[h.st], stname[n]);
++    if (h.st == STREAMING && n != STREAMING) h.idle_at = rx_mono();
+     h.st = n;
+ }
+ 
+@@ -385,6 +389,17 @@ static void heard_hello(int i, const rx_addr *src, const uint8_t *id, const uint
+     }
+ }
+ 
++/* The DAC is gone, or another program on this machine (AirPlay, Roon...) has it (SPEC 12.2: DAC lost).
++ * The main loop looks for it every second and sends CAPS when it is back: senders wait for that. */
++static void dac_lost(void)
++{
++    if (h.st == STREAMING) end_stream_idle();
++    h.caps.n = 0;
++    h.next_dac_try = rx_mono() + 1000 * MS;
++    go(NO_DAC);
++    caps_to_all();
++}
++
+ static void on_open(const eta_tlv_index *t, const rx_addr *src)
+ {
+     if (!t->v[ETA_TAG_GENERATION] || t->n[ETA_TAG_GENERATION] != 2 || !t->v[ETA_TAG_FORMAT] || t->n[ETA_TAG_FORMAT] != 1 ||
+@@ -410,7 +425,12 @@ static void on_open(const eta_tlv_index *t, const rx_addr *src)
+         return;
+     }
+     int e = rx.sink->open(0, f, rate);
+-    if (e) { send_error(src, (uint16_t)e, e == ETA_ERR_NO_DAC ? "DAC unavailable" : "DAC refused format"); return; }
++    h.dac_open = e == 0;
++    if (e) {
++        send_error(src, (uint16_t)e, e == ETA_ERR_NO_DAC ? "DAC unavailable" : "DAC refused format");
++        if (e == ETA_ERR_NO_DAC) dac_lost();
++        return;
++    }
+     uint8_t dacs = 1;   /* revision 1.10: the follower DACs that take this format too; the others sit this stream out */
+     for (int d = 1; d < rx.ndev; d++) {
+         if (rx.sink->open(d, f, rate) == 0) dacs |= (uint8_t)(1u << d);
+@@ -814,6 +834,12 @@ static int build_outputs(char *o, size_t cap)
+     return (int)n;
+ }
+ 
++static void release_dacs(void)
++{
++    for (int d = 0; d < RX_MAX_DACS; d++) rx.sink->close(d);
++    h.dac_open = false;
++}
++
+ /* Switch DACs: stop the stream, release the old devices, probe the new leader,
+  * tell the sender its new formats (SPEC 7.3: CAPS whenever formats change).
+  * From the status socket (`output <id> ...`) or a sender's SET (SPEC 7.4). Revision 1.10:
+@@ -835,7 +861,7 @@ static const char *apply_output(char ids[][64], int n)
+         nanosleep(&ts, NULL);
+     }
+     if (h.st == STREAMING) go(IDLE);
+-    for (int d = 0; d < RX_MAX_DACS; d++) rx.sink->close(d);
++    release_dacs();
+     char line[RX_MAX_DACS * 64] = "";
+     for (int j = 0; j < n; j++) {
+         snprintf(rx.dev[j], sizeof rx.dev[j], "%s", ids[j]);
+@@ -1086,6 +1112,11 @@ int helper_run(const char *name, const char *state_dir, double seconds, const ch
+             set_cfg(false, false, c.gen, c.fmt, c.rate);
+             go(IDLE);
+         }
++        /* Let other players on this machine use the DAC between streams; every OPEN opens it afresh anyway. */
++        if (!rx.hog && h.dac_open && h.st != STREAMING && (int64_t)(now - h.idle_at) > (int64_t)DAC_RELEASE_NS) {
++            release_dacs();
++            fprintf(stderr, "eta-rx: idle: DAC released\n");
++        }
+         /* signed, like T_IDLE above: a SYNC handled after `now` was read stamps target_at later than it */
+         if (c.has_target && (int64_t)(now - h.target_at) > (int64_t)(2000 * MS)) {   /* the sender stopped sending SYNC: we lead, or play alone */
+             fprintf(stderr, "eta-rx: no SYNC for 2 s; no longer following a group leader\n");
+diff --git a/linux/eta-rx/main.c b/linux/eta-rx/main.c
+index ac834c3..c13bf5a 100644
+--- a/linux/eta-rx/main.c
++++ b/linux/eta-rx/main.c
+@@ -25,7 +25,7 @@ uint64_t rx_mono(void)
+ static volatile int stop;
+ static void on_signal(int sig) { (void)sig; stop = 1; }
+ 
+-enum { K_IFACE, K_NAME, K_ALSA, K_MODE, K_POLL_CPU, K_IRQ_CPU, K_FAIR, K_SIM_PPM, K_STATE_DIR, K_DNSSD, K_BUFFER, K_REMOTE, K_LABEL, K_DACLAT, K_QUIET, K_N };
++enum { K_IFACE, K_NAME, K_ALSA, K_MODE, K_POLL_CPU, K_IRQ_CPU, K_FAIR, K_SIM_PPM, K_STATE_DIR, K_DNSSD, K_BUFFER, K_REMOTE, K_LABEL, K_DACLAT, K_QUIET, K_HOG, K_N };
+ static eta_conf_kv conf[K_N] = {
+     [K_IFACE] = { "interface", "", NULL },       [K_NAME] = { "name", "", NULL },
+     [K_ALSA] = { "alsa_device", "", "hw:0" },    [K_MODE] = { "mode", "", "busy" },
+@@ -37,6 +37,7 @@ static eta_conf_kv conf[K_N] = {
+     [K_REMOTE] = { "remote_control", "", "on" },   /* SPEC 7.4: paired senders may change buffer and device */
+     [K_DACLAT] = { "dac_latency_us", "", "0" },    /* SPEC 10.3: the DAC's latency past the driver, for group sync */
+     [K_LABEL] = { "dac_label", "", "" },
++    [K_HOG] = { "hog", "", "off" },   /* on: keep the DAC open between streams, so no other player can take it */
+     [K_QUIET] = { "dac_quiet_start", "", "on" },   /* revision 1.10: follower DACs start on 100 ms of silence */   /* the DAC's name for senders, e.g. the DAC behind an S/PDIF output */
+ };
+ 
+@@ -186,6 +187,11 @@ int main(int argc, char **argv)
+         return 2;
+     }
+     rx.dac_quiet_start = !strcmp(conf[K_QUIET].value, "on");
++    if (strcmp(conf[K_HOG].value, "on") && strcmp(conf[K_HOG].value, "off")) {
++        fprintf(stderr, "eta-rx: hog must be on or off\n");
++        return 2;
++    }
++    rx.hog = !strcmp(conf[K_HOG].value, "on");
+     long dl = strtol(conf[K_DACLAT].value, NULL, 10);
+     if (dl < -100000 || dl > 100000) {
+         fprintf(stderr, "eta-rx: dac_latency_us must be -100000..100000\n");
+diff --git a/linux/eta-rx/rx.h b/linux/eta-rx/rx.h
+index eb8643f..dd08c35 100644
+--- a/linux/eta-rx/rx.h
++++ b/linux/eta-rx/rx.h
+@@ -229,6 +229,7 @@ extern struct rx {
+     char busy_reason[32];      /* the first failed busy-mode check, or SCHED_FIFO; "" while busy */
+     bool dnssd;                /* config dnssd: announce with DNS-SD (SPEC 2.6) */
+     _Atomic uint32_t buffer_ms;   /* the buffer level (SPEC 1.4 BUFFER_MS): config buffer_ms, or `buffer <ms>` */
++    bool hog;                  /* config hog: keep the DAC between streams */
+     bool remote_control;       /* config remote_control: paired senders may SET buffer and device (SPEC 7.4) */
+     double sim_ppm[RX_MAX_DACS];   /* config sim_ppm: one simulated DAC per value (--no-alsa) */
+     bool dac_quiet_start;      /* config dac_quiet_start: followers start on silence, then join aligned */
