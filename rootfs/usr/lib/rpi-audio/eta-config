@@ -61,4 +61,24 @@ fi
 [ -n "$ETA_MODE" ] && set_key mode "$ETA_MODE"            # after Wi-Fi: an explicit choice wins
 [ -n "$ETA_POLL_CPU" ] && set_key poll_cpu "$ETA_POLL_CPU"
 [ -n "$ETA_IRQ_CPU" ] && set_key irq_cpu "$ETA_IRQ_CPU"
+
+# 3. Busy mode polls on a reserved core at real-time priority 80. The kernel's own threads on
+#    that core must still get their turns: starved, RCU stalls and every command that waits
+#    for it (stopping a service, saving settings) hangs until the power is cut. eta-tune
+#    raises them only on kernels without nohz_full (ETA 0.4.6), so do it here for all. If it
+#    can't be done, no busy mode.
+PROC=${ETA_PROCFS:-/proc}
+poll=$(sed -n 's/^[[:space:]]*poll_cpu[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' "$CONF" | tail -n 1)
+poll=${poll:-3}
+if [ -n "$(cat "$R/sys/devices/system/cpu/isolated" 2>/dev/null)" ]; then
+	for t in rcuc ktimers irq_work; do
+		pid=$(grep -lx "$t/$poll" "$PROC"/[0-9]*/comm 2>/dev/null | head -n 1)
+		pid=${pid%/comm}; pid=${pid##*/}
+		[ -n "$pid" ] || continue
+		${ETA_CHRT:-chrt} -f -p 81 "$pid" >/dev/null 2>&1 && continue
+		echo "eta-config: could not raise $t/$poll above ETA's polling thread: sleep mode instead" >&2
+		set_key mode sleep
+		break
+	done
+fi
 exit 0

@@ -62,7 +62,7 @@
       "help": "The port wired toward the sender. Wi-Fi is experimental and uses a 200 ms buffer.",
       "options": [["", "Automatic (Ethernet)"], ["eth0", "Ethernet (eth0)"], ["wlan0", "Wi-Fi (wlan0)"]]},
      {"key": "buffer", "var": "ETA_BUFFER", "type": "number", "label": "Buffer (ms)", "min": 10, "max": 500,
-      "placeholder": "50", "help": "Larger rides out network stalls, smaller lowers latency. 50 suits a direct cable."},
+      "placeholder": "50", "help": "Larger rides out network stalls, smaller lowers latency. 50 suits a direct cable; below 30 needs busy mode."},
      {"key": "remote", "var": "ETA_REMOTE", "type": "select", "label": "Remote control from senders",
       "help": "Whether paired senders (eta-tui on the Mac) may change the buffer and the DAC.",
       "options": [["", "Allowed"], ["off", "Not allowed"]]},

@@ -1,0 +1,66 @@
+"""Core settings that would starve something are refused (web/coreplan.py).
+    python -m unittest discover -s tests"""
+import unittest
+
+import test_addons  # noqa: F401  (web/ on the path, fcntl stubbed on Windows)
+import coreplan
+import perfsettings
+
+
+def perf(**k):
+    return {**perfsettings.DEFAULTS, "affinity": {}, **k}
+
+
+class CorePlan(unittest.TestCase):
+    def ok(self, p, e, now=None):
+        self.assertEqual(coreplan.problem(p, e, now), "")
+
+    def no(self, words, p, e, now=None):
+        self.assertIn(words, coreplan.problem(p, e, now, {"airplay": "AirPlay", "roon": "Roon"}))
+
+    def test_fine(self):
+        self.ok(perf(), {})
+        self.ok(perf(isolated="3"), {})
+        self.ok(perf(isolated="3"), {"mode": "busy"}, "3")
+        self.ok(perf(isolated="2-3", affinity={"airplay": "0-1"}), {"mode": "busy"}, "2-3")
+        self.ok(perf(isolated="3", affinity={"airplay": "3"}), {"mode": "sleep"})      # shares politely
+        self.ok(perf(isolated="3", irq_core="3"), {"interface": "wlan0"})
+        self.ok(perf(cores=2), {})                                                     # auto sleeps
+
+    def test_busy_needs_its_core(self):
+        self.no("Reserve core 3", perf(), {"mode": "busy"}, "")
+        self.no("Reserve core 1", perf(isolated="3"), {"mode": "busy", "poll_cpu": "1"}, "3")
+        self.no("Reserve core 3", perf(cores=2), {"mode": "busy"})                     # parked
+        self.no("Restart the Pi first", perf(isolated="3"), {"mode": "busy"}, "")
+        self.no("Wi-Fi", perf(isolated="3"), {"mode": "busy", "interface": "wlan0"}, "3")
+
+    def test_nothing_else_on_it(self):
+        for mode in ("", "busy"):       # Auto takes a reserved core too
+            self.no("network interrupts there", perf(isolated="3"), {"mode": mode, "irq_cpu": "3"}, "3")
+            self.no("interrupts there", perf(isolated="3", irq_core="3"), {"mode": mode}, "3")
+            self.no("AirPlay and Roon would stop", perf(isolated="3", affinity={"airplay": "2-3", "roon": "3"}), {"mode": mode}, "3")
+
+    def test_every_combination_answers(self):
+        """No combination the pages offer raises, and no accepted one shares ETA's busy core."""
+        for iso, _ in perfsettings.ISOLATED:
+            for cores in (1, 2, 3, 4):
+                if not perfsettings.cpus(iso) < set(range(cores)) and iso:
+                    continue
+                for irq_core in ("", "0", "1", "2", "3"):
+                    for aff in perfsettings.CORE_SETS:
+                        for mode in ("", "busy", "sleep"):
+                            for poll in ("", "1", "2", "3"):
+                                for irq in ("", "0", "1", "2", "3"):
+                                    p = perf(isolated=iso, cores=cores, irq_core=irq_core, affinity={"roon": aff} if aff else {})
+                                    e = {"mode": mode, "poll_cpu": poll, "irq_cpu": irq}
+                                    if coreplan.problem(p, e, iso):
+                                        continue
+                                    c = int(poll or 3)
+                                    if mode == "sleep" or c not in perfsettings.cpus(iso):
+                                        self.assertNotEqual(mode, "busy")
+                                        continue
+                                    self.assertNotIn(c, {int(irq or 2), int(irq_core or -1)} | perfsettings.cpus(aff))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import host  # noqa: E402  (root-owned, next to this file: this system's services and network)
 import audiosettings  # noqa: E402
+import coreplan  # noqa: E402
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import tlscerts  # noqa: E402
@@ -148,6 +149,17 @@ def drop_screen_services():
         persist()
 
 
+def check_cores(endpoints, perf, eta=None):
+    """Refuse core settings that would starve something (coreplan.py), from either page."""
+    if "eta" not in endpoints:
+        return
+    why = coreplan.problem(perf, eta or audiosettings.read_values(endpoints["eta"]),
+                           perfsettings._read(perfsettings.SYS / "devices/system/cpu/isolated") if eta else None,
+                           {k: e["name"] for k, e in endpoints.items()})
+    if why:
+        sys.exit(why)
+
+
 def performance(endpoints):
     try:
         data = json.loads(sys.stdin.read(8192) or "{}")
@@ -156,7 +168,7 @@ def performance(endpoints):
         clean = perfsettings.validate(data, endpoints.keys())
     except (ValueError, perfsettings.PerfError) as e:
         sys.exit(str(e))
-    before = perfsettings.read_settings()
+    check_cores(endpoints, clean)
     perfsettings.write(clean)
     errors = []
     try:
@@ -264,6 +276,8 @@ def main():
             clean = audiosettings.validate(endpoint, data)
         except (ValueError, audiosettings.SettingsError) as e:
             sys.exit(str(e))
+        if endpoint["id"] == "eta":
+            check_cores(endpoints, perfsettings.read_settings(), clean)
         audiosettings.write(endpoint, clean)
         if host.started(services[0]):          # apply now if it's running
             prepare(services[0])
