@@ -113,7 +113,9 @@ await-kernel)
 	echo "gave up waiting for the kernel job" ;;
 push-pin)
 	ensure_release
-	cp "$3" "$WORK/pin.txt"
-	gh release upload "$tag" "$WORK/pin.txt" --clobber ;;
+	d=$(mktemp -d)   # not $WORK/pin.txt: the build wrote that one, as root
+	cp "$3" "$d/pin.txt"
+	gh release upload "$tag" "$d/pin.txt" --clobber
+	rm -rf "$d" ;;
 *) echo "usage: ci-store.sh fetch-packages|push-packages|fetch-snapshot|push-snapshot <key>|key|pin|push-pin <file>|index <board>" >&2; exit 2 ;;
 esac
