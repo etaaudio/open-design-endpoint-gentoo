@@ -25,6 +25,7 @@ set -euo pipefail
 cmd=$1 board=$2
 tag=${STORE:-packages}-$board
 WORK=${WORK:-work}
+mkdir -p "$WORK"   # a fresh runner has none
 PART=1900m
 
 assets() { gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null || true; }
