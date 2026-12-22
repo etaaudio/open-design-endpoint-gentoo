@@ -1,0 +1,10 @@
+/* ETA's modes, at the top of its page */
+.netnow.modes label.mode { display: flex; flex-direction: row; gap: .75rem; padding: .6rem 0; cursor: pointer; align-items: flex-start; }
+.netnow.modes label.mode input { width: 1.1rem; height: 1.1rem; margin: .2rem 0 0; flex: 0 0 auto; accent-color: var(--accent, #b98a4e); }
+.modes .mode strong, .modes .mode small { display: block; }
+.modes .mode small { opacity: .75; }
+.mode-list { list-style: none; margin: .4rem 0; padding: 0; }
+.mode-list li { padding: .15rem 0 .15rem 1.5rem; position: relative; }
+.mode-list li::before { position: absolute; left: 0; content: "✓"; color: var(--ok, #2e9e5b); font-weight: 700; }
+.mode-list li.todo::before { content: "!"; color: var(--warn, #c77700); }
+.mode-list li.tip::before { content: "+"; color: inherit; opacity: .7; }

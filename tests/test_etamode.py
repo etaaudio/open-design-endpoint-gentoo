@@ -1,4 +1,4 @@
-"""Pure mode (web/features/etapure.py): what it changes, and that it all comes back.
+"""ETA's modes (web/features/etamode.py): what they change, and that it all comes back.
     python -m unittest discover -s tests"""
 import json
 import tempfile
@@ -10,12 +10,12 @@ from unittest import mock
 import test_addons  # noqa: F401  (web/ on the path, fcntl stubbed on Windows)
 import audiosettings
 import perfsettings
-from features import etapure
+from features import eta as eta_page, etamode
 
 EPS = json.loads((Path(__file__).parent.parent / "web/endpoints.json").read_text(encoding="utf-8"))
 
 
-class Pure(unittest.TestCase):
+class Modes(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         root = Path(self.d.name)
@@ -26,16 +26,17 @@ class Pure(unittest.TestCase):
                 {"enable": self.on.add, "disable": self.on.discard}.get(what, lambda s: None)(s)
                 return 0
             return f
-        host = etapure.host
-        self.cmdline = []
+        host = etamode.host
+        self.cmdline, self.status, self.chip = [], {}, (57, 1)
         main = types.SimpleNamespace(edit_cmdline=self.cmdline.append, prepare=do("prepare"), pin=lambda e: None,
                                      auto_governor=lambda e, v: "", ENDPOINTS="")
-        for p in (mock.patch.object(etapure, "SETTINGS", root / "pure.json"), mock.patch.object(audiosettings, "SETTINGS_DIR", root),
+        for p in (mock.patch.object(etamode, "SETTINGS", root / "pure.json"), mock.patch.object(audiosettings, "SETTINGS_DIR", root),
                   mock.patch.object(perfsettings, "SETTINGS", root / "performance.json"), mock.patch.object(perfsettings, "SYS", root / "sys"),
-                  mock.patch.object(perfsettings, "PROC", root / "proc"), mock.patch.object(etapure, "_main", lambda: main),
+                  mock.patch.object(perfsettings, "PROC", root / "proc"), mock.patch.object(etamode, "_main", lambda: main),
                   mock.patch.object(host, "installed", lambda s: s != "roonbridge"), mock.patch.object(host, "started", lambda s: s in self.on),
                   mock.patch.object(host, "service_state", lambda s: {"enabled": s in self.on, "state": "active" if s in self.on else "inactive"}),
-                  mock.patch.object(host, "service_pids", lambda s: set()),
+                  mock.patch.object(host, "service_pids", lambda s: set()), mock.patch.object(etamode, "RUN", root / "run"),
+                  mock.patch.object(eta_page, "status", lambda: self.status), mock.patch.object(etamode, "coalesce", self.coalesce),
                   *(mock.patch.object(host, k, do(k)) for k in ("start", "stop", "restart", "enable", "disable"))):
             p.start()
             self.addCleanup(p.stop)
@@ -43,11 +44,74 @@ class Pure(unittest.TestCase):
         self.root = root
         self.eta = next(e for e in EPS if e["id"] == "eta")
 
+    def coalesce(self, port, want=None):
+        if port != "end0" or self.chip is None:
+            return None
+        if want:
+            self.chip = (4005 if want[0] == 4000 else want[0], want[1])
+        return self.chip
+
+    def port(self):
+        (self.root / "sys/class/net/end0").mkdir(parents=True)
+
+    def test_smooth(self):
+        self.port()
+        audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "buffer": "20", "hog": "on"})
+        perfsettings.write(perfsettings.validate({"affinity": {"airplay": "2-3", "lyrion": "0-1"}}, [e["id"] for e in EPS]))
+        before = perfsettings.read_settings()
+        self.assertEqual(etamode.switch("smooth", EPS, lambda: None), [])
+        v, p = audiosettings.read_values(self.eta), perfsettings.read_settings()
+        self.assertEqual((v["buffer"], v["hog"], v["usb"], p["isolated"], p["affinity"]), ("50", "on", "", "2-3", {"lyrion": "0-1"}))
+        self.assertEqual(self.on, {"eta-rx", "shairport-sync", "nqptp"})                    # the others stay on
+        self.assertEqual(self.chip, (4005, 4))
+        self.assertEqual(etamode.before_enable(next(x for x in EPS if x["id"] == "airplay"), EPS), [])
+        etamode.tuned(EPS)                                                                  # again: remembers what was first
+        self.assertEqual(etamode.switch("", EPS, lambda: None), [])
+        self.assertEqual((audiosettings.read_values(self.eta)["buffer"], audiosettings.read_values(self.eta)["hog"]), ("20", "on"))
+        self.assertEqual((perfsettings.read_settings(), self.chip), (before, (57, 1)))
+
+    def test_smooth_keeps_a_bigger_buffer(self):
+        self.status = {"buffer_ms": 100}
+        etamode.switch("smooth", EPS, lambda: None)
+        self.assertEqual(audiosettings.read_values(self.eta)["buffer"], "")
+        etamode.switch("", EPS, lambda: None)
+        self.status = {"buffer_ms": 10}                                                     # chosen in eta-tui
+        etamode.switch("smooth", EPS, lambda: None)
+        self.assertEqual(audiosettings.read_values(self.eta)["buffer"], "50")
+
+    def test_from_one_to_the_other(self):
+        self.port()
+        start = (audiosettings.read_values(self.eta), perfsettings.read_settings(), set(self.on))
+        for path in (("pure", "smooth", ""), ("smooth", "pure", ""), ("pure", "smooth", "pure", "")):
+            for mode in path:
+                self.assertEqual(etamode.switch(mode, EPS, lambda: None), [])
+                self.assertEqual(self.on, {"eta-rx"} if mode == "pure" else start[2])
+                self.assertEqual(audiosettings.read_values(self.eta)["usb"], "on" if mode == "pure" else "")
+                self.assertEqual(self.chip, (4005, 4) if mode == "smooth" else (57, 1))
+            self.assertEqual((audiosettings.read_values(self.eta), perfsettings.read_settings(), self.on), start)
+
+    def test_beta5_file(self):
+        etamode.SETTINGS.write_text('{"on": true, "paused": ["airplay"], "eta": {"hog": ""}, "perf": {}, "eta_on": true}')
+        self.assertEqual((etamode.read()["mode"], etamode.read()["paused"]), ("pure", ["airplay"]))
+        for text in ('{"on": false}', "[]", "x", '{"mode": "odd"}'):
+            etamode.SETTINGS.write_text(text)
+            self.assertEqual(etamode.read(), {"mode": ""})
+
+    def test_chip_without_it(self):
+        self.port()
+        self.chip = None
+        etamode.switch("smooth", EPS, lambda: None)
+        self.status = {"realtime": True, "buffer_ms": 50, "stream": {"cycle_us": 1000}}
+        bad = [c["text"] for c in etamode.checks("smooth", EPS, self.status) if not c["ok"]]
+        self.assertTrue(any("send cycle to 4 ms" in t for t in bad))
+        self.status["stream"]["cycle_us"] = 4000
+        self.assertFalse(any("send cycle" in c["text"] and not c["ok"] for c in etamode.checks("smooth", EPS, self.status)))
+
     def test_round_trip(self):
         audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "buffer": "30", "mode": "sleep"})
         before = perfsettings.validate({"governor": "ondemand", "isolated": "3", "irq_core": "1", "affinity": {"airplay": "2"}}, [e["id"] for e in EPS])
         perfsettings.write(before)
-        self.assertEqual(etapure.switch(True, EPS, lambda: None), [])
+        self.assertEqual(etamode.switch("pure", EPS, lambda: None), [])
         v, p = audiosettings.read_values(self.eta), perfsettings.read_settings()
         self.assertEqual((v["hog"], v["usb"], v["mode"], v["buffer"]), ("on", "on", "", "30"))      # the buffer is the user's
         self.assertEqual((p["governor"], p["isolated"], p["irq_core"], p["affinity"]), ("", "2-3", "", {}))
@@ -55,34 +119,34 @@ class Pure(unittest.TestCase):
         self.assertEqual(self.cmdline[-1]["isolated"], "2-3")
         self.assertIn(("prepare", "eta-rx"), self.calls)
         with self.assertRaises(SystemExit) as e:                                                   # no other player meanwhile
-            etapure.before_enable(next(x for x in EPS if x["id"] == "airplay"), EPS)
+            etamode.before_enable(next(x for x in EPS if x["id"] == "airplay"), EPS)
         self.assertIn("Pure mode is on", str(e.exception))
-        self.assertEqual(etapure.before_enable(self.eta, EPS), [])
-        self.assertEqual(etapure.switch(True, EPS, lambda: None), [])                               # twice changes nothing
-        self.assertEqual(etapure.read()["paused"], ["airplay"])
+        self.assertEqual(etamode.before_enable(self.eta, EPS), [])
+        self.assertEqual(etamode.switch("pure", EPS, lambda: None), [])                               # twice changes nothing
+        self.assertEqual(etamode.read()["paused"], ["airplay"])
         self.calls.clear()
-        self.assertEqual(etapure.switch(False, EPS, lambda: None), [])
+        self.assertEqual(etamode.switch("", EPS, lambda: None), [])
         v = audiosettings.read_values(self.eta)
         self.assertEqual((v["hog"], v["usb"], v["mode"], v["buffer"]), ("", "", "sleep", "30"))
         self.assertEqual(perfsettings.read_settings(), before)
         self.assertEqual(self.on, {"eta-rx", "shairport-sync", "nqptp"})
         self.assertLess(self.calls.index(("restart", "eta-rx")), self.calls.index(("start", "shairport-sync")))   # ETA lets go of the DAC first
-        self.assertFalse(etapure.read()["on"])
+        self.assertEqual(etamode.read()["mode"], "")
 
     def test_changed_meanwhile(self):
         """What the user changed while Pure mode was on is theirs: it stays."""
-        etapure.switch(True, EPS, lambda: None)
+        etamode.switch("pure", EPS, lambda: None)
         audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "mode": "busy"})
         perfsettings.write({**perfsettings.read_settings(), "governor": "powersave"})
-        etapure.switch(False, EPS, lambda: None)
+        etamode.switch("", EPS, lambda: None)
         self.assertEqual(audiosettings.read_values(self.eta)["mode"], "busy")
         self.assertEqual((perfsettings.read_settings()["governor"], perfsettings.read_settings()["isolated"]), ("powersave", ""))
 
     def test_wifi(self):
         audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "interface": "wlan0"})
         with self.assertRaises(SystemExit):
-            etapure.switch(True, EPS, lambda: None)
-        self.assertFalse(etapure.read()["on"])
+            etamode.switch("pure", EPS, lambda: None)
+        self.assertEqual(etamode.read()["mode"], "")
         self.assertEqual(self.on, {"eta-rx", "shairport-sync", "nqptp"})
 
     def test_confine(self):
@@ -90,20 +154,20 @@ class Pure(unittest.TestCase):
             (self.root / "proc" / pid / "task" / pid).mkdir(parents=True)
             (self.root / "proc" / pid / "cmdline").write_text(cmd)
         moved = {}
-        with mock.patch.object(etapure.os, "sched_setaffinity", moved.__setitem__, create=True), \
-                mock.patch.object(etapure.host, "service_pids", lambda s: {30}):
-            etapure._write_state({"on": True})
-            etapure.tuned(EPS)                                # cores not reserved yet: leave them be
+        with mock.patch.object(etamode.os, "sched_setaffinity", moved.__setitem__, create=True), \
+                mock.patch.object(etamode.host, "service_pids", lambda s: {30}):
+            etamode._write_state({"mode": "pure"})
+            etamode.tuned(EPS)                                # cores not reserved yet: leave them be
             self.assertEqual(moved, {})
             f = self.root / "sys/devices/system/cpu/isolated"
             f.parent.mkdir(parents=True)
             f.write_text("2-3\n")
-            etapure.tuned(EPS)
+            etamode.tuned(EPS)
         self.assertEqual(moved, {1: {1}, 40: {1}})            # not the kernel thread, not ETA
 
     def test_checks(self):
-        etapure.switch(True, EPS, lambda: None)
-        texts = lambda st: [c["text"] for c in etapure.checks(EPS, st) if not c["ok"]]   # noqa: E731
+        etamode.switch("pure", EPS, lambda: None)
+        texts = lambda st: [c["text"] for c in etamode.checks("pure", EPS, st) if not c["ok"]]   # noqa: E731
         self.assertTrue(any("restart the Pi" in t for t in texts({})))
         for name, text in (("isolated", "2-3"), ("cpu0/cpufreq/scaling_governor", "performance")):
             f = self.root / "sys/devices/system/cpu" / name
