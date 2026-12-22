@@ -2,7 +2,9 @@
 (() => {
   const { el } = ODE;
   ODE.on("endpoint-build", (entry, ep) => {
-    if (ep.id !== "eta" || !ep.terminal) return;
+    if (ep.id !== "eta") return;
+    entry.panel.querySelector(".info").after(el("p", { className: "note eta-timing" }));
+    if (!ep.terminal) return;
     const tabs = el("div", { className: "term-tabs", role: "tablist", "aria-label": "Open terminals" });
     const screens = el("div", { className: "term-screens" });
     const box = el("div", { className: "term-box", hidden: true }, tabs, screens);
@@ -16,5 +18,8 @@
       box);
     entry.panel.dataset.page = "eta";   // (its classes follow the state)
     entry.panel.querySelector(".options").before(live);
+  });
+  ODE.on("endpoint-update", (entry, ep) => {
+    if (ep.id === "eta") entry.panel.querySelector(".eta-timing").textContent = ep.timing || "";
   });
 })();

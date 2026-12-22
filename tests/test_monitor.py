@@ -34,6 +34,12 @@ class Monitor(unittest.TestCase):
                 item = {}
                 eta.endpoint_view({"id": "eta"}, item)
                 self.assertIs(item["terminal"], have)
+        say = eta.timing
+        self.assertEqual(say({}), "")
+        self.assertIn("Busy mode", say({"realtime": True, "mode": "auto"}))
+        self.assertIn("Reserve it under Performance", say({"realtime": False, "mode": "auto", "realtime_reason": "poll_cpu not isolated"}))
+        self.assertIn("as chosen", say({"realtime": False, "mode": "sleep", "realtime_reason": ""}))
+        self.assertIn("something new", say({"realtime": False, "mode": "auto", "realtime_reason": "something new"}))
         item = {}
         eta.endpoint_view({"id": "roon"}, item)
         self.assertEqual(item, {})
