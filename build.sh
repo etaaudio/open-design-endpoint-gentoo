@@ -438,6 +438,8 @@ mksquashfs "$ROOT" "$IMG_DIR/system/a/root.sqfs" -noappend -comp xz -b 1M -no-pr
 ( cd "$IMG_DIR/system/a" && sha256sum root.sqfs > root.sqfs.sha256 )
 SQFS_MB=$(( $(stat -c %s "$IMG_DIR/system/a/root.sqfs") / 1048576 + 1 ))
 log "root.sqfs: ${SQFS_MB} MB (this much RAM holds the system)"
+# about 75 MB; much more means something was left behind (Beta 3 carried 131 MB of compiler packages)
+[ "${LEAN_ROOT:-1}" != 1 ] || [ "$SQFS_MB" -le 110 ] || die "root.sqfs is ${SQFS_MB} MB, at most 110 expected: see what is in it"
 
 # room for the next version beside this one during an update, with space to grow
 SYSTEM_MB=$(( SQFS_MB * 2 + 384 ))

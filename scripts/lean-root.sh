@@ -359,7 +359,7 @@ log "Trimming files the base doesn't run"
 	fi
 	# Portage is gone: its configuration, trees (the Gentoo tree too: KEEP_PORTAGE_TREE=1
 	# turns this whole trim off), database and logs
-	rm -rf /etc/portage /var/db/pkg /var/cache/edb /var/lib/portage \
+	rm -rf /etc/portage /var/db/pkg /var/cache/edb /var/cache/binhost /var/lib/portage \
 		/var/log/emerge.log /var/log/emerge-fetch.log /var/log/portage /usr/local/bin/cargo
 	# every tree but a mounted one (build.d/lean.sh lends the Gentoo tree; it unmounts it)
 	for d in /var/db/repos/*; do
