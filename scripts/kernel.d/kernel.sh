@@ -50,8 +50,8 @@ kernel_choice() {   # <name> <extra scripts/config args> <CONFIG_ that must be =
 	tar -C / -cpf "$cache" "boot/kernels/$name" "lib/modules/$krel"
 	echo "  kernel choice $name: $krel"
 }
-# KERNEL_CHOICES (build.d/kernel.sh): which to build, e.g. "bore lowlatency". Empty, the
-# default for now: images ship the standard kernel only, and System → Kernel stays hidden.
+# KERNEL_CHOICES (build.d/kernel.sh): which to build, e.g. "bore lowlatency". Empty: images
+# ship the standard kernel only, and System → Kernel stays hidden.
 if [ -z "${KERNEL_CHOICES:-}" ]; then
 	log "No kernel choices (KERNEL_CHOICES is empty): the standard kernel only"
 elif [ "$BOARD" = rpi4 ] || [ "$BOARD" = rpi5 ]; then
