@@ -84,6 +84,7 @@ ids_settle() {
 	[ ! -f "$rec" ] || return 0
 	# no list yet: nobody but root and the account itself owns anything in its home
 	while IFS=: read -r name _ uid gid _ home _; do
+		[ "$name" != eta ] || home=/var/lib/eta-rx   # its state (DEVICE_ID, pairings) isn't in its home
 		case $home in /var/lib/?*|/var/cache/?*) ;; *) continue ;; esac
 		[ -d "$up$home" ] && [ ! -L "$up$home" ] || continue
 		ids_list "$up$home" | awk -v u="$uid" '

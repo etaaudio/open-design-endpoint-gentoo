@@ -13,7 +13,7 @@ settle() { ${HOOKSH:-sh} -c 'msg() { :; }; HOOKS_accounts=; . "$1"; ids_settle "
 # as in a real update: panel 999 -> 249, eta 998 -> 999 (the panel's old number), and
 # squeezelite new with eta's old one; "mine" exists only on this Pi, with a taken number
 fresh() {
-	rm -rf "$T"/{up,low}; mkdir -p "$T"/low/etc "$T"/up/{etc,var/lib/{panel,eta,mine,rpi-persist}}
+	rm -rf "$T"/{up,low}; mkdir -p "$T"/low/etc "$T"/up/{etc,var/lib/{panel,eta,mine,rpi-persist,eta-rx}}
 	printf '%s\n' root:x:0:0::/root:/bin/sh panel:x:249:122::/var/lib/panel:/x eta:x:999:18::/var/lib/eta:/x \
 		squeezelite:x:998:998::/var/lib/sq:/x new:x:300:300::/:/x > "$T/low/etc/passwd"
 	printf '%s\n' root:x:0: audio:x:18:ode panel:x:122: eta:x:999: squeezelite:x:998: new:x:300: > "$T/low/etc/group"
@@ -21,6 +21,7 @@ fresh() {
 	touch "$T/up/var/lib/eta/f" "$T/up/var/lib/mine/f" "$T/up/etc/key" "$T/up/var/lib/rootfile"
 	ln -s /nowhere "$T/up/var/lib/panel/link"
 	chmod 600 "$T/up/var/lib/panel/password"
+	touch "$T/up/var/lib/eta-rx/device_id"; chown 998:18 "$T/up/var/lib/eta-rx/device_id"
 	chown -hR 999:999 "$T/up/var/lib/panel"; chown -R 998:998 "$T/up/var/lib/eta"
 	chown -R 300:300 "$T/up/var/lib/mine"; chown 0:999 "$T/up/etc/key"
 }
@@ -48,5 +49,6 @@ is "group members kept" "$(grep ^audio "$T/up/etc/group")" audio:x:18:ode,me
 a=$(cd "$T/up" && find . -exec stat -c '%n %u %g' {} + | sort; cat "$T/up/etc/passwd"); settle
 is "a second start changes nothing" "$(cd "$T/up" && find . -exec stat -c '%n %u %g' {} + | sort; cat "$T/up/etc/passwd")" "$a"
 fresh; record; settle; moved "only the list" 999:999
-fresh; settle; moved "older settings, no list" 999:18
+fresh; settle; moved "older settings, no list" 998:998
+is "older settings, no list: ETA's identity" "$(own var/lib/eta-rx/device_id)" 999:18
 exit $fail
