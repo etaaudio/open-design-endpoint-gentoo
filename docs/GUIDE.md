@@ -128,6 +128,8 @@ The panel's header shows the name, ODE · Open Design Endpoint, in plain type un
 - New accounts that a new version brings are merged into your saved `/etc/passwd`, `group`, `shadow` and `gshadow` at boot.
 - Updates come from `https://github.com/etaaudio/open-design-endpoint-gentoo/releases/latest/download/` (`RELEASES_URL` at build time). The repository must be public for Pis to download from it.
 
+**Try beta versions** (off by default) offers new versions before their public release. Betas are signed and checked the same way. How releases and betas are made: [RELEASES.md](RELEASES.md).
+
 Over SSH: `sudo /usr/lib/rpi-audio-web/svcctl update-install` installs the newest version; progress is in `/run/ode-update/status.json`.
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.

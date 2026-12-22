@@ -16,4 +16,4 @@ jobs:
       - name: Lint
         run: bash scripts/lint.sh
       - name: Control panel tests
-        run: python3 tests/test_addons.py
+        run: python3 tests/test_addons.py && python3 tests/test_updates.py

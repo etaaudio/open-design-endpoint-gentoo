@@ -393,6 +393,10 @@ function buildSystem() {
   panel.querySelector("#password-form").addEventListener("submit", changePassword);
   buildNetwork(panel);
   panel.querySelector("#upd-auto").addEventListener("change", (ev) => updateAction({ check: ev.target.checked }));
+  panel.querySelector("#upd-beta").addEventListener("change", async (ev) => {
+    await updateAction({ beta: ev.target.checked });
+    updateAction({ action: "check" }, "Checking…");      // the other channel may have a newer one
+  });
   panel.querySelector("#upd-check").addEventListener("click", () => updateAction({ action: "check" }, "Checking…"));
   panel.querySelector("#upd-install").addEventListener("click", installUpdate);
   panel.querySelector("#theme-cards").append(...THEMES.map(themeCard));
@@ -408,6 +412,7 @@ const UPD_STATE = { starting: "Starting…", checking: "Checking the signature�
 function renderUpdates(u) {
   $("upd-current").textContent = u.version;
   $("upd-auto").checked = u.settings.check;
+  $("upd-beta").checked = u.settings.beta;
   const last = u.last, prog = u.progress, res = u.result;
   const r = $("upd-result");
   const own = res && (!res.kind || res.kind === "update");   // a feature's (kernel...) shows its own

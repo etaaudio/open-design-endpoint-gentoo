@@ -9,7 +9,7 @@
     svcctl tune                     apply the performance settings (at boot: rpi-tune)
     svcctl tls                      issue the panel's HTTPS certificate again if needed
     svcctl reboot                   restart the Pi (settings are saved first, at shutdown)
-    svcctl update-settings          {"check": true|false} on stdin: look for updates daily
+    svcctl update-settings          {"check": true|false, "beta": true|false} on stdin (either)
     svcctl update-install           download, verify and install the newest signed release
                                     (in the background; progress in /run/ode-update)
     svcctl update-finish            at boot: settle a pending update (ode-update-commit)

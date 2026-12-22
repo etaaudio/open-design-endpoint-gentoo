@@ -8,6 +8,11 @@ Checking (the panel, unprivileged): download the manifest and its signature, ver
 the signature against the key built into this system, and compare versions. Nothing
 is trusted before the signature checks out.
 
+Betas (vX.Y.Z-beta.N) are pre-releases, signed the same way, which GitHub's "latest" leaves
+out. A Pi with the beta switch on (System → Updates; on by itself while it runs a beta) also
+reads the beta channel, a release that only holds the newest beta's manifest, and takes
+whichever is newer: vX.Y.Z comes after all its betas. docs/RELEASES.md
+
 Installing (svcctl, root): check again, then write the new version into the slot that
 is not running (ODE_SYSTEM/<slot>/root.sqfs, BOOT/<slot>/), verifying every file's
 size and checksum as it is written. Then:
@@ -52,7 +57,8 @@ RAM = Path("/mnt/rpi-ram")
 PERSIST = "/usr/sbin/rpi-persist"
 TRYBOOT_BOARDS = ("rpi4", "rpi5")
 MAX_MANIFEST = 64 * 1024
-VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
+BETA_CHANNEL = "/download/beta-channel"       # the release holding the newest beta's signed manifest
 KERNEL_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 USER_AGENT = "ODE-updater"
 
@@ -84,14 +90,17 @@ def current() -> dict:
 # ------------------------------------------------------------------ settings
 def read_settings() -> dict:
     s = _json(SETTINGS)
-    return {"check": s.get("check", True) if isinstance(s, dict) else True}
+    s = s if isinstance(s, dict) else {}
+    beta = is_beta(current()["version"])     # a Pi set up with a beta gets the next one too
+    return {"check": s.get("check", True) is not False, "beta": bool(s.get("beta", beta))}
 
 
 def write_settings(data) -> dict:
     """Root (svcctl). Only known keys, only booleans."""
-    if not isinstance(data, dict) or not isinstance(data.get("check"), bool):
-        raise UpdateError('send {"check": true|false}')
-    clean = {"check": data["check"]}
+    if not isinstance(data, dict) or not data or not set(data) <= {"check", "beta"} \
+            or not all(isinstance(v, bool) for v in data.values()):
+        raise UpdateError('send {"check": true|false} or {"beta": true|false}')
+    clean = {**read_settings(), **data}
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS.with_suffix(".tmp")
     tmp.write_text(json.dumps(clean) + "\n", encoding="utf-8")
@@ -101,8 +110,17 @@ def write_settings(data) -> dict:
 
 # ------------------------------------------------------------------ checking
 def parse_version(v: str):
+    """A comparable version, or None. A release sorts after its own betas."""
     m = VERSION_RE.match(v or "")
-    return tuple(int(x) for x in m.groups()) if m else None
+    if not m:
+        return None
+    major, minor, patch, beta = m.groups()
+    return (int(major), int(minor), int(patch), 1 if beta is None else 0, int(beta or 0))
+
+
+def is_beta(v: str) -> bool:
+    p = parse_version(v)
+    return p is not None and p[3] == 0
 
 
 def is_newer(latest: str, running: str) -> bool:
@@ -137,7 +155,22 @@ def verify_signature(data: bytes, sig: bytes) -> bool:
 
 def fetch_manifest(this_version: bool = False) -> dict:
     """The newest release's manifest for this board (or, this_version, the manifest of the
-    release this system is), only if its signature is good."""
+    release this system is), only if its signature is good. With betas on, the newer of the
+    newest release's and the newest beta's; one of the two may be missing."""
+    if this_version or not read_settings()["beta"]:
+        return _manifest(this_version)
+    found, error = [], None
+    for channel in ("", BETA_CHANNEL):
+        try:
+            found.append(_manifest(channel=channel))
+        except UpdateError as e:
+            error = error or e
+    if not found:
+        raise error
+    return max(found, key=lambda m: parse_version(m["version"]))
+
+
+def _manifest(this_version: bool = False, channel: str = "") -> dict:
     me = current()
     if not me["url"] or not me["board"]:
         raise UpdateError("this system doesn't know where updates come from")
@@ -146,6 +179,8 @@ def fetch_manifest(this_version: bool = False) -> dict:
         if parse_version(me["version"]) is None:
             raise UpdateError("kernel choices come with ODE's releases; this is a development build")
         url = re.sub(r"/latest/download$", f"/download/{me['version']}", url)
+    if channel:
+        url = re.sub(r"/latest/download$", channel, url)
     base = f"{url}/ode-{me['board']}-update.json"
     try:
         data = _fetch(base, MAX_MANIFEST)

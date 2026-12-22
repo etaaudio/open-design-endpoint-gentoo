@@ -1,0 +1,32 @@
+# Every Monday: which players, and which of Gentoo's packages, have newer versions or
+# security advisories (scripts/check-updates.py). The result is kept in one open issue,
+# closed when everything is current. Changes nothing else. docs/RELEASES.md
+name: Check for updates
+on:
+  schedule:
+    - cron: '23 15 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Updates to take in
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare versions
+        run: |
+          rc=0; python3 scripts/check-updates.py rpi4 > report.md || rc=$?
+          [ "$rc" = 0 ] || [ "$rc" = 10 ] || exit "$rc"
+          cat report.md | tee -a "$GITHUB_STEP_SUMMARY"
+          n=$(gh issue list --state open --author "github-actions[bot]" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          if [ "$rc" = 10 ]; then
+            if [ -n "$n" ]; then gh issue edit "$n" --body-file report.md; else gh issue create --title "$TITLE" --body-file report.md; fi
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --comment "Everything is up to date."
+          fi

@@ -578,9 +578,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(HTTPStatus.OK, {"ok": True})
 
         if path == "/api/update":
-            if "check" in data:              # the daily check on or off
+            wanted = {k: data[k] for k in ("check", "beta") if k in data}
+            if wanted:                       # the daily check, or beta versions, on or off
                 try:
-                    ok, _, message = svcctl("update-settings", stdin=json.dumps({"check": data["check"]}))
+                    ok, _, message = svcctl("update-settings", stdin=json.dumps(wanted))
                 except (OSError, subprocess.SubprocessError) as e:
                     ok, message = False, str(e)
                 if not ok:
@@ -595,7 +596,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ok:
                     return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, message or "couldn't start the update")
             else:
-                return self.error(HTTPStatus.BAD_REQUEST, 'send {"check": true|false} or {"action": "check"|"install"}')
+                return self.error(HTTPStatus.BAD_REQUEST, 'send {"check": true|false}, {"beta": true|false} or {"action": "check"|"install"}')
             return self.send(HTTPStatus.OK, UPDATES.view())
 
         if path == "/api/network":
