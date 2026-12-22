@@ -32,6 +32,8 @@
    ]},
 
   {"id": "spotify", "name": "Spotify", "desc": "Spotify Connect", "services": ["librespot"],
+   "info": "Doesn't work with every account: Spotify is phasing out players like this one, and refuses to play to them for a growing number of Premium accounts. AirPlay from the Spotify app on an iPhone, iPad or Mac works instead.",
+   "note": "If tracks skip or stop at 0:00, Spotify is refusing this kind of player for your account, and no setting here changes that. Play from the Spotify app over AirPlay instead.",
    "settings": [
      {"key": "name", "var": "LIBRESPOT_NAME", "type": "text", "label": "Device name", "placeholder": "hostname"},
      {"key": "device", "var": "LIBRESPOT_DEVICE", "type": "device", "label": "Output"},

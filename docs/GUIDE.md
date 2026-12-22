@@ -159,7 +159,9 @@ Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sy
 sudo rc-service librespot stop && sudo rc-update del librespot   # for example
 ```
 
-Per-endpoint options are in `/etc/conf.d/{squeezelite,librespot,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Logs go to syslog: `/var/log/messages`.
+Per-endpoint options are in `/etc/conf.d/{squeezelite,librespot,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Their messages, and the control panel's, go to `/var/log/syslog`; other notices to `/var/log/messages`.
+
+**Spotify tracks skip or stop at 0:00** (`audio key error` in `/var/log/syslog`): Spotify is phasing out third-party players and refuses them for a growing number of Premium accounts ([librespot #1649](https://github.com/librespot-org/librespot/issues/1649)). Nothing on the Pi can change that. Play from the Spotify app over AirPlay instead.
 
 ## Layout
 
