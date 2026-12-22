@@ -31,6 +31,12 @@ save() {
 	in_ram || { echo "not running from RAM; nothing to save"; return 0; }
 	exec 9> "$RAM/persist.lock"
 	flock 9
+	# which number is which account: a later version may number them differently, and moves
+	# the saved files along (initramfs/hooks/accounts.sh)
+	ids=/var/lib/rpi-persist/ids
+	mkdir -p "${ids%/*}"
+	{ awk -F: '{ print "u", $1, $3 }' /etc/passwd; awk -F: '{ print "g", $1, $3 }' /etc/group; } > "$RAM/ids"
+	[ "$(cat "$RAM/ids")" = "$(cat "$ids" 2>/dev/null)" ] || cp "$RAM/ids" "$ids"
 	cd "$RAM/upper"
 	paths=""
 	for p in $SAVE_PATHS; do [ -e "$p" ] && paths="$paths $p"; done

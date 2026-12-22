@@ -115,7 +115,7 @@ install -d -m 0755 /etc/wpa_supplicant
 rc-update add rpi-tune default
 # The network monitors read traffic: capabilities on the binary instead of root, and only
 # the rpi-netmon group (the panel's user, for its browser terminals) may run them.
-getent group rpi-netmon >/dev/null || groupadd -r rpi-netmon
+getent group rpi-netmon >/dev/null || groupadd -r -g 708 rpi-netmon   # number: rpi-audio/accounts
 usermod -a -G rpi-netmon rpi-audio-web
 for b in /usr/sbin/nethogs /usr/bin/bandwhich; do
 	[ -x "$b" ] || continue

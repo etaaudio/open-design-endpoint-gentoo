@@ -1,0 +1,12 @@
+# ODE's own accounts and their fixed user and group numbers: <name> <number>
+# Settings saved on the card keep file owners as numbers, so a number must mean the same
+# account in every version. scripts/configure.d/accounts.sh applies these when an image is
+# made. Never change or reuse one; a new account gets the next free number.
+rpi-audio-web 701
+eta 702
+librespot 703
+shairport-sync 704
+squeezelite 705
+tune-bridge 706
+sendspin 707
+rpi-netmon 708

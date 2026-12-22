@@ -17,3 +17,5 @@ jobs:
         run: bash scripts/lint.sh
       - name: Control panel tests
         run: python3 tests/test_addons.py && python3 tests/test_updates.py
+      - name: Accounts after an update
+        run: sudo bash tests/test_accounts.sh

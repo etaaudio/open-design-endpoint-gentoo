@@ -29,6 +29,8 @@ Rules that keep it that way:
   on by glob; the workflows' path filters use folders.
 - **One feature, one name.** All its files share it, so a reviewer sees the whole
   feature by name, and removing it is deleting those files.
+- **A new system account gets a fixed number:** a line in
+  `rootfs/usr/share/rpi-audio/accounts`. Saved settings keep owners as numbers.
 - **Shared data files are append-only by line** (sets, `package.use/*`): add a file of
   your own (`config/portage/package.use/<name>`) rather than editing someone else's.
 - **Branch from the latest `main`, merge `main` in often,** and keep a feature branch to

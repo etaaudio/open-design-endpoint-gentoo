@@ -125,7 +125,7 @@ The panel's header shows the name, ODE · Open Design Endpoint, in plain type un
 - **A/B slots.** The update is written to the slot that isn't running, `a/` or `b/`, on both `BOOT` and `ODE_SYSTEM`. The running system is never touched, so a failed download or a power cut leaves the Pi as it was. Your settings and the core settings on the kernel command line carry over.
 - **Pi 4 and 5: tried once first.** The Pi restarts into the new slot with the firmware's *tryboot* (`tryboot.txt`, one boot only). `ode-update-commit` makes it the default only once the control panel is up. If it doesn't come up, it restarts back. If the new system hangs, power-cycle the Pi: it starts the old one, and the panel says the update didn't start.
 - **Pi 3:** its firmware has no tryboot, so the update switches `config.txt` to the new slot and restarts. If the new version doesn't start, put the card in a computer and change `os_prefix=` at the end of `config.txt` on the `BOOT` partition back to the other slot (`a/` ↔ `b/`).
-- New accounts that a new version brings are merged into your saved `/etc/passwd`, `group`, `shadow` and `gshadow` at boot.
+- New accounts that a new version brings are merged into your saved `/etc/passwd`, `group`, `shadow` and `gshadow` at boot. If an account has a different number in the new version, your saved files move with it.
 - Updates come from `https://github.com/etaaudio/open-design-endpoint-gentoo/releases/latest/download/` (`RELEASES_URL` at build time). The repository must be public for Pis to download from it.
 
 **Try beta versions** (off by default) offers new versions before their public release. Betas are signed and checked the same way. How releases and betas are made: [RELEASES.md](RELEASES.md).
