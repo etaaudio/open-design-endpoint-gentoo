@@ -24,6 +24,12 @@ kernel=kernel8.img
 [pi4]
 kernel=kernel8.img
 arm_boost=1
+# Ethernet lights: steady green while the cable has a link, amber off (they flicker with every packet otherwise)
+dtparam=eth_led0=8
+dtparam=eth_led1=4
 
 [pi5]
 kernel=kernel_2712.img
+# Ethernet lights: steady green while the cable has a link, amber off (they flicker with every packet otherwise)
+dtparam=eth_led0=8
+dtparam=eth_led1=4
