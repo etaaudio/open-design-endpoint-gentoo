@@ -1,0 +1,57 @@
+name: Kernel lab
+
+# Compiles one experimental kernel choice per job (scripts/kernel.d/kernel.sh) for the Pi 4,
+# from the Gentoo and kernel source the stored packages were built with. Only on this branch;
+# the result is a workflow artifact, and nothing is stored or published.
+on:
+  push:
+    branches: [clto-kernel]
+    paths: [scripts/kernel.d/**, scripts/build-kernel.sh, .github/workflows/kernel-lab.yml]
+
+concurrency:
+  group: kernel-lab
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    name: ${{ matrix.choice }}
+    strategy:
+      fail-fast: false
+      matrix:
+        choice: [bore, clto]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BOARD: rpi4
+      KERNEL_CHOICES: ${{ matrix.choice }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /; nproc; free -g
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl gnupg xz-utils zstd git fdisk dosfstools mtools e2fsprogs squashfs-tools cpio openssl
+      - name: Compile the kernel
+        run: |
+          pin=$(./scripts/ci-store.sh pin "$BOARD")
+          export ODE_STAGE3=$(sed -n 's/^stage3=//p' <<<"$pin") ODE_TREE=$(sed -n 's/^tree=//p' <<<"$pin")
+          mkdir -p work/binpkgs/.side
+          ./scripts/ci-store.sh index "$BOARD" > work/binpkgs/.side/index.txt   # the standard kernel is stored: skip it
+          sudo --preserve-env=BOARD,ODE_STAGE3,ODE_TREE,KERNEL_CHOICES STAGE=kernel bash ./build.sh
+          ls -l work/binpkgs/kernel
+          ls work/binpkgs/kernel/ode-${{ matrix.choice }}-rpi4-*.tar || { echo "::error::the ${{ matrix.choice }} kernel did not build"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.choice }}
+          path: work/binpkgs/kernel/ode-${{ matrix.choice }}-rpi4-*.tar
+          compression-level: 0
+          retention-days: 14
