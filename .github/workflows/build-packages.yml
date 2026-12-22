@@ -29,7 +29,7 @@ on:
         default: false
       boards:
         description: Boards, as a JSON list
-        default: '["rpi4"]'   # Pi 4 first; add "rpi3", "rpi5" once its image works
+        default: '["rpi4", "rpi5", "rpi3"]'
 
 permissions:
   contents: write
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
+        board: ${{ fromJSON(inputs.boards || '["rpi4", "rpi5", "rpi3"]') }}
     uses: ./.github/workflows/packages-board.yml
     with:
       board: ${{ matrix.board }}

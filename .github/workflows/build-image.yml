@@ -15,7 +15,7 @@ on:
         default: ode
       boards:
         description: Boards, as a JSON list
-        default: '["rpi4"]'   # Pi 4 first; add "rpi3", "rpi5" once its image works
+        default: '["rpi4", "rpi5", "rpi3"]'
   push:
     tags: ['v*']
     branches: [beta]
@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
+        board: ${{ fromJSON(inputs.boards || '["rpi4", "rpi5", "rpi3"]') }}
     uses: ./.github/workflows/packages-board.yml
     with:
       board: ${{ matrix.board }}
@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: ${{ fromJSON(inputs.boards || '["rpi4"]') }}
+        board: ${{ fromJSON(inputs.boards || '["rpi4", "rpi5", "rpi3"]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     env:

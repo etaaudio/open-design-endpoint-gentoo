@@ -81,7 +81,7 @@ MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
 ODE_VERSION=${ODE_VERSION:-dev-$(date -u +%Y%m%d)}
 RELEASES_URL=${RELEASES_URL:-https://github.com/etaaudio/open-design-endpoint-gentoo/releases}
 UPDATE_SIGNING_KEY=${UPDATE_SIGNING_KEY:-}
-ETA_VERSION=${ETA_VERSION:-0.4.5}
+ETA_VERSION=${ETA_VERSION:-0.4.6}
 BOOT_MB=256
 
 # One image per board, each compiled for its own CPU and with its own kernel.
