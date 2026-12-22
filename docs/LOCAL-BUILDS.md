@@ -119,6 +119,11 @@ scripts such as `egrep` and `zcat`, and anything with data files of its own (`fi
   `bashrc` takes the native tools off PATH there. Found in build 3: glibc's preinst runs
   `date`, `ls`... with its new loader to check them, and stopped the build when it found
   the PC's `date`. `kernel.d/zz-distcc.sh` removes the hook with the tools.
+- Never `uname` or `arch`: they answer for the PC (`x86_64`). Found in build 4: the kernel
+  looked for the Pi's config under `arch/x86` and stopped, and perl had recorded the PC's
+  processor model in its `Config`. `native-host.sh` leaves them out, `native.pre.sh` stops at
+  once if `uname -m` is wrong, and after stage 1 `build.d/native.sh` stops the build if any
+  file names the PC's processor or hostname.
 - Turn the tools on for a build: `NATIVE_TOOLS=1`; off (the default for now): `NATIVE_TOOLS=0`. Everything native: `NATIVE_CC=0`
   (distcc only) or `DISTCC=0 NATIVE_CC=0` (fully emulated, the reference).
 

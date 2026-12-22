@@ -26,6 +26,15 @@ native_setup() {
 	MOUNTS+=("$ROOT/usr/lib/ode-native")   # unmounted with the rest when the chroot step ends
 	CHROOT_ENV+=("ODE_NATIVE=/usr/lib/ode-native" "ODE_NATIVE_TOOLS=$NATIVE_TOOLS")
 }
+# Nothing in the finished system may name the PC that built it: its processor (a native
+# program that asks the machine records it) or its hostname as root@host (the kernel).
+native_leaks() {
+	local cpu found
+	cpu=$(sed -n 's/^model name[[:space:]]*: *//p' /proc/cpuinfo | head -n1 | cut -d' ' -f1-4)
+	found=$(cd "$ROOT" && LC_ALL=C grep -rliF -e "${cpu:-no processor name}" -e "root@$(uname -n)" \
+		boot etc lib/modules opt usr var/lib --exclude-dir=src --exclude-dir=ode-native 2>/dev/null | head -n 20) || true
+	[ -z "$found" ] || die "these files name the PC that built them (rebuild their packages): $found"
+}
 native_tidy() { rmdir "$ROOT/usr/lib/ode-native" 2>/dev/null || true; }
 HOOKS_compile+=(native_setup)   # after distcc_setup (build.d/ runs in name order)
-HOOKS_prepare+=(native_tidy)
+HOOKS_prepare+=(native_tidy native_leaks)

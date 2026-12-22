@@ -17,7 +17,7 @@ ARM=${3:-}   # the build root: its installed versions are the ones to match
 say() { printf '  [native] %s\n' "$*" >&2; }
 c() { chroot "$X" /usr/bin/env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 
-want="$(cat "$X/.ode-cross") layout 4"   # bump the layout number when the contents change
+want="$(cat "$X/.ode-cross") layout 5"   # bump the layout number when the contents change
 [ "$(cat "$N/.ode-native" 2>/dev/null)" = "$want" ] && [ -L "$N/bin/gcc" ] && exit 0   # (its links resolve only in the build root)
 say "packaging the native toolchain for the build root ($want)"
 c emerge --noreplace --quiet-build dev-util/patchelf >&2
@@ -65,7 +65,9 @@ cp -L "$X/usr/bin/make" "$N/tools/make"
 # missing), listed with their USE
 # flags in tools.list for packages.d/native.pre.sh, which uses only the ones that match.
 # Only real programs: wrapper scripts (egrep, zcat, ...) stay as they are. Not install:
-# Portage's own install wrapper (it keeps file attributes) must stay first on PATH.
+# Portage's own install wrapper (it keeps file attributes) must stay first on PATH. Not
+# uname or arch: they name the machine they run on, x86_64 (build 4: the kernel then looked
+# for its config under arch/x86, and perl's Config recorded the PC's processor).
 TOOLPKGS="app-shells/bash sys-apps/sed sys-apps/grep sys-apps/gawk sys-apps/coreutils
 	sys-apps/findutils sys-apps/diffutils app-arch/tar app-arch/gzip app-arch/xz-utils
 	app-arch/bzip2 app-arch/zstd sys-devel/m4"
@@ -83,7 +85,7 @@ for p in $TOOLPKGS; do
 	use=$(tr ' ' '\n' < "$X/var/db/pkg/$v/USE" | { grep -vE '^(abi_|amd64$|arm64$|elibc_|kernel_|userland_)' || true; } | sort | tr '\n' ' ')
 	for f in $(awk '$1 == "obj" && $2 ~ /^\/(usr\/)?bin\/[^\/]+$/ { print $2 }' "$X/var/db/pkg/$v/CONTENTS"); do
 		t=${f##*/}
-		case $t in install) continue ;; esac
+		case $t in install|uname|arch) continue ;; esac
 		[ "$(head -c 4 "$X$f" | od -An -tx1 | tr -d ' \n')" = 7f454c46 ] || continue
 		cp -L "$X$f" "$N/tools/$t"
 		echo "$t $p $v $use" >> "$N/tools.list"

@@ -28,6 +28,7 @@ if [ -n "${ODE_NATIVE:-}" ] && [ -x "$ODE_NATIVE/bin/gcc" ]; then
 		# masquerade folder first for every package: its links now lead to the native
 		# toolchain instead of distcc (build-kernel.sh has it first on PATH too).
 		mkdir -p /usr/lib/distcc; [ -e /usr/lib/distcc/bin ] || ln -s . /usr/lib/distcc/bin
+		find /usr/lib/distcc -type l -lname "$ODE_NATIVE/*" -delete   # an earlier run's
 		for n in "$nb"/*; do ln -sfn "$n" "/usr/lib/distcc/${n##*/}"; done
 		# make, only while it is the very same version as the build root's
 		if [ "$("$nb/make" --version 2>/dev/null | head -1)" != "$(/usr/bin/make --version | head -1)" ]; then
@@ -69,12 +70,18 @@ PYEOF
 		fi
 		case " ${FEATURES:-} " in *" distcc "*) ;; *) export FEATURES="${FEATURES:-} distcc" ;; esac
 		case ":$PATH:" in *:/usr/lib/distcc/bin:*) ;; *) export PATH=/usr/lib/distcc/bin:$PATH ;; esac
+		# whatever asks which machine this is must hear the Pi's, not the PC's
+		if [ "$(uname -m)" != "$(/bin/uname -m)" ]; then
+			echo "native tools: uname says $(uname -m), the build root is $(/bin/uname -m)" >&2; exit 1
+		fi
+		# (bash's own HOSTTYPE and MACHTYPE too: a native bash takes them from the environment)
 		# The pkg_* phases run against the installed system, not the build: there the build
 		# root's own programs answer, never the PC's (glibc's preinst starts date, ls... with
 		# its new loader, which can't run an x86 program). kernel.d/zz-distcc.sh removes this.
 		sed -i '/^# ode-native begin/,/^# ode-native end/d' /etc/portage/bashrc 2>/dev/null || true
 		cat >> /etc/portage/bashrc <<'BASHRC'
 # ode-native begin (scripts/packages.d/native.pre.sh)
+export HOSTTYPE MACHTYPE
 case ${EBUILD_PHASE:-} in preinst|postinst|prerm|postrm|config)
 	_p=":$PATH:"; _p=${_p//:\/usr\/lib\/distcc\/bin:/:}; _p=${_p//:\/usr\/lib\/distcc:/:}
 	_p=${_p#:}; PATH=${_p%:}; unset _p CONFIG_SHELL ;;
