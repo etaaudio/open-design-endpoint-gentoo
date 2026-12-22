@@ -179,6 +179,7 @@ in_chroot() {
 	bind /sys "$ROOT/sys"
 	bind /dev "$ROOT/dev"
 	bind /run "$ROOT/run"
+	mkdir -p "$WORK/binpkgs/kernel"   # kernel.d saves its kernels there, also when the standard one is not built
 	bind "$WORK/binpkgs" "$ROOT/var/cache/binpkgs"
 	bind "$WORK/distfiles" "$ROOT/var/cache/distfiles"
 	chroot "$ROOT" /usr/bin/env -i \
