@@ -81,7 +81,6 @@ SOURCES = {
     "ETA": eta,
     "shairport-sync (AirPlay)": tagged("shairport-sync", "mikebrady/shairport-sync"),
     "nqptp (AirPlay)": tagged("nqptp", "mikebrady/nqptp"),
-    "librespot (Spotify)": tagged("librespot", "librespot-org/librespot", TARBALL),
     "tune-bridge (Tune)": tagged("tune-bridge", "Tune-Audio/oaat", TARBALL),
     "squeezelite (Lyrion)": squeezelite,
     "networkaudiod (HQPlayer)": networkaudiod,

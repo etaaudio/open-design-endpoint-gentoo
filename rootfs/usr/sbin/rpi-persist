@@ -13,7 +13,7 @@
 set -euf   # -f: the exclude patterns below must reach tar unexpanded
 RAM=/mnt/rpi-ram
 DATA_LABEL=ODE_DATA
-SAVE_PATHS="etc var/lib var/roon var/cache/librespot home root"
+SAVE_PATHS="etc var/lib var/roon home root"
 # changes that are not settings: leases, clock drift, seeds, logs, caches. Of dhcpcd only the
 # leases: its duid and secret say who this Pi is, and without them the router took it for a
 # new device, with a new address, after every restart

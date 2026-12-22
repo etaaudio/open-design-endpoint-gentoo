@@ -9,7 +9,6 @@ installs from the control panel: click **Install** next to it in the side menu, 
 | roon | Roon Bridge | roonbridge |
 | lyrion | Squeezelite | squeezelite |
 | music-assistant | Sendspin | portaudio + a pip venv in /opt/sendspin |
-| spotify | Spotify Connect | librespot |
 | hqplayer | HQPlayer NAA | networkaudiod |
 | tune | Tune bridge | tune-bridge |
 | upnp | UPnP / OpenHome | upmpdcli, mpd |

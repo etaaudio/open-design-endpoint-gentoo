@@ -12,7 +12,6 @@ ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3
 | Lyrion | `media-sound/squeezelite` | `squeezelite` | this overlay |
 | Music Assistant | Sendspin (`pip`, `/opt/sendspin`) | `sendspin` | PyPI `sendspin` |
 | AirPlay 2 | `media-sound/shairport-sync` + `nqptp` | `shairport-sync`, `nqptp` | this overlay |
-| Spotify Connect | `media-sound/librespot` | `librespot` | this overlay |
 | HQPlayer NAA | `media-sound/networkaudiod` | `networkaudiod` | Signalyst binary |
 | Tune (OAAT) | `media-sound/tune-bridge` | `tune-bridge` | this overlay, built from [Tune-Audio/oaat](https://github.com/Tune-Audio/oaat) |
 | UPnP/DLNA & OpenHome | `media-sound/upmpdcli` + `mpd` | `upmpdcli`, `mpd` | `::gentoo` |
@@ -57,7 +56,7 @@ At boot the whole system is copied into RAM and the SD card is no longer read. T
 2. It unpacks your saved settings into a RAM layer on top of the image (overlayfs), then starts the system from that.
 3. Everything written while running stays in RAM. `rpi-persist` writes your settings back to `ODE_DATA`: right after a change in the control panel (switches, settings, password), every 10 minutes if anything else changed, and at shutdown. It writes only when something really changed, as one file plus the previous copy.
 
-What is kept: `/etc`, `/var/lib`, `/home`, `/root`, Roon's `/var/roon` and librespot's cache, minus things that are not settings (DHCP leases, clock drift, logs, caches). What is not kept: logs (capped at 4 MB in RAM), and anything installed with `emerge`: the system is an appliance, so new packages go into the next image.
+What is kept: `/etc`, `/var/lib`, `/home`, `/root` and Roon's `/var/roon`, minus things that are not settings (DHCP leases, clock drift, logs, caches). What is not kept: logs (capped at 4 MB in RAM), and anything installed with `emerge`: the system is an appliance, so new packages go into the next image.
 
 - `rpi-persist status` shows the boot mode and when settings were last saved; `sudo rpi-persist save` saves now.
 - After changing your SSH password, run `sudo rpi-persist save` (or wait 10 minutes) before pulling the power.
@@ -101,7 +100,6 @@ The **System** tab shows the network as it is now (each port's address, link spe
   | Lyrion | player name, output, highest sample rate, DSD (off, DoP, native U32 BE/LE), release the DAC after N idle seconds |
   | Music Assistant | player name, output, hardware or software volume, extra output delay |
   | AirPlay | speaker name, output |
-  | Spotify | device name, output, quality (96/160/320), volume control (log, linear, fixed), starting volume, normalisation |
   | Tune | bridge name, output, native DSD |
   | UPnP | renderer name, OpenHome on/off, UPnP-AV on/off |
   | ETA | receiver name, DAC (automatic by default), network port (automatic, Ethernet or Wi-Fi), buffer, remote control from senders |
@@ -156,12 +154,12 @@ Every endpoint plays to ALSA `default`, which is card 0. Onboard audio and HDMI 
 Only one endpoint can hold the DAC at a time. Squeezelite (`-C 5`), shairport-sync and mpd release it when idle, and Roon, NAA, ETA and OAAT open it per stream. If two endpoints fight over it, switch off the ones you don't use in the control panel, or over SSH:
 
 ```
-sudo rc-service librespot stop && sudo rc-update del librespot   # for example
+sudo rc-service squeezelite stop && sudo rc-update del squeezelite   # for example
 ```
 
-Per-endpoint options are in `/etc/conf.d/{squeezelite,librespot,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Their messages, and the control panel's, go to `/var/log/syslog`; other notices to `/var/log/messages`.
+Per-endpoint options are in `/etc/conf.d/{squeezelite,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Their messages, and the control panel's, go to `/var/log/syslog`; other notices to `/var/log/messages`.
 
-**Spotify tracks skip or stop at 0:00** (`audio key error` in `/var/log/syslog`): Spotify is phasing out third-party players and refuses them for a growing number of Premium accounts ([librespot #1649](https://github.com/librespot-org/librespot/issues/1649)). Nothing on the Pi can change that. Play from the Spotify app over AirPlay instead.
+**Spotify:** ODE has no Spotify Connect player. The open-source one, librespot, was an add-on up to v0.3.0-beta.1; Spotify is phasing such players out and refuses them for a growing number of Premium accounts ([librespot #1649](https://github.com/librespot-org/librespot/issues/1649)). Play from the Spotify app on an iPhone, iPad or Mac over AirPlay instead.
 
 ## Layout
 

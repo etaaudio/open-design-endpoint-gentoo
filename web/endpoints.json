@@ -31,22 +31,6 @@
      {"key": "device", "var": "SHAIRPORT_DEVICE", "type": "device", "label": "Output"}
    ]},
 
-  {"id": "spotify", "name": "Spotify", "desc": "Spotify Connect", "services": ["librespot"],
-   "info": "Doesn't work with every account: Spotify is phasing out players like this one, and refuses to play to them for a growing number of Premium accounts. AirPlay from the Spotify app on an iPhone, iPad or Mac works instead.",
-   "note": "If tracks skip or stop at 0:00, Spotify is refusing this kind of player for your account, and no setting here changes that. Play from the Spotify app over AirPlay instead.",
-   "settings": [
-     {"key": "name", "var": "LIBRESPOT_NAME", "type": "text", "label": "Device name", "placeholder": "hostname"},
-     {"key": "device", "var": "LIBRESPOT_DEVICE", "type": "device", "label": "Output"},
-     {"key": "bitrate", "var": "LIBRESPOT_BITRATE", "type": "select", "label": "Quality",
-      "options": [["320", "Very high (320 kbit/s)"], ["160", "High (160 kbit/s)"], ["96", "Normal (96 kbit/s)"]]},
-     {"key": "volume_ctrl", "var": "LIBRESPOT_VOLUME_CTRL", "type": "select", "label": "Volume control",
-      "options": [["", "Logarithmic (default)"], ["linear", "Linear"], ["fixed", "Fixed: full level, set volume on your amp"]]},
-     {"key": "initial_volume", "var": "LIBRESPOT_INITIAL_VOLUME", "type": "number", "label": "Starting volume (%)",
-      "min": 0, "max": 100, "placeholder": "50"},
-     {"key": "normalise", "var": "LIBRESPOT_NORMALISE", "type": "bool", "label": "Volume normalisation",
-      "help": "Evens out loudness between tracks. Not bit-perfect."}
-   ]},
-
   {"id": "hqplayer", "name": "HQPlayer", "desc": "NAA endpoint", "services": ["networkaudiod"],
    "info": "Pick this NAA and its DAC in HQPlayer: Settings → Backend: NetworkAudioAdapter."},
 

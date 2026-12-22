@@ -31,7 +31,6 @@ One Portage set per add-on, `config/portage/sets/ode-addon-<id>` (ids from `web/
 | `lyrion` | `media-sound/squeezelite` |
 | `music-assistant` | `media-libs/portaudio` (the venv: `addons/music-assistant/`) |
 | `airplay` | `media-sound/shairport-sync`, `media-sound/nqptp` |
-| `spotify` | `media-sound/librespot` |
 | `hqplayer` | `media-sound/networkaudiod` |
 | `tune` | `media-sound/tune-bridge` |
 | `upnp` | `media-sound/upmpdcli`, `media-sound/mpd` |

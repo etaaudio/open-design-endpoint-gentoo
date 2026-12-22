@@ -9,7 +9,7 @@ The ODE OS turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on
 **What it plays:**
 
 - **ETA**: on and ready from the first boot. It finds your DAC by itself.
-- **Every other player is one click away**: AirPlay 2, Roon, Lyrion (Squeezebox), Music Assistant, Spotify Connect, HQPlayer (NAA), Tune and UPnP/DLNA. Click *Install* next to it in the control panel's side menu. ODE stays small and quiet with only what you use.
+- **Every other player is one click away**: AirPlay 2, Roon, Lyrion (Squeezebox), Music Assistant, HQPlayer (NAA), Tune and UPnP/DLNA. Click *Install* next to it in the control panel's side menu. ODE stays small and quiet with only what you use.
 
 ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
 
@@ -58,10 +58,10 @@ Each one installs from the side menu, signed and checksummed like ODE's updates,
 | **AirPlay 2**: speaker name and output. | **Roon**: a Roon Bridge; everything else is set in the Roon app. |
 | ![Lyrion](docs/screenshots/apps/lyrion.png) | ![Music Assistant](docs/screenshots/apps/music-assistant.png) |
 | **Lyrion**: a Squeezebox player, with sample-rate limit, native DSD and DAC release. | **Music Assistant**: a Sendspin player, with volume control and a delay to line rooms up. |
-| ![Spotify](docs/screenshots/apps/spotify.png) | ![HQPlayer](docs/screenshots/apps/hqplayer.png) |
-| **Spotify Connect**: quality, fixed or software volume, normalisation. | **HQPlayer**: a Network Audio Adapter; pick it as the backend in HQPlayer. |
-| ![Tune](docs/screenshots/apps/tune.png) | ![UPnP](docs/screenshots/apps/upnp.png) |
-| **Tune**: a bridge for the Tune music server, with native DSD. | **UPnP/DLNA**: a renderer, with OpenHome for Linn Kazoo, BubbleUPnP and Lumin. |
+| ![HQPlayer](docs/screenshots/apps/hqplayer.png) | ![Tune](docs/screenshots/apps/tune.png) |
+| **HQPlayer**: a Network Audio Adapter; pick it as the backend in HQPlayer. | **Tune**: a bridge for the Tune music server, with native DSD. |
+| ![UPnP](docs/screenshots/apps/upnp.png) | |
+| **UPnP/DLNA**: a renderer, with OpenHome for Linn Kazoo, BubbleUPnP and Lumin. | |
 
 ## Good to know
 
