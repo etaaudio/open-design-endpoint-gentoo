@@ -22,6 +22,8 @@ import socket
 import struct
 from pathlib import Path
 
+import host
+
 ROOT = Path(os.environ.get("AUDIO_WEB_NETROOT", "/"))
 SYS_NET = Path(os.environ.get("AUDIO_WEB_SYSNET", "/sys/class/net"))
 PROC_NET = Path(os.environ.get("AUDIO_WEB_PROCNET", "/proc/net"))
@@ -82,8 +84,9 @@ def read_settings() -> dict:
         if isinstance(stored, dict):
             values.update({k: stored[k] for k in DEFAULTS if k in stored})
             values["wifi_key"] = bool(stored.get("wifi_key"))
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError):   # nothing saved here yet: what the system uses, if it says
+        now = getattr(host, "network_now", dict)()
+        values.update({k: v for k, v in now.items() if k in values or k == "wifi_key"})
     values.setdefault("wifi_key", False)
     values["hostname"] = current_hostname()
     return values
@@ -257,7 +260,8 @@ def validate(data: dict) -> tuple[dict, str | None]:
     clean["ssid"] = ssid
     if password:
         clean["wifi_key"] = True
-    if wifi:
+    # only when Wi-Fi itself changes: a network set up elsewhere may have no country here
+    if wifi and (password or any(clean[k] != cur[k] for k in ("wifi", "ssid", "country"))):
         if not ssid:
             raise NetError("Wi-Fi: enter the network name")
         if not country:
@@ -320,6 +324,11 @@ def write(clean: dict, password: str | None) -> dict:
         "wifi": password is not None or any(clean[k] != before[k] for k in ("wifi", "ssid", "country"))
                 or clean["wifi_key"] != before["wifi_key"],
     }
+    if hasattr(host, "write_network"):
+        host.write_network(clean, password, changed)
+        _atomic(HOSTNAME, clean["hostname"] + "\n")
+        _atomic(SETTINGS, json.dumps(clean, indent=1) + "\n")
+        return changed
     _atomic(WPA, wpa_conf(clean, password), 0o600)
     text = _read(DHCPCD)
     text = re.sub(rf"\n?{re.escape(BEGIN)}.*?{re.escape(END)}\n?", "\n", text, flags=re.S).rstrip("\n")

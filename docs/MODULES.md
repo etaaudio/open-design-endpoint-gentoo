@@ -17,6 +17,7 @@ feature (`kernel`, `addons`, ...):
 | Boot | `rootfs/usr/share/rpi-audio/initramfs/hooks/<name>.sh` | Sourced by the initramfs `init`. Adds functions to `HOOKS_system`, `HOOKS_lower`, `HOOKS_data` or `HOOKS_accounts` (see the top of `init`). |
 | Panel, server side | `web/features/<name>.py` | `ROUTES`, `COMMANDS` (svcctl), `endpoint_view`, `installed`, `before_restart`: see `web/features/__init__.py`. |
 | Panel, page | `web/features/<name>.js` and `.css` | Served together as `/features.js` and `/features.css`. Hooks in with `ODE.on("system-build" \| "system-open" \| "endpoint-build" \| "endpoint-update" \| "render" \| "updates", ...)`: see the end of `app.js`. A System section goes in the box `system-build` passes. |
+| Panel, the system under it | `web/host.py` | Services, the boot partition and applying network changes: all the panel knows about OpenRC and dhcpcd. [eta-pi-image](https://github.com/etaaudio/eta-pi-image) (Debian) runs this same panel, at a pinned commit, with its own `host.py` in place of ours; so nothing else in `web/` may call `rc-service` and the like, and its function names stay as they are. |
 | Docs | `docs/<NAME>.md` | One file per feature; `GUIDE.md` links to it in one line. |
 
 Rules that keep it that way:

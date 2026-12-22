@@ -23,12 +23,13 @@ import threading
 import time
 from pathlib import Path
 
+import host
+
 ROOT = Path(os.environ.get("AUDIO_WEB_NETROOT", "/"))
 SYS = Path(os.environ.get("AUDIO_WEB_SYS", "/sys"))
 PROC = Path(os.environ.get("AUDIO_WEB_PROC", "/proc"))
 SETTINGS = ROOT / "etc/rpi-audio/performance.json"
-CMDLINE = ROOT / "boot/cmdline.txt"
-CGROUP = SYS / "fs/cgroup"
+CMDLINE = ROOT / host.BOOT / "cmdline.txt"
 RAM_ROOT = Path(os.environ.get("AUDIO_WEB_RAMROOT", "/mnt/rpi-ram"))
 
 NCORES = 4   # Raspberry Pi 4 and 5
@@ -184,23 +185,12 @@ def apply_irqs(core: str) -> list[str]:
     return errors
 
 
-def service_pids(svc: str) -> set[int]:
-    """Every process OpenRC started for a service (its cgroup), in any cgroup layout."""
-    pids = set()
-    for f in (CGROUP / f"openrc.{svc}" / "cgroup.procs", CGROUP / "unified" / f"openrc.{svc}" / "cgroup.procs",
-              CGROUP / "openrc" / svc / "cgroup.procs", CGROUP / "openrc" / svc / "tasks"):
-        for line in _read(f).split():
-            if line.isdigit():
-                pids.add(int(line))
-    return pids
-
-
 def apply_affinity(services, spec: str) -> int:
     """Pin every thread of the services' processes; '' means all cores in use."""
     want = cpus(spec) if spec else set(range(os.cpu_count() or NCORES))
     done = 0
     for svc in services:
-        for pid in service_pids(svc):
+        for pid in host.service_pids(svc):
             for task in (PROC / str(pid) / "task").glob("*"):
                 try:
                     os.sched_setaffinity(int(task.name), want)
@@ -241,8 +231,7 @@ def _cpu_times():
 
 
 def _service_of(pid: str) -> str:
-    m = re.search(r"openrc[./]([\w.-]+)", _read(PROC / pid / "cgroup"))
-    return m.group(1) if m else ""
+    return host.service_of(_read(PROC / pid / "cgroup"))
 
 
 def monitor() -> dict:

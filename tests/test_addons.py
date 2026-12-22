@@ -457,15 +457,16 @@ class ServerTests(Sandbox):
 
     def setUp(self):
         super().setUp()
+        import host
         import server
         self.server = server
         self.initd = self.tmp / "initd"
         self.initd.mkdir()
         (self.initd / "eta-rx").write_text("")
         self.calls = []
-        self.p2 = [mock.patch.object(server, "INITD", self.initd),
-                   mock.patch.object(server, "RUNLEVEL_DIR", self.tmp / "runlevel"),
-                   mock.patch.object(server, "RC_STATE", self.tmp / "rc"),
+        self.p2 = [mock.patch.object(host, "INITD", self.initd),
+                   mock.patch.object(host, "RUNLEVEL_DIR", self.tmp / "runlevel"),
+                   mock.patch.object(host, "RC_STATE", self.tmp / "rc"),
                    mock.patch.object(server, "svcctl", self.fake_svcctl)]
         for p in self.p2:
             p.start()
