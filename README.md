@@ -80,3 +80,9 @@ Each one installs from the side menu, signed and checksummed like ODE's updates,
 ## For advanced users
 
 ODE is built on Gentoo Linux with a real-time kernel, and every package is compiled for the Pi's own CPU. Logging in over SSH, building the image yourself, how it runs from RAM, every setting and the project layout are in the **[detailed guide](docs/GUIDE.md)**.
+
+## Licence
+
+The [MIT licence](LICENSE) covers this repository's own code: the build scripts, the control panel and the ebuilds. The packages in the image keep their own licences, and so do the add-ons (Roon Bridge and HQPlayer NAA are their makers' closed-source programs) and `web/vendor/` (xterm.js, MIT).
+
+Raspberry Pi is a trademark of Raspberry Pi Ltd. Gentoo is a trademark of the Gentoo Foundation, Inc. ODE is not made or endorsed by either.

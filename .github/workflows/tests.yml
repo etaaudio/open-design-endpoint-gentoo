@@ -1,0 +1,19 @@
+# Seconds-long checks on every push and pull request: scripts, Python, JSON and workflows
+# parse (scripts/lint.sh), and the control panel's tests pass. Builds nothing.
+name: Tests
+on:
+  push:
+    branches: ['**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint
+        run: bash scripts/lint.sh
+      - name: Control panel tests
+        run: python3 tests/test_addons.py
