@@ -1,0 +1,234 @@
+USB DACs with explicit feedback: several feedback packets, and as much sound, per URB.
+
+Stock snd-usb-audio takes one feedback packet per URB, and lets a playback URB hold no more
+than one feedback interval, so a DAC with 1 ms feedback costs 2,000 interrupts a second or
+more. bundle_ms (default 4, 0: off, read when playback starts) bundles both. The feedback of
+one URB is averaged, and about as much sound is queued as before.
+
+--- a/sound/usb/card.c
++++ b/sound/usb/card.c
+@@ -76,6 +76,7 @@ static bool implicit_fb[SNDRV_CARDS];
+ static char *quirk_flags[SNDRV_CARDS];
+ 
+ bool snd_usb_use_vmalloc = true;
++unsigned int snd_usb_bundle_ms = 4;
+ bool snd_usb_skip_validation;
+ 
+ module_param_array(index, int, NULL, 0444);
+@@ -105,6 +106,8 @@ module_param_array(implicit_fb, bool, NULL, 0444);
+ MODULE_PARM_DESC(implicit_fb, "Apply generic implicit feedback sync mode.");
+ module_param_named(use_vmalloc, snd_usb_use_vmalloc, bool, 0444);
+ MODULE_PARM_DESC(use_vmalloc, "Use vmalloc for PCM intermediate buffers (default: yes).");
++module_param_named(bundle_ms, snd_usb_bundle_ms, uint, 0644);
++MODULE_PARM_DESC(bundle_ms, "High speed playback with feedback: ms of feedback and sound per interrupt, up to 4; 0: off (default: 4).");
+ module_param_named(skip_validation, snd_usb_skip_validation, bool, 0444);
+ MODULE_PARM_DESC(skip_validation, "Skip unit descriptor validation (default: no).");
+ 
+--- a/sound/usb/card.h
++++ b/sound/usb/card.h
+@@ -7,6 +7,7 @@
+ #define MAX_PACKS_HS	(MAX_PACKS * 8)	/* in high speed mode */
+ #define MAX_URBS	12
+ #define SYNC_URBS	4	/* always four urbs for sync */
++#define SYNC_PACKS	32	/* feedback packets per URB, at most */
+ #define MAX_QUEUE	18	/* try not to exceed this queue length, in ms */
+ 
+ struct audioformat {
+--- a/sound/usb/endpoint.c
++++ b/sound/usb/endpoint.c
+@@ -7,6 +7,7 @@
+ #include <linux/ratelimit.h>
+ #include <linux/usb.h>
+ #include <linux/usb/audio.h>
++#include <linux/math64.h>
+ #include <linux/slab.h>
+ 
+ #include <sound/core.h>
+@@ -370,6 +371,21 @@ static int prepare_outbound_urb(struct snd_usb_endpoint *ep,
+ 	return 0;
+ }
+ 
++/*
++ * How many feedback packets share one URB, and so one interrupt: bundle_ms of them.
++ * Only explicit feedback from a high speed device. One packet, as before, for everything else.
++ */
++static unsigned int sync_urb_packs(struct snd_usb_endpoint *ep)
++{
++	unsigned int ms = min(READ_ONCE(snd_usb_bundle_ms), 4u);
++
++	if (ep->type != SND_USB_ENDPOINT_TYPE_SYNC || !usb_pipein(ep->pipe) ||
++	    ep->tenor_fb_quirk ||
++	    snd_usb_get_speed(ep->chip->dev) < USB_SPEED_HIGH)
++		return 1;
++	return clamp((ms * 8) >> ep->syncinterval, 1u, (unsigned int)SYNC_PACKS);
++}
++
+ /*
+  * Prepare a CAPTURE or SYNC urb for submission to the bus.
+  */
+@@ -397,8 +413,10 @@ static int prepare_inbound_urb(struct snd_usb_endpoint *ep,
+ 		break;
+ 
+ 	case SND_USB_ENDPOINT_TYPE_SYNC:
+-		urb->iso_frame_desc[0].length = min(4u, ep->syncmaxsize);
+-		urb->iso_frame_desc[0].offset = 0;
++		for (i = 0; i < urb_ctx->packets; i++) {
++			urb->iso_frame_desc[i].length = min(4u, ep->syncmaxsize);
++			urb->iso_frame_desc[i].offset = i * 4;
++		}
+ 		break;
+ 	}
+ 	return 0;
+@@ -1090,7 +1108,7 @@ static int release_urbs(struct snd_usb_endpoint *ep, bool force)
+ 	for (i = 0; i < ep->nurbs; i++)
+ 		release_urb_ctx(&ep->urb[i]);
+ 
+-	usb_free_coherent(ep->chip->dev, SYNC_URBS * 4,
++	usb_free_coherent(ep->chip->dev, SYNC_URBS * SYNC_PACKS * 4,
+ 			  ep->syncbuf, ep->sync_dma);
+ 
+ 	ep->syncbuf = NULL;
+@@ -1107,6 +1125,7 @@ static int data_ep_set_params(struct snd_usb_endpoint *ep)
+ 	unsigned int maxsize, minsize, packs_per_ms, max_packs_per_urb;
+ 	unsigned int max_packs_per_period, urbs_per_period, urb_packs;
+ 	unsigned int max_urbs, i;
++	unsigned int one_packs_per_urb;	/* without bundling */
+ 	const struct audioformat *fmt = ep->cur_audiofmt;
+ 	int frame_bits = ep->cur_frame_bytes * 8;
+ 	int tx_length_quirk = (has_tx_length_quirk(chip) &&
+@@ -1189,9 +1208,15 @@ static int data_ep_set_params(struct snd_usb_endpoint *ep)
+ 		packs_per_ms = 1;
+ 		max_packs_per_urb = MAX_PACKS;
+ 	}
+-	if (ep->sync_source && !ep->implicit_fb_sync)
+-		max_packs_per_urb = min(max_packs_per_urb,
++	one_packs_per_urb = max_packs_per_urb;
++	if (ep->sync_source && !ep->implicit_fb_sync) {
++		one_packs_per_urb = min(max_packs_per_urb,
+ 					1U << ep->sync_source->syncinterval);
++		max_packs_per_urb = min(max_packs_per_urb,
++					sync_urb_packs(ep->sync_source) <<
++					ep->sync_source->syncinterval);
++	}
++	one_packs_per_urb = max(1u, one_packs_per_urb >> ep->datainterval);
+ 	max_packs_per_urb = max(1u, max_packs_per_urb >> ep->datainterval);
+ 
+ 	/*
+@@ -1242,6 +1267,19 @@ static int data_ep_set_params(struct snd_usb_endpoint *ep)
+ 		max_urbs = min((unsigned) MAX_URBS,
+ 				MAX_QUEUE * packs_per_ms / urb_packs);
+ 		ep->nurbs = min(max_urbs, urbs_per_period * ep->cur_buffer_periods);
++
++		/* bundled: queue about as much sound as without, in fewer URBs */
++		if (max_packs_per_urb > one_packs_per_urb) {
++			unsigned int n = DIV_ROUND_UP(max_packs_per_period,
++						      one_packs_per_urb);
++			unsigned int packs = DIV_ROUND_UP(max_packs_per_period, n);
++			unsigned int urbs = min3((unsigned int)MAX_URBS,
++						 MAX_QUEUE * packs_per_ms / packs,
++						 n * ep->cur_buffer_periods);
++
++			urbs = max(3u, DIV_ROUND_UP(urbs * urbs_per_period, n));
++			ep->nurbs = min_t(unsigned int, ep->nurbs, urbs);
++		}
+ 	}
+ 
+ 	if (fmt->fmt_type == UAC_FORMAT_TYPE_II)
+@@ -1285,12 +1323,13 @@ out_of_memory:
+ static int sync_ep_set_params(struct snd_usb_endpoint *ep)
+ {
+ 	struct snd_usb_audio *chip = ep->chip;
++	unsigned int packs = sync_urb_packs(ep);
+ 	int i;
+ 
+ 	usb_audio_dbg(chip, "Setting params for sync EP 0x%x, pipe 0x%x\n",
+ 		      ep->ep_num, ep->pipe);
+ 
+-	ep->syncbuf = usb_alloc_coherent(chip->dev, SYNC_URBS * 4,
++	ep->syncbuf = usb_alloc_coherent(chip->dev, SYNC_URBS * SYNC_PACKS * 4,
+ 					 GFP_KERNEL, &ep->sync_dma);
+ 	if (!ep->syncbuf)
+ 		return -ENOMEM;
+@@ -1300,16 +1339,16 @@ static int sync_ep_set_params(struct snd_usb_endpoint *ep)
+ 		struct snd_urb_ctx *u = &ep->urb[i];
+ 		u->index = i;
+ 		u->ep = ep;
+-		u->packets = 1;
+-		u->urb = usb_alloc_urb(1, GFP_KERNEL);
++		u->packets = packs;
++		u->urb = usb_alloc_urb(packs, GFP_KERNEL);
+ 		if (!u->urb)
+ 			goto out_of_memory;
+-		u->urb->transfer_buffer = ep->syncbuf + i * 4;
+-		u->urb->transfer_dma = ep->sync_dma + i * 4;
+-		u->urb->transfer_buffer_length = 4;
++		u->urb->transfer_buffer = ep->syncbuf + i * SYNC_PACKS * 4;
++		u->urb->transfer_dma = ep->sync_dma + i * SYNC_PACKS * 4;
++		u->urb->transfer_buffer_length = packs * 4;
+ 		u->urb->pipe = ep->pipe;
+ 		u->urb->transfer_flags = URB_NO_TRANSFER_DMA_MAP;
+-		u->urb->number_of_packets = 1;
++		u->urb->number_of_packets = packs;
+ 		u->urb->interval = 1 << ep->syncinterval;
+ 		u->urb->context = u;
+ 		u->urb->complete = snd_complete_urb;
+@@ -1760,8 +1799,9 @@ static void snd_usb_handle_sync_urb(struct snd_usb_endpoint *ep,
+ 				    struct snd_usb_endpoint *sender,
+ 				    const struct urb *urb)
+ {
+-	int shift;
+-	unsigned int f;
++	int shift, p, len = 0;
++	unsigned int f, got = 0;
++	u64 sum = 0;
+ 	unsigned long flags;
+ 
+ 	snd_BUG_ON(ep == sender);
+@@ -1848,18 +1888,27 @@ static void snd_usb_handle_sync_urb(struct snd_usb_endpoint *ep,
+ 	 * and must detect it automatically.
+ 	 */
+ 
+-	if (urb->iso_frame_desc[0].status != 0 ||
+-	    urb->iso_frame_desc[0].actual_length < 3)
+-		return;
++	/* several values in one URB count as their average: the same total as one by one */
++	for (p = 0; p < urb->number_of_packets; p++) {
++		const struct usb_iso_packet_descriptor *d = &urb->iso_frame_desc[p];
+ 
+-	f = le32_to_cpup(urb->transfer_buffer);
+-	if (urb->iso_frame_desc[0].actual_length == 3)
+-		f &= 0x00ffffff;
+-	else
+-		f &= 0x0fffffff;
+-
+-	if (f == 0)
++		if (d->status != 0 || d->actual_length < 3 ||
++		    (len && d->actual_length != len))
++			continue;
++		f = le32_to_cpup(urb->transfer_buffer + d->offset);
++		if (d->actual_length == 3)
++			f &= 0x00ffffff;
++		else
++			f &= 0x0fffffff;
++		if (f == 0)
++			continue;
++		len = d->actual_length;
++		sum += f;
++		got++;
++	}
++	if (!got)
+ 		return;
++	f = div_u64(sum + got / 2, got);
+ 
+ 	if (unlikely(sender->tenor_fb_quirk)) {
+ 		/*
+--- a/sound/usb/usbaudio.h
++++ b/sound/usb/usbaudio.h
+@@ -163,6 +163,7 @@ DEFINE_CLASS(snd_usb_lock, struct __snd_usb_lock,
+ 	     struct snd_usb_audio *chip)
+ 
+ extern bool snd_usb_use_vmalloc;
++extern unsigned int snd_usb_bundle_ms;
+ extern bool snd_usb_skip_validation;
+ 
+ /*

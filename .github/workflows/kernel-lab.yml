@@ -5,7 +5,7 @@ name: Kernel lab
 # the result is a workflow artifact, and nothing is stored or published.
 on:
   push:
-    branches: [clto-kernel]
+    branches: [clto-kernel, quiet-kernel]
     paths: [scripts/kernel.d/**, scripts/build-kernel.sh, .github/workflows/kernel-lab.yml]
 
 concurrency:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        choice: [bore, clto]
+        choice: [quiet]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     env:

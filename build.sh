@@ -175,6 +175,7 @@ in_chroot() {
 	for d in packages kernel configure; do   # the optional parts' chroot steps
 		rm -rf "$ROOT/root/$d.d"; mkdir -p "$ROOT/root/$d.d"
 		cp "$HERE/scripts/$d.d/"*.sh "$ROOT/root/$d.d/" 2>/dev/null || true
+		cp "$HERE/scripts/$d.d/"*.patch "$ROOT/root/$d.d/" 2>/dev/null || true
 	done
 	cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
 	mkdir -p "$ROOT/proc"; mount -t proc proc "$ROOT/proc"; MOUNTS+=("$ROOT/proc")

@@ -4,6 +4,7 @@
   const KERNELS = {
     standard: "ODE's standard kernel: real-time (PREEMPT_RT), 1000 Hz.",
     bore: "The low-latency kernel plus the BORE scheduler, which favours short bursts of work, such as a player's audio thread, over long-running jobs.",
+    quiet: "Experimental: the low-latency kernel with far fewer interrupts from a USB DAC and the clock, so the cores that look after everything else have less to do.",
     clto: "Experimental: the low-latency kernel built with Clang and link-time optimisation, which optimises the whole kernel as one piece.",
     lowlatency: "The standard kernel plus fully tickless cores: cores you reserve for audio on the Performance tab get no timer interrupts at all.",
   };
