@@ -35,7 +35,7 @@ kernel_choice() {   # <name> <extra scripts/config args> <CONFIG_ that must be =
 	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs || { cd /; rm -rf "${src:?}"; return 1; }
 	krel=$(make -s kernelrelease)
 	rm -rf "/lib/modules/$krel" "/boot/kernels/$name"
-	make -s INSTALL_MOD_STRIP=1 modules_install || return 1
+	make -s -j"$JOBS" INSTALL_MOD_STRIP=1 modules_install || return 1
 	rm -f "/lib/modules/$krel/build" "/lib/modules/$krel/source"
 	depmod "$krel"
 	mkdir -p "/boot/kernels/$name/overlays"

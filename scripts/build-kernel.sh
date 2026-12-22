@@ -82,7 +82,7 @@ else
 	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs
 	KREL=$(make -s kernelrelease)
 	rm -rf "/lib/modules/$KREL"
-	make -s INSTALL_MOD_STRIP=1 modules_install
+	make -s -j"$JOBS" INSTALL_MOD_STRIP=1 modules_install   # one core took 18 min emulated (build 4)
 	rm -f "/lib/modules/$KREL/build" "/lib/modules/$KREL/source"
 	cp arch/arm64/boot/Image "/boot/$KIMG"
 	cp arch/arm64/boot/dts/broadcom/"$DTB"-*.dtb /boot/

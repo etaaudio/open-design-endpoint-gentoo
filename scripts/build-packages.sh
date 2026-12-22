@@ -181,6 +181,7 @@ done
 # Last, so a kernel compiled by the parallel CI job (KERNEL_WAIT) has the most time to
 # arrive; without one it is compiled here.
 bash /root/build-kernel.sh
+hash -r   # it removed the native tools (kernel.d/zz-distcc.sh); forget where grep, python3... were
 
 left=$(not_a72)
 echo "  packages not built for the $MCPU: $(printf '%s' "$left" | grep -c . || true)"
