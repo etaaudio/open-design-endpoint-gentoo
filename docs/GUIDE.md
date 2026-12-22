@@ -158,7 +158,7 @@ Only one endpoint can hold the DAC at a time. By default, switching one on in th
 sudo rc-service squeezelite stop && sudo rc-update del squeezelite   # for example
 ```
 
-ETA carries patches until its next release has them: `config/portage/patches/media-sound/eta-receiver-<version>/`. They apply to that version only.
+ETA can carry patches until its next release has them: `config/portage/patches/media-sound/eta-receiver-<version>/`. They apply to that version only.
 
 Per-endpoint options are in `/etc/conf.d/{squeezelite,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Their messages, and the control panel's, go to `/var/log/syslog`; other notices to `/var/log/messages`.
 
