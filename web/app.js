@@ -652,7 +652,9 @@ async function rebootPi() {
 // ---- browser terminals: one tab per program, each like a console of its own.
 // The program runs on the Pi for as long as its tab is open; closing the tab ends it.
 const terms = new Map();   // id -> { xterm, ws, fit, tab, screen, label }
-let activeTerm = null;
+// a page's terminals: its box, the row of tabs and the screens; .active is the one shown
+const perfTerms = { get box() { return $("term-box"); }, get tabs() { return $("term-tabs"); }, get screens() { return $("term-screens"); }, active: null };
+const termHosts = () => new Set([...terms.values()].map((t) => t.host));
 
 function termLaunchers(list) {
   const box = $("term-launch");
@@ -675,8 +677,10 @@ function loadScript(src) {
 }
 
 function showTerminal(id) {
-  activeTerm = id;
+  const { host } = terms.get(id);
+  host.active = id;
   for (const [key, t] of terms) {
+    if (t.host !== host) continue;
     const on = key === id;
     t.tab.classList.toggle("selected", on);
     t.tab.setAttribute("aria-selected", String(on));
@@ -686,7 +690,7 @@ function showTerminal(id) {
   if (t) { t.resize(); t.xterm.focus(); }
 }
 
-async function openTerminal(id, label) {
+async function openTerminal(id, label, host = perfTerms) {
   if (terms.has(id)) return showTerminal(id);   // already open: just show it
   try {
     if (!document.querySelector('link[href="/vendor/xterm.css"]'))
@@ -696,7 +700,8 @@ async function openTerminal(id, label) {
   } catch (e) {
     return showError(`Terminal: ${e.message}`);
   }
-  $("term-box").hidden = false;
+  if (terms.has(id)) return showTerminal(id);   // opened by a second click meanwhile
+  host.box.hidden = false;
   const state = el("span", { className: "term-state", textContent: "connecting…" });
   const tab = el("div", { className: "term-tab", role: "tab", tabIndex: 0 },
     el("span", { className: "dot" }),
@@ -707,8 +712,8 @@ async function openTerminal(id, label) {
   tab.addEventListener("click", () => showTerminal(id));
   tab.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); showTerminal(id); } });
   const screen = el("div", { className: "term-screen" });
-  $("term-tabs").append(tab);
-  $("term-screens").append(screen);
+  host.tabs.append(tab);
+  host.screens.append(screen);
 
   const xterm = new window.Terminal({
     cursorBlink: false, fontSize: 13, scrollback: 0,
@@ -728,7 +733,7 @@ async function openTerminal(id, label) {
     fit.fit();
     if (ws.readyState === 1) ws.send(JSON.stringify({ resize: [xterm.cols, xterm.rows] }));
   };
-  terms.set(id, { xterm, ws, fit, tab, screen, label, resize });
+  terms.set(id, { xterm, ws, fit, tab, screen, label, resize, host });
   ws.onopen = () => { state.textContent = "running"; tab.classList.add("live"); resize(); };
   ws.onmessage = (ev) => xterm.write(new Uint8Array(ev.data));
   ws.onclose = (ev) => {
@@ -748,15 +753,15 @@ function closeTerminal(id) {
   t.xterm.dispose();
   t.tab.remove();
   t.screen.remove();
-  if (activeTerm === id) {
-    const next = [...terms.keys()].pop();
-    if (next) showTerminal(next); else activeTerm = null;
+  const left = [...terms].filter(([, o]) => o.host === t.host).map(([key]) => key);
+  if (t.host.active === id) {
+    if (left.length) showTerminal(left.pop()); else t.host.active = null;
   }
-  $("term-box").hidden = terms.size === 0;
+  t.host.box.hidden = !left.length && !t.host.active;
 }
 
 function closeAllTerminals() { for (const id of [...terms.keys()]) closeTerminal(id); }
-window.addEventListener("resize", () => terms.get(activeTerm)?.resize());
+window.addEventListener("resize", () => { for (const h of termHosts()) terms.get(h.active)?.resize(); });
 
 const fmtBytes = (n) => n == null ? "—" : n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`;
 function fmtUptime(s) {
@@ -1201,7 +1206,7 @@ window.ODE = {
     }
   },
   // what features may use from here
-  $, el, api, MB, UPD_STATE, panels, showError, showLogin, refresh, loadUpdates, updateEndpoint,
+  $, el, api, MB, UPD_STATE, panels, showError, showLogin, refresh, loadUpdates, updateEndpoint, openTerminal,
   get current() { return current; },
 };
 

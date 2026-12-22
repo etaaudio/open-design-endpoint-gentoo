@@ -233,7 +233,10 @@ a.button:hover { border-color: var(--accent-soft); }
 .term-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; background: var(--card-2); border-bottom: 1px solid var(--card-edge); font-size: 13px; }
 .term-bar button { margin-left: auto; padding: 6px 12px; }
 .term-box.live .dot { background: var(--on); }
-.term-screen { height: min(62vh, 620px); padding: 6px 8px; }
+/* the padding is on the terminal itself: the fit measures that, so no column is cut off */
+.term-screen { height: min(62vh, 620px); }
+.term-screen .xterm { height: 100%; box-sizing: border-box; padding: 6px 8px; }
+.term-screen .xterm .xterm-viewport { overflow: hidden; }   /* no scrollback: nothing to scroll */
 .perf-warn p + p { margin-top: 6px; }
 .perf-warn p::before { content: "⚠ "; }
 .warn-inline { color: var(--gold); font-size: 12px; line-height: 1.35; }

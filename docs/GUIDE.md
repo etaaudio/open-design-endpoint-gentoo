@@ -4,7 +4,7 @@ The technical guide: how ODE is built, how it runs, and every setting. New to Li
 
 ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3, 4 and 5, built on Gentoo. This project builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
 
-**The image ships with ETA only**, with btop and htop as system monitors. Every other endpoint below is an add-on: the control panel lists it under *Not installed* with an *Install* button in the side menu, which downloads its signed module for this version and board (docs/ADDONS.md). Their sets are `config/portage/sets/ode-addon-<id>`.
+**The image ships with ETA only**, with htop as the system monitor. Every other endpoint below is an add-on: the control panel lists it under *Not installed* with an *Install* button in the side menu, which downloads its signed module for this version and board (docs/ADDONS.md). Their sets are `config/portage/sets/ode-addon-<id>`.
 
 | Tile | Package | OpenRC service | Source |
 |---|---|---|---|
@@ -75,8 +75,8 @@ The **Performance** tab has a live monitor (CPU per core with clock speed, tempe
 - **CPU governor** (performance, on demand, scheduler-guided, power save) and the **core for network and USB interrupts**: applied at once and at every boot by `rpi-tune`. On a Pi 4 the USB interrupts can't move (they sit behind the PCIe bridge); Ethernet's can.
 - **Cores in use** (core parking, `maxcpus=`) and **reserved cores** (`isolcpus= nohz_full= rcu_nocbs=`, for ETA's busy mode): written to the running slot's `cmdline.txt` (`/boot/a/` or `/boot/b/`; only those keys; the old file is kept as `cmdline.txt.bak`), so they need a restart of the Pi. The tab says so and has a Restart button.
 - **Affinity**: the cores each endpoint runs on, set on every thread of the service (its OpenRC cgroup) and kept across restarts and respawns. ETA isn't in this list: it places itself.
-- **Monitors**: btop (C++) and htop (C, with a CGROUP column, which on OpenRC is the service, e.g. `openrc.shairport-sync`) in the first release. bottom, nethogs, bandwhich and below are packaged too and return by uncommenting them in the package set (bandwhich and below sit behind `OPTIONAL_MONITORS=1`, as they have no arm64 keyword in Gentoo); the panel only offers what's installed. The two network monitors carry capabilities (`cap_net_raw,cap_net_admin,cap_sys_ptrace,cap_dac_read_search`) instead of running as root, and only the `rpi-netmon` group may run them.
-- **Terminals**: at the top of the tab, a button per monitor opens it right in the browser (xterm.js, served by the Pi itself), on a pseudo-terminal over a WebSocket. Each program gets a tab of its own, like a console: open several, switch between them, and **closing a tab ends that program** on the Pi, as does closing the browser tab or losing the connection (hang-up, then kill). They run as the panel's own unprivileged user, and only those programs, never a shell. Up to 6 at once.
+- **Monitors**: htop (C, with a CGROUP column, which on OpenRC is the service, e.g. `openrc.shairport-sync`) in the first release. btop left after v0.3.0-beta.1; bottom, nethogs, bandwhich and below are packaged and return by uncommenting them in the package set (bandwhich and below sit behind `OPTIONAL_MONITORS=1`, as they have no arm64 keyword in Gentoo); the panel only offers what's installed. The two network monitors carry capabilities (`cap_net_raw,cap_net_admin,cap_sys_ptrace,cap_dac_read_search`) instead of running as root, and only the `rpi-netmon` group may run them.
+- **Terminals**: at the top of the tab, a button per monitor opens it right in the browser (xterm.js, served by the Pi itself), on a pseudo-terminal over a WebSocket. Each program gets a tab of its own, like a console: open several, switch between them, and **closing a tab ends that program** on the Pi, as does closing the browser tab or losing the connection (hang-up, then kill). ETA's page has one too, **eta-tui**, ETA's own live view of the receiver; the panel's user is in group `eta` for it. They run as the panel's own unprivileged user, and only those programs, never a shell. Up to 6 at once.
 - **Nothing on the Pi's own screen**: the monitors run only in the browser terminals, never on the HDMI output.
 - **Warnings**: the tab warns when endpoints that are on are pinned to the same core, pinned to a single core, or left with few cores next to reserved ones, and when ETA's busy mode takes a core from the others. ETA's timing mode shows the same warning when you pick busy.
 
@@ -178,6 +178,6 @@ boot/                       config.txt and cmdline.txt for the FAT partition (sl
 ```
 
 Notes:
-- `librespot` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
+- `eta-tui` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
 - Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
 - Lean root, add-on package sets and per-board CPU tuning: [LEAN.md](LEAN.md).

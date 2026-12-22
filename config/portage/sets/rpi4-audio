@@ -12,6 +12,8 @@ app-editors/nano
 # Audio: ETA is the image's only player. Every other one is an add-on, its packages in
 # sets/ode-addon-<endpoint id> (docs/LEAN.md, docs/ADDONS.md).
 media-sound/eta-receiver::eta
+# its live view, for the ETA page of the control panel
+media-sound/eta-tui
 
 # Python, for the control panel
 dev-lang/python
@@ -27,9 +29,8 @@ sys-firmware/raspberrypi-wifi-ucode
 net-wireless/wpa_supplicant
 net-wireless/wireless-regdb
 # System monitors (Performance tab: browser terminals only); each runs only while
-# its tab is open. The first release ships btop and htop; the others are ready
+# its tab is open. The first release ships htop; the others are ready
 # (web/monitors.py) and come back by uncommenting.
-sys-process/btop
 sys-process/htop
 #sys-process/bottom
 #net-analyzer/nethogs

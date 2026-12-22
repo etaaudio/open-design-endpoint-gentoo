@@ -28,8 +28,9 @@ GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_SESSIONS = 6   # one per monitor
 HOME = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web")) / "term-home"
 
-# id -> (label, argv): the monitors in monitors.py, and nothing else
+# id -> (label, argv): the monitors in monitors.py and eta-tui, and nothing else
 APPS = {k: (m["label"], m["argv"]) for k, m in monitors.MONITORS.items()}
+APPS["eta-tui"] = ("eta-tui", ["eta-tui", "--socket", "/run/eta-rx/eta-rx.sock"])   # the ETA page
 
 _sessions = 0
 _lock = threading.Lock()
@@ -45,7 +46,7 @@ def accept_key(key: str) -> str:
 
 def available() -> dict:
     """The apps that are installed: id -> label."""
-    return monitors.installed(shutil.which)
+    return {k: label for k, (label, argv) in APPS.items() if shutil.which(argv[0])}
 
 
 def _prepare_home() -> None:

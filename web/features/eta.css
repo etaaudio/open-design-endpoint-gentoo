@@ -1,0 +1,4 @@
+/* the ETA page scrolls as one, so the terminal and the options both have room */
+.panel[data-page="eta"] { overflow-y: auto; }
+.panel[data-page="eta"] > .options, .panel[data-page="eta"] .fields { flex: none; overflow: visible; }
+.panel[data-page="eta"] .savebar { position: sticky; bottom: 0; z-index: 1; }

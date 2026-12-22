@@ -77,9 +77,9 @@ missing_libs() {
 TOOLS="sh bash busybox openssl tar zstd xz gzip bzip2 sha256sum findfs sfdisk e2fsck resize2fs
 	mount umount hostname rc-service rc-update openrc reboot sudo ip awk sed grep find stat
 	cut sort head tail tr wc date sync cp mv id getent usermod useradd groupadd chpasswd
-	passwd chage chrt taskset modprobe depmod udevadm aplay amixer alsactl btop htop nano
+	passwd chage chrt taskset modprobe depmod udevadm aplay amixer alsactl htop nano
 	less python3 ssh-keygen sshd dhcpcd wpa_supplicant chronyd avahi-daemon dbus-daemon
-	ping eta-rx eta-setup agetty login"
+	ping eta-rx eta-setup eta-tui agetty login"
 TOOLS_FOUND=$(for t in $TOOLS; do if command -v "$t" >/dev/null 2>&1; then printf "%s " "$t"; fi; done)
 TOOL_PATHS=$(for t in $TOOLS_FOUND; do command -v "$t"; done | sort -u)
 
@@ -127,7 +127,7 @@ BUILD_ONLY = {
     "sys-kernel/linux-headers", "virtual/man", "sys-apps/man-pages", "sys-apps/man-db",
     "sys-apps/file", "sys-apps/diffutils", "app-admin/eselect",
 }
-# GCC: only its run-time libraries stay (C++ programs such as btop need libstdc++); its
+# GCC: only its run-time libraries stay (C++ programs need libstdc++); its
 # own dependencies (gmp, mpfr, binutils...) aren't followed
 GCC = "sys-devel/gcc"
 GCC_RUNTIME = re.compile(r"/lib(stdc\+\+|gcc_s|atomic|gomp)\.so(\.[0-9]+)*$")
@@ -397,7 +397,7 @@ for f in sorted(glob.glob(d + "/*.py")):
 if os.path.isdir(d + "/features"):
     importlib.import_module("features")
 ' || { echo "  the control panel's Python modules don't load" >&2; exit 1; }
-	for t in "openssl version" "zstd -V" "tar --version" "btop --version" "htop --version"; do
+	for t in "openssl version" "zstd -V" "tar --version" "htop --version"; do
 		case " $TOOLS_FOUND " in *" ${t%% *} "*) ;; *) continue ;; esac
 		$t >/dev/null 2>&1 || { echo "  $t: doesn't run any more" >&2; exit 1; }
 	done

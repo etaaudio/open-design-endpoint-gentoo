@@ -8,7 +8,7 @@ Files of this feature: `scripts/build.d/lean.sh` (the `LEAN_ROOT` option), `scri
 
 ETA is the image's only player. The base is:
 
-- `@rpi4-audio` (ETA, the control panel, networking, SSH, Avahi, chrony, syslog, Wi-Fi, ALSA tools, btop, htop) and `@ode-lean-runtime` (tools the panel, updates and `rpi-persist` call: openssl, tar, zstd, xz, gzip, util-linux, coreutils, kmod, shadow, time zones, CA certificates);
+- `@rpi4-audio` (ETA and eta-tui, the control panel, networking, SSH, Avahi, chrony, syslog, Wi-Fi, ALSA tools, htop) and `@ode-lean-runtime` (tools the panel, updates and `rpi-persist` call: openssl, tar, zstd, xz, gzip, util-linux, coreutils, kmod, shadow, time zones, CA certificates);
 - Gentoo's `@system` minus its toolchain and package manager;
 - every `acct-user`/`acct-group` (so the add-ons' accounts exist in advance);
 - the owners of every service in a runlevel and of the commands the panel, ETA's scripts and the init scripts call;

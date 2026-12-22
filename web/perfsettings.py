@@ -234,6 +234,19 @@ def _service_of(pid: str) -> str:
     return host.service_of(_read(PROC / pid / "cgroup"))
 
 
+def _busy_core(pid: str, default: int) -> int:
+    """The core of the process's busiest thread: its main thread may be idle on another
+    (ETA polls on the reserved core from a thread of its own)."""
+    best = (-1, default)
+    for st in (_read(p) for p in (PROC / pid / "task").glob("*/stat")):
+        f = st[st.rfind(")") + 2:].split()
+        try:
+            best = max(best, (int(f[11]) + int(f[12]), int(f[36])))
+        except (IndexError, ValueError):
+            continue
+    return best[1]
+
+
 def monitor() -> dict:
     now = time.monotonic()
     cpu = _cpu_times()
@@ -267,6 +280,7 @@ def monitor() -> dict:
     top = top[:8]
     for p in top:
         p["service"] = _service_of(str(p["pid"]))
+        p["core"] = _busy_core(str(p["pid"]), p["core"])
     cores = []
     for c in range(NCORES):
         d = SYS / f"devices/system/cpu/cpu{c}"

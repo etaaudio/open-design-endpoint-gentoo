@@ -4,7 +4,7 @@
 # made. Never change or reuse one; a new account gets the next free number.
 rpi-audio-web 701
 eta 702
-librespot 703
+# 703 was librespot, up to v0.3.0-beta.1
 shairport-sync 704
 squeezelite 705
 tune-bridge 706

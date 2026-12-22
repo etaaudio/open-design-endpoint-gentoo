@@ -38,7 +38,7 @@ if [ -f "$pkgdir/reuse-noarch.list" ] && [ "$pkgdir/reuse-noarch.list" -nt "$pkg
 fi
 
 # ---------------------------------------------------------------- Rust ebuilds need CRATES
-# The two Rust packages ship as templates with an empty CRATES list. Fill it from
+# The Rust packages ship as templates with an empty CRATES list. Fill it from
 # each project's Cargo.lock with pycargoebuild, generating the lock file first when
 # upstream doesn't commit one (OAAT doesn't), and keep it in files/ for the ebuild.
 # Endpoints this image ships: the uncommented lines of the package set
@@ -46,9 +46,9 @@ in_set() { grep -qE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio; }
 # ...or of an add-on's set (sets/ode-addon-*), built into binary packages by packages.d/
 in_any_set() { grep -qsE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio /etc/portage/sets/ode-addon-*; }
 
-# Rust endpoints (Tune, Spotify) need their crate lists filled in; skipped when the
+# The Rust programs (eta-tui, Tune) need their crate lists filled in; skipped when the
 # image ships neither.
-if in_any_set media-sound/tune-bridge || in_any_set media-sound/librespot; then
+if in_any_set media-sound/tune-bridge || in_any_set media-sound/eta-tui; then
 	log "Generating CRATES for the Rust packages"
 	# virtual/rust is gone from Gentoo (Rust is slotted now); the prebuilt toolchain is
 	# enough to make lockfiles, and the cargo eclass picks its own Rust for the builds.
@@ -85,9 +85,11 @@ if in_any_set media-sound/tune-bridge || in_any_set media-sound/librespot; then
 	in_any_set media-sound/tune-bridge && \
 	cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
 		https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
-	in_any_set media-sound/librespot && \
-	cargo_template media-sound/librespot librespot-0.8.0.ebuild \
-		https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
+	if in_any_set media-sound/eta-tui; then   # from the ETA source, in tools/eta-tui
+		e=$(basename "$OVERLAY"/media-sound/eta-tui/eta-tui-*.ebuild); v=${e#eta-tui-}; v=${v%.ebuild}
+		cargo_template media-sound/eta-tui "$e" \
+			"https://github.com/etaaudio/ETA/archive/refs/tags/v$v.tar.gz" "ETA-$v/tools/eta-tui"
+	fi
 fi
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)

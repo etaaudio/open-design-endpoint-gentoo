@@ -3,13 +3,9 @@
 The argv here is fixed: the page can only pick a monitor, never change what runs.
 Nothing runs on the Pi's own screen.
 """
-import shutil
-
 # id -> label, language, what it shows, argv. "net": reads network traffic, so the
 # binary carries capabilities and only the rpi-netmon group (the panel's user) may run it.
 MONITORS = {
-    "btop": {"label": "btop", "lang": "C++", "argv": ["btop", "--utf-force"],
-             "shows": "CPU per core, memory, network, disks and processes, with graphs"},
     "htop": {"label": "htop", "lang": "C", "argv": ["htop"],
              "shows": "processes with the service each belongs to (the CGROUP column), CPU and memory; F5 for a tree"},
     "bottom": {"label": "bottom", "lang": "Rust", "argv": ["btm"],
@@ -37,8 +33,3 @@ highlight_base_name=1
 tree_view=0
 color_scheme=0
 """
-
-
-def installed(which=shutil.which) -> dict:
-    """id -> label, for the monitors whose program is installed."""
-    return {k: m["label"] for k, m in MONITORS.items() if which(m["argv"][0])}
