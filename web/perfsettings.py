@@ -170,14 +170,14 @@ def apply_governor(gov: str) -> list[str]:
 
 
 def apply_irqs(core: str) -> list[str]:
-    """Network (eth0) and USB (xhci) interrupts onto one core. Some can't move: the
+    """Network (end0, eth0) and USB (xhci) interrupts onto one core. Some can't move: the
     Pi 4's USB sits behind the PCIe bridge; those are reported, not fatal."""
     errors = []
     if not core:
         return errors
     for line in _read(PROC / "interrupts").splitlines():
         m = re.match(r"^\s*(\d+):", line)
-        if m and re.search(r"eth0|xhci|bcmgenet", line):
+        if m and re.search(r"\b(eth|end)\d|xhci|bcmgenet", line):
             try:
                 (PROC / "irq" / m.group(1) / "smp_affinity_list").write_text(core)
             except OSError:
