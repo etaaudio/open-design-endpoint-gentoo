@@ -15,6 +15,19 @@ def _cores(cores) -> str:
     return f"core {c[0]}" if len(c) == 1 else "cores " + " and ".join(str(x) for x in c)
 
 
+def own_core(eta: dict, reserved_now: str) -> bool:
+    """Whether ETA polls on a core of its own now (busy mode), as far as the settings tell."""
+    return eta.get("mode") != "sleep" and not str(eta.get("interface") or "").startswith("wlan") \
+        and int(eta.get("poll_cpu") or POLL) in cpus((reserved_now or "").strip())
+
+
+def auto_governor(eta: dict, reserved_now: str) -> str:
+    """What the CPU governor's "Automatic" means: full speed while ETA has a core of its own.
+    On demand asks how busy the cores are about 490 times a second, with an interrupt each time:
+    on a Pi 4 those were all that still reached ETA's core (156 in 4 minutes; none at full speed)."""
+    return "performance" if own_core(eta, reserved_now) else "ondemand"
+
+
 def problem(perf: dict, eta: dict, reserved_now: str = None, names: dict = None) -> str:
     """Why these settings can't work together, or ''. perf: performance.json's settings, eta:
     the ETA page's; reserved_now: the cores this running kernel keeps free (None: not known)."""
@@ -27,7 +40,7 @@ def problem(perf: dict, eta: dict, reserved_now: str = None, names: dict = None)
     if busy and poll not in reserved:
         return (f"ETA's timing mode is Busy, which needs core {poll} to itself. Reserve core {poll} under "
                 f"Performance: Reserved cores, or choose Auto or Sleep as ETA's timing mode first.")
-    if busy and reserved_now is not None and poll not in cpus(reserved_now):
+    if busy and reserved_now is not None and poll not in cpus(reserved_now.strip()):
         return (f"Core {poll} is reserved from the next restart on. Restart the Pi first, then choose Busy "
                 f"(or choose Auto: ETA then switches to busy mode by itself after the restart).")
     if wifi or eta.get("mode") == "sleep" or poll not in reserved:

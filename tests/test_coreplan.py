@@ -1,6 +1,9 @@
 """Core settings that would starve something are refused (web/coreplan.py).
     python -m unittest discover -s tests"""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import test_addons  # noqa: F401  (web/ on the path, fcntl stubbed on Windows)
 import coreplan
@@ -39,6 +42,34 @@ class CorePlan(unittest.TestCase):
             self.no("network interrupts there", perf(isolated="3"), {"mode": mode, "irq_cpu": "3"}, "3")
             self.no("interrupts there", perf(isolated="3", irq_core="3"), {"mode": mode}, "3")
             self.no("AirPlay and Roon would stop", perf(isolated="3", affinity={"airplay": "2-3", "roon": "3"}), {"mode": mode}, "3")
+
+    def test_automatic_governor(self):
+        auto = coreplan.auto_governor
+        self.assertEqual(auto({"mode": ""}, "2-3"), "performance")
+        self.assertEqual(auto({"mode": "busy", "poll_cpu": "2"}, "2-3\n"), "performance")
+        self.assertEqual(auto({"mode": ""}, "\n"), "ondemand")            # nothing reserved
+        self.assertEqual(auto({"mode": "auto", "poll_cpu": "1"}, "3"), "ondemand")   # another core is
+        self.assertEqual(auto({"mode": "sleep"}, "3"), "ondemand")
+        self.assertEqual(auto({"interface": "wlan0"}, "3"), "ondemand")
+
+    def test_governor_applied(self):
+        """A choice wins over automatic, and automatic writes what it is told to every core."""
+        with tempfile.TemporaryDirectory() as d:
+            old, files = (perfsettings.SYS, perfsettings.SETTINGS), []
+            for i in range(4):
+                f = Path(d, f"devices/system/cpu/cpu{i}/cpufreq/scaling_governor")
+                f.parent.mkdir(parents=True)
+                f.write_text("ondemand")
+                files.append(f)
+            perfsettings.SYS, perfsettings.SETTINGS = Path(d), Path(d, "performance.json")
+            try:
+                perfsettings.apply_all([], "performance")
+                self.assertEqual({f.read_text() for f in files}, {"performance"})
+                perfsettings.SETTINGS.write_text(json.dumps({"governor": "powersave"}))
+                perfsettings.apply_all([], "performance")
+                self.assertEqual({f.read_text() for f in files}, {"powersave"})
+            finally:
+                perfsettings.SYS, perfsettings.SETTINGS = old
 
     def test_every_combination_answers(self):
         """No combination the pages offer raises, and no accepted one shares ETA's busy core."""

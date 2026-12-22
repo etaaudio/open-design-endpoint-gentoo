@@ -506,7 +506,7 @@ function perfFields(p) {
   fields.replaceChildren(
     el("h3", { className: "group", textContent: "CPU" }),
     sel("governor", "CPU governor", p.governors,
-      "How the clock speed follows the load. Performance avoids speed changes while playing; it runs warmer."),
+      "How the clock speed follows the load. Automatic runs at full speed while ETA has a reserved core, so nothing interrupts it there, and on demand otherwise. Full speed runs a little warmer."),
     sel("irq_core", "Network and USB interrupts", [["", "Kernel default (core 0)"], ...[0, 1, 2, 3].map((c) => [String(c), `Core ${c}`])],
       "The core that handles Ethernet and USB interrupts. On a Pi 4 or 5 the USB ones can't move (behind PCIe); Ethernet's can."),
     el("h3", { className: "group", textContent: "Cores" }),

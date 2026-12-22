@@ -2,7 +2,7 @@
 
 Settings (kept in /etc/rpi-audio/performance.json, applied by svcctl as root):
 
-  governor      CPU frequency governor, applied now and at every boot
+  governor      CPU frequency governor, applied now and at every boot; "" = automatic (coreplan.py)
   cores         cores in use (core parking): maxcpus= on the kernel command line
   isolated      cores reserved for audio: isolcpus= nohz_full= rcu_nocbs=
   irq_core      the core that takes the network's and USB's interrupts
@@ -36,7 +36,7 @@ NCORES = 4   # Raspberry Pi 4 and 5
 # ETA's receiver pins its own polling thread (poll_cpu in its config): never touch it
 SELF_PINNED = {"eta"}
 CMDLINE_KEYS = ("maxcpus", "isolcpus", "nohz_full", "rcu_nocbs")
-GOVERNORS = [["", "Kernel default"], ["performance", "Performance: full speed always"],
+GOVERNORS = [["", "Automatic: full speed while ETA has its own core"], ["performance", "Performance: full speed always"],
              ["ondemand", "On demand: speeds up under load"], ["schedutil", "Scheduler-guided"],
              ["powersave", "Power save: lowest speed"]]
 CORE_SETS = ["", "0", "1", "2", "3", "0-1", "2-3", "1-3", "0-2"]
@@ -200,9 +200,9 @@ def apply_affinity(services, spec: str) -> int:
     return done
 
 
-def apply_all(endpoints: list) -> list[str]:
+def apply_all(endpoints: list, auto_governor: str = "") -> list[str]:
     s = read_settings()
-    errors = apply_governor(s["governor"]) + apply_irqs(s["irq_core"])
+    errors = apply_governor(s["governor"] or auto_governor) + apply_irqs(s["irq_core"])
     for e in endpoints:
         if e["id"] in SELF_PINNED:
             continue
