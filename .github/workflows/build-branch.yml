@@ -68,11 +68,9 @@ jobs:
             -in "$U-update.json" -sigfile "$U-update.json.sig"
           python3 - "$U-update.json" <<'EOF'
           import json, sys
-          k = json.load(open(sys.argv[1]))["kernels"]
+          k = json.load(open(sys.argv[1])).get("kernels", {})
           print("kernels in the manifest:", ", ".join(k))
-          assert "standard" in k and "lowlatency" in k, k
-          if "bore" not in k:
-              print("::warning::no bore kernel: BORE's patch did not build (see the build log)")
+          assert not k or "standard" in k, k   # none: the standard kernel only
           EOF
           img=$([ "$BOARD" = rpi5 ] && echo kernel_2712.img || echo kernel8.img)
           for t in out/ode-$BOARD-kernel-*.tar; do

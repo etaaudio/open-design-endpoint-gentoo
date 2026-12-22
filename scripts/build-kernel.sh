@@ -42,9 +42,14 @@ KFRAG='
 -d HZ_100 -d HZ_250 -d HZ_300 -e HZ_1000 --set-val HZ 1000
 --set-str LOCALVERSION '"$KLOCAL"' -d LOCALVERSION_AUTO
 -d ARM64_16K_PAGES -d ARM64_64K_PAGES -e ARM64_4K_PAGES
+-d HZ_PERIODIC -d NO_HZ_IDLE -e NO_HZ_FULL -e RCU_NOCB_CPU
 '
+# (the last line: cores reserved with isolcpus= nohz_full= rcu_nocbs= get no timer ticks at all)
+# USB DACs with feedback: 4 ms of sound and feedback per interrupt (snd_usb_audio.bundle_ms)
+USB_PATCH=/root/kernel.d/usb-bundle.patch
+usb_patch() { grep -q bundle_ms "$1/sound/usb/card.c" || patch -d "$1" -p1 --forward --batch < "$USB_PATCH"; }
 KCFLAGS="-mcpu=$MCPU"
-KEY=$(printf '%s\n%s\n%s\n' "${KSRC##*/}" "$KFRAG" "$KCFLAGS" | sha256sum | cut -c1-16)
+KEY=$({ printf '%s\n%s\n%s\n' "${KSRC##*/}" "$KFRAG" "$KCFLAGS"; cat "$USB_PATCH"; } | sha256sum | cut -c1-16)
 KCACHE=/var/cache/binpkgs/kernel/ode-rt-$BOARD-$KEY.tar
 echo "  ${KSRC##*/}, key $KEY"
 
@@ -71,12 +76,13 @@ if [ -f "$KCACHE" ]; then
 else
 	mkdir -p /usr/share/rpi-audio
 	cd "$KSRC"
+	usb_patch "$KSRC" || { echo "usb-bundle.patch no longer applies to ${KSRC##*/}" >&2; exit 1; }
 	make -s mrproper
 	make -s "$DEFCONFIG"
 	# shellcheck disable=SC2086
 	./scripts/config $KFRAG
 	make -s olddefconfig
-	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y CONFIG_ARM64_4K_PAGES=y; do
+	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y; do
 		grep -qx "$want" .config || { echo "kernel config lacks $want" >&2; exit 1; }
 	done
 	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs
@@ -104,5 +110,5 @@ fi
 KREL=$(cat /usr/share/rpi-audio/kernel.release)
 grep -qx CONFIG_PREEMPT_RT=y "/boot/config-$KREL" || { echo "kernel $KREL is not PREEMPT_RT" >&2; exit 1; }
 depmod "$KREL"
-echo "  kernel $KREL: PREEMPT_RT, HZ=1000, $KCFLAGS"
+echo "  kernel $KREL: PREEMPT_RT, HZ=1000, NO_HZ_FULL, $KCFLAGS"
 kernel_parts
