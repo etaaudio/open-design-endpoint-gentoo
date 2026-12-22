@@ -104,6 +104,8 @@ esac
 # CRC and crypto code; MCPU_EXT: -mcpu feature suffix). Only the Pi 5's BCM2712 has the
 # ARMv8 crypto extension. The Pi 3's Cortex-A53 (r0p4) has errata 835769 and 843419:
 # compiler and linker work around them in everything built for it (CPU_CONF).
+# (Rust: a target feature; its LLVM no longer has the old -aarch64-fix... option. rustc warns
+# that it doesn't know the feature, but the workaround is in the machine code.)
 MCPU_EXT=""; CPU_CONF=""
 case $BOARD in
 rpi3) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
@@ -111,7 +113,7 @@ rpi3) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 th
 CFLAGS="${COMMON_FLAGS}"
 CXXFLAGS="${COMMON_FLAGS}"
 LDFLAGS="${LDFLAGS} -Wl,--fix-cortex-a53-843419"
-RUSTFLAGS="${RUSTFLAGS} -C llvm-args=-aarch64-fix-cortex-a53-835769 -C link-arg=-Wl,--fix-cortex-a53-843419"' ;;
+RUSTFLAGS="${RUSTFLAGS} -C target-feature=+fix-cortex-a53-835769 -C link-arg=-Wl,--fix-cortex-a53-843419"' ;;
 rpi4) CPU_FLAGS="edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
       ;;
 rpi5) CPU_FLAGS="aes asimddp asimdhp sha1 sha2 edsp neon thumb vfp vfpv3 vfpv4 vfp-d32 crc32 v4 v5 v6 v7 v8 thumb2"
