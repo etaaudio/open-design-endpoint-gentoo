@@ -26,7 +26,7 @@ def problem(perf: dict, eta: dict, reserved_now: str = None, names: dict = None)
         return "ETA's Busy timing mode doesn't work over Wi-Fi: choose Ethernet, or Auto or Sleep as the timing mode."
     if busy and poll not in reserved:
         return (f"ETA's timing mode is Busy, which needs core {poll} to itself. Reserve core {poll} under "
-                f"Performance → Reserved cores, or choose Auto or Sleep as ETA's timing mode first.")
+                f"Performance: Reserved cores, or choose Auto or Sleep as ETA's timing mode first.")
     if busy and reserved_now is not None and poll not in cpus(reserved_now):
         return (f"Core {poll} is reserved from the next restart on. Restart the Pi first, then choose Busy "
                 f"(or choose Auto: ETA then switches to busy mode by itself after the restart).")
@@ -36,7 +36,7 @@ def problem(perf: dict, eta: dict, reserved_now: str = None, names: dict = None)
         return (f"Core {poll} is ETA's polling core: network interrupts there would never be handled. "
                 f"Choose another network interrupts core on ETA's page.")
     if irq not in in_use:
-        return (f"ETA's network interrupts core is core {irq}, which is switched off (Performance → Cores in use). "
+        return (f"ETA's network interrupts core is core {irq}, which is switched off (Performance: Cores in use). "
                 f"Choose a core that is in use.")
     if perf["irq_core"] and int(perf["irq_core"]) == poll:
         return (f"Core {poll} is ETA's polling core: interrupts there would never be handled. Choose another "
