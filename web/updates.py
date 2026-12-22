@@ -429,8 +429,8 @@ def _install_kernel(name: str):
         slot_dir = system / new
         shutil.rmtree(slot_dir, ignore_errors=True)
         slot_dir.mkdir()
-        need = src.stat().st_size + (kstage / "modules.sqfs").stat().st_size \
-            if (kstage / "modules.sqfs").exists() else src.stat().st_size
+        # everything _put_kernel lays there: its modules and its boot files
+        need = src.stat().st_size + sum(x.stat().st_size for x in kstage.rglob("*") if x.is_file())
         free = shutil.disk_usage(system).free
         if free < need + (16 << 20):
             raise UpdateError(f"not enough room on the card's system partition "
