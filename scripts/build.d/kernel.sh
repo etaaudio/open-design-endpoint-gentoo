@@ -5,8 +5,8 @@
 # kernel, for going back. Listed, with checksums, in the signed update manifest under
 # "kernels". Built in scripts/kernel.d/kernel.sh. docs/MODULES.md
 #
-#   KERNEL_CHOICES   kernels to build besides the standard one, "bore lowlatency", or empty
-#                    for the standard kernel only (default: lowlatency; bore comes later)
+#   KERNEL_CHOICES   kernels to build besides the standard one, "bore clto lowlatency", or empty
+#                    for the standard kernel only (default: lowlatency; bore and clto are being tried)
 KERNEL_CHOICES=${KERNEL_CHOICES-lowlatency}
 CHROOT_ENV+=("KERNEL_CHOICES=$KERNEL_CHOICES")
 SQFS_EXCLUDE+=('usr/lib/modules/*-ode-rt-*')   # the choices' modules: in their own packages
