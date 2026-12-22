@@ -18,4 +18,12 @@ go 3 0; is "core 3's threads raised" "$log" "-f -p 81 49;-f -p 81 50;"; is "mode
 go 1-3 0 "poll_cpu = 1"; is "the chosen polling core's" "$log" "-f -p 81 21;"
 go 3 1; is "can't raise: sleep mode" "$mode" sleep
 go "" 0; is "nothing reserved: nothing raised" "$log$mode" auto
+# the identity: from the Pi's serial, the same after the state is lost, kept when there is one
+id() { od -An -tx1 "$T/var/lib/eta-rx/device_id" 2>/dev/null | tr -d ' \n'; }
+mkdir -p "$T/proc/device-tree"; printf '10000000abcdef12\0' > "$T/proc/device-tree/serial-number"
+rm -rf "$T/var"; go "" 0; a=$(id); is "identity: 16 bytes" "${#a}" 32
+rm -rf "$T/var"; go "" 0; is "identity: the same after a new card" "$(id)" "$a"
+printf '10000000abcdef13\0' > "$T/proc/device-tree/serial-number"; go "" 0; is "identity: kept once there" "$(id)" "$a"
+rm -rf "$T/var"; go "" 0; is "identity: another Pi, another one" "$([ "$(id)" != "$a" ]; echo $?)" 0
+printf '0000000000000000\0' > "$T/proc/device-tree/serial-number"; rm -rf "$T/var"; go "" 0; is "identity: no serial, ETA makes its own" "$(id)" ""
 exit $fail

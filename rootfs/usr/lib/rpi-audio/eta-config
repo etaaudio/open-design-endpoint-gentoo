@@ -29,6 +29,21 @@ if [ ! -e "$CONF" ] || grep -qxF "$AUTO" "$CONF"; then
 fi
 [ -e "$CONF" ] || { echo "eta-config: could not write $CONF" >&2; exit 1; }
 
+# Senders know this receiver by its DEVICE_ID (16 bytes in $STATE/device_id) and ignore it when
+# that changes. So it comes from the Pi's serial number: a card written again is the same
+# receiver. An ID that is there already stays. And ETA must be able to read its own files.
+mkdir -p "$STATE"
+if [ "$(wc -c < "$STATE/device_id" 2>/dev/null || echo 0)" -ne 16 ]; then
+	python3 -c 'import hashlib, os, sys
+serial = open(sys.argv[1], "rb").read().strip(b"\0\n ")
+if len(serial) < 8 or not serial.strip(b"0"): sys.exit(1)
+tmp = sys.argv[2] + ".new"
+with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+    f.write(hashlib.sha256(b"ODE ETA receiver " + serial).digest()[:16])
+os.replace(tmp, sys.argv[2])' "${ETA_PROCFS:-/proc}/device-tree/serial-number" "$STATE/device_id" 2>/dev/null || true
+fi
+${ETA_CHOWN:-chown} -hR eta:audio "$STATE" 2>/dev/null || true
+
 # set_key <key> <value>: replace the key's live line, else its commented example, else append
 set_key() {
 	awk -v k="$1" -v line="$1 = $2" '
