@@ -1,0 +1,19 @@
+# ODE add-ons: every audio player but ETA, installed from the control panel
+# (docs/ADDONS.md). One module per line; the id is the endpoint's id in web/endpoints.json.
+#
+# The packages of an add-on come from the Portage set config/portage/sets/ode-addon-<id>
+# (stage 1 compiles them: scripts/packages.d/addon-sets.sh). A line may still name atoms
+# after the id, used only while that set doesn't exist.
+#
+# Extra steps for one add-on, if needed: addons/<id>/rootfs/ (files copied in before
+# emerge) and addons/<id>/post-install.sh (run in the add-on's build root after emerge).
+#
+# id
+airplay
+roon
+lyrion
+music-assistant
+spotify
+hqplayer
+tune
+upnp

@@ -14,11 +14,12 @@
                                     (in the background; progress in /run/ode-update)
     svcctl update-finish            at boot: settle a pending update (ode-update-commit)
     svcctl update-tryboot           end of shutdown: restart into the new slot once
+    svcctl help                     these, and the commands web/features/ add
 
 The system runs from RAM; after every change this asks rpi-persist to save the
 settings to the ODE_DATA partition (in the background, so the page doesn't wait).
 
-Only acts on the OpenRC services endpoints.json lists for that endpoint; the web
+Only acts on the services endpoints.json lists for that endpoint; the web
 server can name an endpoint, never a service or a command. The first service is
 the endpoint itself, the rest are helpers it needs (nqptp, mpd). Settings are
 checked against the endpoint's schema before they are written to
@@ -32,14 +33,15 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import audiosettings  # noqa: E402  (root-owned, next to this file)
+import host  # noqa: E402  (root-owned, next to this file: this system's services and network)
+import audiosettings  # noqa: E402
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
 import tlscerts  # noqa: E402
 import updates  # noqa: E402
+import features  # noqa: E402  (web/features/: optional parts, one file each)
 
 ENDPOINTS = "/usr/share/rpi-audio-web/endpoints.json"
-RUNLEVEL = "default"
 ACTIONS = ("enable", "disable", "restart", "set")
 PERSIST = "/usr/sbin/rpi-persist"
 BANNERS = "/usr/share/rpi-audio/make-banners.sh"   # /etc/issue and /etc/motd name the host
@@ -89,33 +91,27 @@ def network_apply(parts):
     time.sleep(2)
     settings = netsettings.read_settings()
     if "hostname" in parts:
-        run("hostname", settings["hostname"])
+        host.apply_hostname(settings["hostname"])
         if os.path.exists(BANNERS):
             run(BANNERS)
-        if is_started("avahi-daemon"):   # announce the new .local name
-            run("rc-service", "avahi-daemon", "restart")
+        if host.started("avahi-daemon"):   # announce the new .local name
+            host.restart("avahi-daemon")
         try:   # the panel's certificate names the host: issue it again (the panel picks it up)
             if tlscerts.ensure(settings["hostname"]):
                 persist()
         except RuntimeError:
             pass
-    if "wifi" in parts:
-        if settings["wifi"]:
-            run("rc-update", "add", "rpi-wifi", RUNLEVEL)
-            run("rc-service", "rpi-wifi", "restart")
-        else:
-            run("rc-service", "rpi-wifi", "stop")
-            run("rc-update", "del", "rpi-wifi", RUNLEVEL)
-    if "ethernet" in parts or "wifi" in parts:
-        run("rc-service", "dhcpcd", "restart")
+    host.apply_network(parts, settings)
 
 
 def edit_cmdline(clean):
-    """Replace only our core keys in /boot/cmdline.txt (BOOT is mounted just for this)."""
+    """Replace only our core keys in cmdline.txt (the boot partition is mounted just for this,
+    unless it already is)."""
     path = perfsettings.CMDLINE
+    boot = "/" + host.BOOT
     mounted_here = False
-    if perfsettings.ROOT == Path("/") and not os.path.ismount("/boot"):
-        if run("mount", "/boot"):
+    if perfsettings.ROOT == Path("/") and not os.path.ismount(boot):
+        if run("mount", boot):
             raise OSError("can't mount the boot partition")
         mounted_here = True
     try:
@@ -123,7 +119,7 @@ def edit_cmdline(clean):
         old = path.read_text(encoding="utf-8")
         new = perfsettings.new_cmdline(old, clean)
         if new.split() != old.split():
-            if not old.split() or "ode.system=" not in old and perfsettings.ROOT == Path("/"):
+            if not old.split() or host.CMDLINE_MARK not in old and perfsettings.ROOT == Path("/"):
                 raise OSError("cmdline.txt doesn't look like this image's; left alone")
             (path.parent / "cmdline.txt.bak").write_text(old, encoding="utf-8")
             tmp = path.with_name("cmdline.txt.tmp")
@@ -132,13 +128,13 @@ def edit_cmdline(clean):
             getattr(os, "sync", lambda: None)()   # vfat: on the card before we answer
     finally:
         if mounted_here:
-            run("umount", "/boot")
+            run("umount", boot)
 
 
 def drop_screen_services():
     """Nothing runs on the Pi's own screen any more: take out what older versions put in
     the runlevel (rpi-screen-monitor, rpi-screen.<monitor>), kept in the saved settings."""
-    rl = f"/etc/runlevels/{RUNLEVEL}"
+    rl = "/etc/runlevels/default"
     try:
         names = [n for n in os.listdir(rl) if n == "rpi-screen-monitor" or n.startswith("rpi-screen.")]
     except OSError:
@@ -182,16 +178,20 @@ def pin(endpoint):
     perfsettings.apply_affinity(endpoint["services"], spec)
 
 
-def is_started(svc):
-    return subprocess.run(["rc-service", svc, "status"], capture_output=True).returncode == 0
-
-
 def main():
     with open(ENDPOINTS, encoding="utf-8") as f:
         endpoints = {e["id"]: e for e in json.load(f)}
     if sys.argv[1:] == ["save"]:
         persist()
         return
+    extra = features.commands()            # a feature's own commands (web/features/)
+    if sys.argv[1:] == ["help"]:
+        print(__doc__.split("\n\n")[1])
+        for name, (_, text) in sorted(extra.items()):
+            print(f"    svcctl {name:<24}{text}")
+        return
+    if sys.argv[1:2] and sys.argv[1] in extra:
+        return extra[sys.argv[1]][0](sys.argv[2:], persist)
     if sys.argv[1:] == ["network"]:
         return network()
     if sys.argv[1:] == ["performance"]:
@@ -244,18 +244,18 @@ def main():
     rc = 0
     if action == "enable":
         for svc in services:                 # on at boot
-            rc |= run("rc-update", "add", svc, RUNLEVEL)
+            rc |= host.enable(svc)
         for svc in reversed(services):       # helpers first, then the endpoint
             prepare(svc)
-            rc |= run("rc-service", svc, "start")
+            rc |= host.start(svc)
         if rc:                               # didn't start: don't leave it on at boot
             for svc in services:
-                run("rc-service", svc, "stop")
-                run("rc-update", "del", svc, RUNLEVEL)
+                host.stop(svc)
+                host.disable(svc)
     elif action == "disable":
         for svc in services:                 # endpoint first, then its helpers
-            run("rc-service", svc, "stop")
-            rc |= run("rc-update", "del", svc, RUNLEVEL)
+            host.stop(svc)
+            rc |= host.disable(svc)
     elif action == "set":
         try:
             data = json.loads(sys.stdin.read(8192) or "{}")
@@ -265,12 +265,12 @@ def main():
         except (ValueError, audiosettings.SettingsError) as e:
             sys.exit(str(e))
         audiosettings.write(endpoint, clean)
-        if is_started(services[0]):          # apply now if it's running
+        if host.started(services[0]):          # apply now if it's running
             prepare(services[0])
-            rc |= run("rc-service", services[0], "restart")
+            rc |= host.restart(services[0])
     else:
         prepare(services[0])
-        rc |= run("rc-service", services[0], "restart")
+        rc |= host.restart(services[0])
     if action in ("enable", "restart", "set") and not rc:
         pin(endpoint)
     if action != "restart":

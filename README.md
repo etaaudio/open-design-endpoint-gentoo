@@ -9,7 +9,7 @@ The ODE OS turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on
 **What it plays:**
 
 - **ETA**: on and ready from the first boot. It finds your DAC by itself.
-- **AirPlay 2**: play from an iPhone, iPad or Mac. Switch it on in the control panel.
+- **Every other player is one click away**: AirPlay 2, Roon, Lyrion (Squeezebox), Music Assistant, Spotify Connect, HQPlayer (NAA), Tune and UPnP/DLNA. Click *Install* next to it in the control panel's side menu. ODE stays small and quiet with only what you use.
 
 ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
 
@@ -33,7 +33,7 @@ ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/pr
 3. **Plug it in:** SD card into the Pi, Ethernet to your router, your DAC into a USB port, then the power. The first start can take a minute or two.
 4. **Open the control panel:** on a phone or computer on the same network, go to **http://ode.local/** and log in with the password **`audio`**. The panel asks you to choose a new one.
 
-That's it. ETA is ready to play; switch on AirPlay if you want it, and the Pi appears in your Apple devices' AirPlay list.
+That's it. ETA is ready to play. For anything else, click *Install* next to it in the side menu: AirPlay, for example, and the Pi appears in your Apple devices' AirPlay list.
 
 > **`ode.local` doesn't open?** Some Android phones and older Windows PCs can't find `.local` names. Look the Pi up in your router's list of devices and open `http://` followed by its address (for example `http://192.168.1.40/`).
 
@@ -47,6 +47,21 @@ Each player has its own tab with an on/off switch and its settings. Changes are 
 | **ETA**: name, DAC, network port and buffer. "Automatic" is right for most people. | **Performance**: live CPU, temperature and memory, and what each player uses. |
 | ![On a phone](docs/screenshots/phone.png) | |
 | It works on a phone too. | |
+
+### Add-on players
+
+Each one installs from the side menu, signed and checksummed like ODE's updates, and stays on the card across restarts and updates. *Remove* takes it off again.
+
+| | |
+|---|---|
+| ![AirPlay](docs/screenshots/apps/airplay.png) | ![Roon](docs/screenshots/apps/roon.png) |
+| **AirPlay 2**: speaker name and output. | **Roon**: a Roon Bridge; everything else is set in the Roon app. |
+| ![Lyrion](docs/screenshots/apps/lyrion.png) | ![Music Assistant](docs/screenshots/apps/music-assistant.png) |
+| **Lyrion**: a Squeezebox player, with sample-rate limit, native DSD and DAC release. | **Music Assistant**: a Sendspin player, with volume control and a delay to line rooms up. |
+| ![Spotify](docs/screenshots/apps/spotify.png) | ![HQPlayer](docs/screenshots/apps/hqplayer.png) |
+| **Spotify Connect**: quality, fixed or software volume, normalisation. | **HQPlayer**: a Network Audio Adapter; pick it as the backend in HQPlayer. |
+| ![Tune](docs/screenshots/apps/tune.png) | ![UPnP](docs/screenshots/apps/upnp.png) |
+| **Tune**: a bridge for the Tune music server, with native DSD. | **UPnP/DLNA**: a renderer, with OpenHome for Linn Kazoo, BubbleUPnP and Lumin. |
 
 ## Good to know
 
@@ -65,3 +80,9 @@ Each player has its own tab with an on/off switch and its settings. Changes are 
 ## For advanced users
 
 ODE is built on Gentoo Linux with a real-time kernel, and every package is compiled for the Pi's own CPU. Logging in over SSH, building the image yourself, how it runs from RAM, every setting and the project layout are in the **[detailed guide](docs/GUIDE.md)**.
+
+## Licence
+
+The [MIT licence](LICENSE) covers this repository's own code: the build scripts, the control panel and the ebuilds. The packages in the image keep their own licences, and so do the add-ons (Roon Bridge and HQPlayer NAA are their makers' closed-source programs) and `web/vendor/` (xterm.js, MIT).
+
+Raspberry Pi is a trademark of Raspberry Pi Ltd. Gentoo is a trademark of the Gentoo Foundation, Inc. ODE is not made or endorsed by either.

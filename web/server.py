@@ -33,6 +33,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import host  # noqa: E402  (services and network of the system this runs on)
 import audiosettings  # noqa: E402  (installed next to this file)
 import netsettings  # noqa: E402
 import perfsettings  # noqa: E402
@@ -40,6 +41,8 @@ import webterm  # noqa: E402
 import monitors  # noqa: E402
 import tlscerts  # noqa: E402
 import updates  # noqa: E402
+import features  # noqa: E402  (web/features/: optional parts, one file each)
+features.server = sys.modules[__name__]
 
 SHARE = Path(os.environ.get("AUDIO_WEB_SHARE", "/usr/share/rpi-audio-web"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rpi-audio-web"))
@@ -48,10 +51,6 @@ DEFAULT_MARKER = STATE / "password-is-default"
 THEME_FILE = STATE / "theme"
 THEMES = ("wireframe", "ode", "walnut", "studio")   # app.css; the first is the default
 SERVICE_USER = os.environ.get("AUDIO_WEB_USER", "rpi-audio-web")
-INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
-RUNLEVEL_DIR = Path(os.environ.get("AUDIO_WEB_RUNLEVEL", "/etc/runlevels/default"))
-RC_STATE = Path(os.environ.get("AUDIO_WEB_RCSTATE", "/run/openrc"))
-RC_SERVICE = os.environ.get("AUDIO_WEB_RCSERVICE", "rc-service").split()
 SVCCTL = os.environ.get("AUDIO_WEB_SUDO", "sudo -n").split() + [
     os.environ.get("AUDIO_WEB_SVCCTL", "/usr/lib/rpi-audio-web/svcctl")]
 
@@ -75,9 +74,6 @@ ENDPOINT_ID = re.compile(r"^/api/endpoints/([a-z0-9-]+)$")
 SETTINGS_PATH = re.compile(r"^/api/endpoints/([a-z0-9-]+)/settings$")
 
 
-INITD = Path(os.environ.get("AUDIO_WEB_INITD", "/etc/init.d"))
-
-
 def load_endpoints():
     """Every endpoint ODE knows. The panel lists them all; the ones this Pi doesn't have
     are shown as not installed, with an install prompt."""
@@ -85,8 +81,10 @@ def load_endpoints():
 
 
 def is_installed(e) -> bool:
-    """An endpoint is installed when all its services' init scripts are."""
-    return all((INITD / s).exists() for s in e["services"])
+    """An endpoint is installed when all its services are (and no feature
+    says otherwise)."""
+    return all(host.installed(s) for s in e["services"]) and \
+        all(check(e) for check in features.each("installed"))
 
 
 # ------------------------------------------------------------------ passwords
@@ -183,38 +181,14 @@ class Sessions:
 SESSIONS = Sessions()
 
 
-# ------------------------------------------------------------------ OpenRC
-def service_state(svc: str) -> dict:
-    """OpenRC state of one service, read without privileges.
-
-    installed: /etc/init.d/<svc> exists; enabled: it is in the default runlevel;
-    state: from OpenRC's state dirs under /run/openrc, plus `rc-service status`
-    for started services, which exits 32 when supervise-daemon gave up (crashed).
-    """
-    if not (INITD / svc).exists():
-        return {"installed": False, "enabled": False, "state": "missing"}
-    enabled = (RUNLEVEL_DIR / svc).exists()
-    if (RC_STATE / "starting" / svc).exists():
-        state = "activating"
-    elif (RC_STATE / "stopping" / svc).exists():
-        state = "deactivating"
-    elif (RC_STATE / "started" / svc).exists():
-        status = subprocess.run([*RC_SERVICE, svc, "status"], capture_output=True, timeout=10)
-        state = "failed" if status.returncode == 32 else "active"
-    elif (RC_STATE / "failed" / svc).exists():
-        state = "failed"
-    else:
-        state = "inactive"
-    return {"installed": True, "enabled": enabled, "state": state}
-
-
+# ------------------------------------------------------------------ endpoints
 def endpoint_view(endpoints, with_settings=()):
     """State of every endpoint. Settings are read only for the ids in with_settings:
     the page asks for an endpoint's settings when its tab is opened or it's switched on."""
     view = []
     # ETA always on top (built into every image), then installed, then the rest
     for e in sorted(endpoints, key=lambda e: (e["id"] != "eta", not is_installed(e))):
-        state = service_state(e["services"][0]) if is_installed(e) else \
+        state = host.service_state(e["services"][0]) if is_installed(e) else \
             {"installed": False, "enabled": False, "state": "missing"}
         item = {
             "id": e["id"],
@@ -228,6 +202,7 @@ def endpoint_view(endpoints, with_settings=()):
         if e["id"] in with_settings and state["installed"]:
             values = audiosettings.read_values(e)
             item["settings"] = [{**s, "value": values.get(s["key"], "")} for s in e.get("settings", [])]
+        features.call("endpoint_view", e, item)
         view.append(item)
     return view
 
@@ -417,6 +392,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.gate():
             return
         path = self.path.split("?", 1)[0]
+        if path in ("/features.js", "/features.css"):   # every feature's, together
+            ext = path.rsplit(".", 1)[1]
+            return self.send(HTTPStatus.OK, features.bundle(ext),
+                             "text/javascript; charset=utf-8" if ext == "js" else "text/css; charset=utf-8")
         if path in STATIC:
             name, ctype = STATIC[path]
             # before login only the login page is served; the terminal's files come after
@@ -450,7 +429,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             try:
                 return self.send(HTTPStatus.OK, {"endpoints": endpoint_view(self.endpoints)})
             except (OSError, subprocess.SubprocessError) as e:
-                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"service query failed: {e}")
         m = ENDPOINT_ID.match(path)
         if m:
             if not self.authed():
@@ -460,7 +439,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             try:
                 return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, m.group(1)))
             except (OSError, subprocess.SubprocessError) as e:
-                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"OpenRC query failed: {e}")
+                return self.error(HTTPStatus.INTERNAL_SERVER_ERROR, f"service query failed: {e}")
         if path == "/api/network":
             if not self.authed():
                 return self.error(HTTPStatus.UNAUTHORIZED, "log in first")
@@ -477,6 +456,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/monitor":
                 return self.send(HTTPStatus.OK, perfsettings.monitor())
             return self.send(HTTPStatus.OK, performance_view(self.endpoints))
+        if self.feature_route("GET", path):
+            return
         self.error(HTTPStatus.NOT_FOUND, "not found")
 
     do_HEAD = do_GET
@@ -676,7 +657,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(HTTPStatus.OK, endpoint_view([e for e in self.endpoints if e["id"] == eid])[0])
             return self.send(HTTPStatus.OK, one_endpoint(self.endpoints, eid))   # on: with its settings
 
+        if self.feature_route("POST", path, data):
+            return
         self.error(HTTPStatus.NOT_FOUND, "not found")
+
+    def feature_route(self, method, path, data=None) -> bool:
+        """A route from web/features/; True when one answered."""
+        for pattern, fn in features.routes(method):
+            m = pattern.match(path)
+            if m:
+                if not self.authed():
+                    self.error(HTTPStatus.UNAUTHORIZED, "log in first")
+                else:
+                    fn(self, m, data)
+                return True
+        return False
 
 
 class DualStackServer(http.server.ThreadingHTTPServer):

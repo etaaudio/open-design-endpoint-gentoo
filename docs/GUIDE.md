@@ -4,7 +4,7 @@ The technical guide: how ODE is built, how it runs, and every setting. New to Li
 
 ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3, 4 and 5, built on Gentoo. This project builds its SD card image from scratch: a Gentoo arm64 stage3 (OpenRC profile), a real-time (PREEMPT_RT) kernel built from the Raspberry Pi source, the Pi firmware, and these network audio endpoints:
 
-**First release: ETA and AirPlay**, with btop and htop as system monitors. The other endpoints below are packaged and ready, and return by uncommenting their lines in `config/portage/sets/rpi4-audio`. The control panel lists every endpoint; the ones not on the image are shown as not installed, with an install prompt (installing add-ons from the panel comes in a later release).
+**The image ships with ETA only**, with btop and htop as system monitors. Every other endpoint below is an add-on: the control panel lists it under *Not installed* with an *Install* button in the side menu, which downloads its signed module for this version and board (docs/ADDONS.md). Their sets are `config/portage/sets/ode-addon-<id>`.
 
 | Tile | Package | OpenRC service | Source |
 |---|---|---|---|
@@ -178,3 +178,4 @@ boot/                       config.txt and cmdline.txt for the FAT partition (sl
 Notes:
 - `librespot` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
 - Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
+- Lean root, add-on package sets and per-board CPU tuning: [LEAN.md](LEAN.md).

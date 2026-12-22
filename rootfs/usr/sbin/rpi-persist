@@ -8,15 +8,20 @@
 # Settings are the files changed in RAM under SAVE_PATHS. They are written as one
 # tar file, only when its checksum differs from the last one saved, so the card
 # is mounted and written rarely: when you change something, and at shutdown.
+# With add-ons installed, ODE_DATA stays mounted read-only (their modules are mounted from
+# it); a save then remounts it read-write for a moment.
 set -euf   # -f: the exclude patterns below must reach tar unexpanded
 RAM=/mnt/rpi-ram
 DATA_LABEL=ODE_DATA
 SAVE_PATHS="etc var/lib var/roon var/cache/librespot home root"
-# changes that are not settings: leases, clock drift, seeds, logs, caches
+# changes that are not settings: leases, clock drift, seeds, logs, caches. Of dhcpcd only the
+# leases: its duid and secret say who this Pi is, and without them the router took it for a
+# new device, with a new address, after every restart
 EXCLUDES="--exclude=etc/mtab --exclude=etc/resolv.conf --exclude=etc/adjtime
-	--exclude=var/lib/dhcpcd --exclude=var/lib/chrony --exclude=var/lib/misc/random-seed
+	--exclude=var/lib/dhcpcd/*.lease* --exclude=var/lib/chrony --exclude=var/lib/misc/random-seed
 	--exclude=var/lib/portage --exclude=var/roon/*/Logs --exclude=var/roon/*/Cache
-	--exclude=root/.cache --exclude=home/*/.cache --exclude=*.pid"
+	--exclude=root/.cache --exclude=home/*/.cache --exclude=*.pid
+	--exclude=etc/ld.so.cache"
 
 log() { logger -t rpi-persist -- "$*" 2>/dev/null || true; echo "$*"; }
 
@@ -39,14 +44,20 @@ save() {
 	fi
 	dev=$(findfs "LABEL=$DATA_LABEL") || { log "no $DATA_LABEL partition: settings not saved"; return 1; }
 	mkdir -p "$RAM/data"
-	mount -t ext4 -o noatime "$dev" "$RAM/data"
-	trap 'umount "$RAM/data" 2>/dev/null || true' EXIT
+	if mountpoint -q "$RAM/data"; then   # kept mounted read-only for the add-ons
+		mount -o remount,rw "$RAM/data"
+		done_data() { mount -o remount,ro "$RAM/data"; }
+	else
+		mount -t ext4 -o noatime "$dev" "$RAM/data"
+		done_data() { umount "$RAM/data"; }
+	fi
+	trap 'done_data 2>/dev/null || true' EXIT
 	cp "$new" "$RAM/data/persist.tar.new"
 	sync "$RAM/data/persist.tar.new"
 	[ -f "$RAM/data/persist.tar" ] && mv -f "$RAM/data/persist.tar" "$RAM/data/persist.tar.old"
 	mv -f "$RAM/data/persist.tar.new" "$RAM/data/persist.tar"
 	sync
-	umount "$RAM/data"; trap - EXIT
+	done_data; trap - EXIT
 	echo "$sum" > "$RAM/persist.sha"
 	rm -f "$new"
 	log "settings saved to $DATA_LABEL"
@@ -64,6 +75,13 @@ grow() {
 	log "growing $dev to the end of $disk"
 	echo ", +" | sfdisk --no-reread --no-tell-kernel --force -N "$part" "$disk" >/dev/null
 	partx -u "$disk"
+	if mountpoint -q "$RAM/data"; then   # in use by add-ons: grow it online, no fsck
+		exec 9> "$RAM/persist.lock"; flock 9
+		mount -o remount,rw "$RAM/data"
+		resize2fs "$dev" >/dev/null || true
+		mount -o remount,ro "$RAM/data"
+		return 0
+	fi
 	e2fsck -fy "$dev" >/dev/null || [ $? -le 2 ]
 	resize2fs "$dev" >/dev/null
 }

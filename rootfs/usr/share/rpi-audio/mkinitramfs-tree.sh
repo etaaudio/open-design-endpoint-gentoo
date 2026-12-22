@@ -5,8 +5,8 @@ set -eu
 OUT=${1:-/var/tmp/initramfs}
 SRC=/usr/share/rpi-audio/initramfs
 
-# the kernel the build made (chroot-build.sh: "Building the real-time kernel")
-KV=$(cat /usr/share/rpi-audio/kernel.release 2>/dev/null || true)
+# the kernel the build made (build-kernel.sh), or KV=<release> for another one
+KV=${KV:-$(cat /usr/share/rpi-audio/kernel.release 2>/dev/null || true)}
 [ -n "$KV" ] && [ -d "/lib/modules/$KV" ] || { echo "no modules for kernel '$KV' in /lib/modules" >&2; exit 1; }
 
 # a dynamic binary asks for a program interpreter (static glibc ones still contain the
@@ -20,6 +20,8 @@ mkdir -p "$OUT"/bin "$OUT"/proc "$OUT"/sys "$OUT"/dev "$OUT"/lib/modules
 cp /bin/busybox "$OUT"/bin/busybox
 ln -s busybox "$OUT"/bin/sh
 install -m 0755 "$SRC"/init "$OUT"/init
+mkdir -p "$OUT"/hooks     # optional parts' boot hooks (init, docs/MODULES.md)
+for h in "$SRC"/hooks/*.sh; do [ -f "$h" ] && install -m 0644 "$h" "$OUT"/hooks/; done
 
 # filesystems the init needs; built-in ones show up as "builtin" and are skipped
 : > "$OUT"/lib/modules/order

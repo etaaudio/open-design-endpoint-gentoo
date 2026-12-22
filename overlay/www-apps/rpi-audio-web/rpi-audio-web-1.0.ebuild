@@ -28,15 +28,18 @@ RDEPEND="
 src_install() {
 	# Plain files, not python_doscript: that would put server.py under
 	# /usr/lib/python-exec, away from the modules it imports from its own dir.
+	# Globs, not lists: a new module or feature is a new file, never an edit here.
+	insinto /usr/lib/rpi-audio-web
+	doins "${FILESDIR}"/*.py
 	exeinto /usr/lib/rpi-audio-web
 	doexe "${FILESDIR}"/{server.py,svcctl}
 	python_fix_shebang "${ED}"/usr/lib/rpi-audio-web/{server.py,svcctl}
-	insinto /usr/lib/rpi-audio-web
-	doins "${FILESDIR}"/{audiosettings,netsettings,perfsettings,monitors,tlscerts,updates,webterm}.py
+	insinto /usr/lib/rpi-audio-web/features    # optional parts (web/features/README)
+	doins "${FILESDIR}"/features/*.{py,js,css}
 	keepdir /etc/rpi-audio
 
 	insinto /usr/share/rpi-audio-web
-	doins "${FILESDIR}"/{index.html,theme.js,app.js,app.css,endpoints.json,ode-icon.svg}
+	doins "${FILESDIR}"/{*.html,*.js,*.css,*.json,*.svg}
 	insinto /usr/share/rpi-audio-web/vendor
 	doins "${FILESDIR}"/vendor/{xterm.js,xterm.css,addon-fit.js,LICENSE.xterm}
 

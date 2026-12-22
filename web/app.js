@@ -152,7 +152,7 @@ function select(id, focus = false) {
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
   if (id === "performance") { loadPerformance(); loadMonitor(); }
-  else if (id === "system") { loadNetwork(); loadTls(); loadUpdates(); }
+  else if (id === "system") { loadNetwork(); loadTls(); loadUpdates(); ODE.emit("system-open"); }
   else if (!panels.get(id).built) loadSettings(id);
   // phones: the panel is below the tab list, so bring it into view
   if (focus && matchMedia("(max-width: 760px)").matches) panels.get(id).panel.scrollIntoView({ behavior: "smooth" });
@@ -295,6 +295,7 @@ function buildEndpoint(ep) {
   const { row, tab, box } = addTab(ep.id, ep.name, panel, true);
   box.addEventListener("change", () => toggle(ep.id, box.checked));
   panels.set(ep.id, { row, tab, box, panel, ep: { ...ep, settings: [] }, onEdit, built: false });
+  ODE.emit("endpoint-build", panels.get(ep.id), ep);
 }
 
 // an endpoint's settings, fetched when its tab is opened or it's switched on
@@ -357,6 +358,7 @@ function updateEndpoint(ep) {
   if (ep.state === "inactive" && ep.enabled) text = "On at boot, not running";
   panel.querySelector(".state").textContent = text;
   tab.querySelector(".tab-state").textContent = text;
+  ODE.emit("endpoint-update", entry, ep);
 }
 
 function render(endpoints) {
@@ -369,7 +371,9 @@ function render(endpoints) {
   for (const ep of endpoints) {
     const entry = panels.get(ep.id);
     // settings load for endpoints that are on (their warnings need them) and the open tab
-    if (ep.enabled && !entry.built && !entry.loading) { entry.loading = true; loadSettings(ep.id); }
+    if ((ep.enabled || ep.id === current) && ep.installed && !entry.built && !entry.loading) {
+      entry.loading = true; loadSettings(ep.id).finally(() => { entry.loading = false; });
+    }
     updateWarnings(entry.panel.querySelector(".options"), entry.ep);
   }
   if (perf) perfWarnings();
@@ -378,6 +382,7 @@ function render(endpoints) {
     buildSystem();
     select(location.hash.slice(1) || endpoints[0].id);
   }
+  ODE.emit("render", endpoints);
 }
 
 function buildSystem() {
@@ -391,6 +396,7 @@ function buildSystem() {
   panel.querySelector("#upd-check").addEventListener("click", () => updateAction({ action: "check" }, "Checking…"));
   panel.querySelector("#upd-install").addEventListener("click", installUpdate);
   panel.querySelector("#theme-cards").append(...THEMES.map(themeCard));
+  ODE.emit("system-build", panel.querySelector("#feature-sections"));
 }
 
 // ------------------------------------------------------------------ updates (System tab)
@@ -404,8 +410,9 @@ function renderUpdates(u) {
   $("upd-auto").checked = u.settings.check;
   const last = u.last, prog = u.progress, res = u.result;
   const r = $("upd-result");
-  r.hidden = !res;
-  if (res) {
+  const own = res && (!res.kind || res.kind === "update");   // a feature's (kernel...) shows its own
+  r.hidden = !own;
+  if (own) {
     r.className = `status upd-result ${res.ok ? "" : "bad"}`;
     r.textContent = res.ok ? `Updated to ${res.version} (from ${res.from}).` : res.message || "The last update didn't finish.";
   }
@@ -438,6 +445,7 @@ function renderUpdates(u) {
   } else if (running) {
     updTimer = setTimeout(loadUpdates, 1500);
   }
+  ODE.emit("updates", u, running);
 }
 
 async function loadUpdates() {
@@ -1170,4 +1178,27 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !$("app").hidden) refresh();
 });
 
-start();
+// ------------------------------------------------------------------ features
+// Optional parts of the panel are files in web/features/ (served as /features.js and
+// /features.css) that hook in here instead of editing this file (docs/MODULES.md):
+//   ODE.on("system-build", (box) => ...)        add a section to the System tab
+//   ODE.on("system-open", () => ...)            the System tab was opened
+//   ODE.on("endpoint-build", (entry, ep) => ...) an endpoint's tab and panel were made
+//   ODE.on("endpoint-update", (entry, ep) => ...) and shown again with new state
+//   ODE.on("render", (endpoints) => ...)        after every refresh of the endpoints
+//   ODE.on("updates", (u, running) => ...)      after the Updates section was drawn
+const hooks = {};
+window.ODE = {
+  on(name, fn) { (hooks[name] ||= []).push(fn); },
+  emit(name, ...args) {
+    for (const fn of hooks[name] || []) {
+      try { fn(...args); } catch (e) { console.error(`feature hook ${name}:`, e); }
+    }
+  },
+  // what features may use from here
+  $, el, api, MB, UPD_STATE, panels, showError, showLogin, refresh, loadUpdates, updateEndpoint,
+  get current() { return current; },
+};
+
+// features.js loads (deferred) after this file: start once it has
+document.addEventListener("DOMContentLoaded", start);

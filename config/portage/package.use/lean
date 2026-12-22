@@ -1,0 +1,16 @@
+# Lean base: fewer libraries in the image's root (docs/LEAN.md)
+# sudo would pull in a mail server (nullmailer) for its notices; nothing reads mail here
+app-admin/sudo -sendmail
+# chrony syncs with plain NTP from pool.ntp.org; NTS would bring GnuTLS into the base
+net-misc/chrony -nts
+# ETA uses Avahi's dns_sd compat library and the daemon: no GLib, no introspection
+net-dns/avahi -glib -introspection
+# elfutils (libelf, for the kernel build and iproute2): no debuginfod client, which pulls curl
+dev-libs/elfutils -debuginfod
+# binutils' debuginfod needs elfutils with it: off on both, or emerge stops on a slot conflict
+sys-devel/binutils -debuginfod
+# ffmpeg is only for the AirPlay add-on (AAC decoding): no video decoders, fonts,
+# subtitles, XML or TLS, which pulled cairo, harfbuzz, fontconfig and fonts in
+media-video/ffmpeg -dav1d -drm -fontconfig -libass -truetype -xml -gnutls -soc
+# no docs or examples anywhere (the root drops them anyway; less to build)
+*/* -doc -gtk-doc -examples

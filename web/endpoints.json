@@ -81,7 +81,7 @@
       "help": "Whether paired senders (eta-tui on the Mac) may change the buffer and the DAC.",
       "options": [["", "Allowed"], ["off", "Not allowed"]]},
      {"key": "mode", "var": "ETA_MODE", "type": "select", "label": "Timing mode",
-      "help": "Busy polls the network on its own core for the lowest jitter; it needs that core reserved (Performance → Reserved cores) and a real-time (PREEMPT_RT) kernel, which this image doesn't have yet, so Busy is refused and Auto runs as Sleep. The log says why.",
+      "help": "Busy polls the network on its own core for the lowest jitter; it needs that core reserved (Performance → Reserved cores). ODE's kernel is real-time (PREEMPT_RT), which it needs too.",
       "options": [["", "Auto: busy when the system is ready, else sleep"], ["busy", "Busy (real-time polling)"], ["sleep", "Sleep (no real-time needs)"]],
       "warn": {
         "busy": "Busy mode takes the polling core over completely, at 100 %. Every other program shares the cores left, so endpoints that are on ({others}) may stutter or lose performance. Busy suits a Pi that only plays ETA."}},

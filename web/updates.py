@@ -18,6 +18,13 @@ size and checksum as it is written. Then:
     on the card; GUIDE.md says how to switch back by hand.
 The running system and its slot are never touched, so a failed download or a power cut
 during an update leaves the Pi as it was.
+
+Kernel choices (System → Kernel, Pi 4 and 5): a release also lists, in the same signed
+manifest, one package per kernel (ode-<board>-kernel-<name>.tar: the boot slot's kernel,
+device trees, overlays and initramfs, plus modules.sqfs for the non-standard ones). Choosing
+one writes this same system with that kernel into the free slot and restarts into it with
+tryboot, exactly like an update, so a kernel that doesn't start leaves the Pi on the one it
+had. Updates keep the chosen kernel when the new release has it.
 """
 import ctypes
 import fcntl
@@ -40,11 +47,13 @@ PENDING = Path("/etc/rpi-audio/update-pending.json")     # saved with the settin
 RESULT = Path("/etc/rpi-audio/update-result.json")       # what the last update did
 RUN = Path(os.environ.get("ODE_UPDATE_RUN", "/run/ode-update"))
 STATUS = RUN / "status.json"                             # progress, for the panel
+KERNEL = Path("/etc/rpi-audio/kernel.json")             # the chosen kernel, saved with the settings
 RAM = Path("/mnt/rpi-ram")
 PERSIST = "/usr/sbin/rpi-persist"
 TRYBOOT_BOARDS = ("rpi4", "rpi5")
 MAX_MANIFEST = 64 * 1024
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+KERNEL_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 USER_AGENT = "ODE-updater"
 
 
@@ -126,12 +135,18 @@ def verify_signature(data: bytes, sig: bytes) -> bool:
     return r.returncode == 0
 
 
-def fetch_manifest() -> dict:
-    """The newest release's manifest for this board, only if its signature is good."""
+def fetch_manifest(this_version: bool = False) -> dict:
+    """The newest release's manifest for this board (or, this_version, the manifest of the
+    release this system is), only if its signature is good."""
     me = current()
     if not me["url"] or not me["board"]:
         raise UpdateError("this system doesn't know where updates come from")
-    base = f"{me['url'].rstrip('/')}/ode-{me['board']}-update.json"
+    url = me["url"].rstrip("/")
+    if this_version:
+        if parse_version(me["version"]) is None:
+            raise UpdateError("kernel choices come with ODE's releases; this is a development build")
+        url = re.sub(r"/latest/download$", f"/download/{me['version']}", url)
+    base = f"{url}/ode-{me['board']}-update.json"
     try:
         data = _fetch(base, MAX_MANIFEST)
         sig = _fetch(base + ".sig", 1024)
@@ -148,13 +163,18 @@ def fetch_manifest() -> dict:
     files = m.get("files")
     if not isinstance(files, dict) or set(files) != {"root.sqfs", "boot.tar"}:
         raise UpdateError("the update manifest lists unexpected files")
-    for f in files.values():
+    kernels = m.get("kernels", {})
+    if not isinstance(kernels, dict) or not all(KERNEL_NAME_RE.match(str(k)) for k in kernels):
+        raise UpdateError("the update manifest lists unexpected kernels")
+    for f in [*files.values(), *kernels.values()]:
         if not (isinstance(f, dict) and isinstance(f.get("size"), int) and f["size"] > 0
                 and re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", "")))
                 and str(f.get("url", "")).startswith("https://")):
             raise UpdateError("the update manifest is incomplete")
     if parse_version(m.get("version", "")) is None:
         raise UpdateError("the update has no version number")
+    if this_version and m["version"] != me["version"]:
+        raise UpdateError(f"the release's manifest is for {m['version']}, not {me['version']}")
     return m
 
 
@@ -169,6 +189,27 @@ def check() -> dict:
     size = sum(f["size"] for f in m["files"].values())
     return {**out, "latest": m["version"], "available": is_newer(m["version"], me["version"]),
             "size": size, "notes": m.get("notes", ""), "date": m.get("date", "")}
+
+
+def kernel_choice() -> str:
+    k = _json(KERNEL)
+    name = k.get("kernel") if isinstance(k, dict) else None
+    return name if isinstance(name, str) and KERNEL_NAME_RE.match(name) else "standard"
+
+
+def kernels() -> dict:
+    """For the panel: the kernel running, the one chosen, and what this release offers
+    (from its signed manifest). Never raises."""
+    me = current()
+    out = {"running": os.uname().release, "choice": kernel_choice(),
+           "supported": me["board"] in TRYBOOT_BOARDS, **status()}
+    if not out["supported"]:
+        return out
+    try:
+        m = fetch_manifest(this_version=True)
+    except UpdateError as e:
+        return {**out, "error": str(e)}
+    return {**out, "available": {k: f["size"] for k, f in m.get("kernels", {}).items()}}
 
 
 def status() -> dict:
@@ -276,8 +317,9 @@ def _persist():
         subprocess.run([PERSIST, "save"], capture_output=True, timeout=120)
 
 
-def install():
-    """Root, run detached by svcctl. Progress goes to STATUS."""
+def install(kernel: str = ""):
+    """Root, run detached by svcctl: install the newest release, or (kernel) switch this
+    release to another kernel. Progress goes to STATUS."""
     RUN.mkdir(parents=True, exist_ok=True)
     lock = open(RUN / "lock", "w")
     try:
@@ -285,9 +327,100 @@ def install():
     except OSError:
         return   # one is already running
     try:
-        _install()
+        _install_kernel(kernel) if kernel else _install()
     except Exception as e:   # noqa: BLE001  whatever it was, say so on the page
         _status("failed", message=str(e) if isinstance(e, UpdateError) else f"{type(e).__name__}: {e}")
+
+
+def _fetch_kernel(f: dict, done_before: int = 0, total: int = 0) -> Path:
+    """Download one kernel package (checked against the signed manifest) and unpack it in
+    RAM. Returns the directory: a/ (boot slot files), kernel.release, maybe modules.sqfs."""
+    stage = RUN / "kernel"
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+    _download(f, RUN / "kernel.tar", "kernel", done_before, total or f["size"])
+    with tarfile.open(RUN / "kernel.tar") as t:
+        t.extractall(stage, filter="data")
+    (RUN / "kernel.tar").unlink()
+    if not (stage / "a").is_dir() or not _read(stage / "kernel.release"):
+        raise UpdateError("the kernel package is incomplete")
+    return stage
+
+
+def _put_kernel(kstage: Path, boot_slot: Path, system_slot: Path):
+    """Lay a kernel package over a new slot: its boot files, and its modules (or none)."""
+    shutil.copytree(kstage / "a", boot_slot, dirs_exist_ok=True)
+    mods = system_slot / "modules.sqfs"
+    mods.unlink(missing_ok=True)
+    if (kstage / "modules.sqfs").exists():
+        shutil.copyfile(kstage / "modules.sqfs", mods)
+
+
+def _panic_reboot(cmdline: str) -> str:
+    """A kernel that panics restarts after 10 s, and tryboot then starts the old slot."""
+    return cmdline if re.search(r"\bpanic=", cmdline) else cmdline.rstrip("\n") + " panic=10\n"
+
+
+def _restart(pending: dict, message: dict):
+    """Remember what we're doing (saved with the settings), then restart into it."""
+    PENDING.write_text(json.dumps({**pending, "time": int(time.time())}), encoding="utf-8")
+    RESULT.unlink(missing_ok=True)
+    _persist()
+    _status("restarting", **message)
+    time.sleep(2)
+    if pending.get("tryboot"):
+        (RUN / "tryboot").write_text("1")   # ode-update-commit's stop() restarts with it
+    subprocess.Popen(["reboot"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _install_kernel(name: str):
+    _status("checking")
+    me = current()
+    if me["board"] not in TRYBOOT_BOARDS:
+        raise UpdateError("kernel choices need a Raspberry Pi 4 or 5")
+    m = fetch_manifest(this_version=True)
+    f = m.get("kernels", {}).get(name)
+    if not f:
+        raise UpdateError(f"ODE {me['version']} has no {name} kernel")
+    old, new = running_slot(), "b" if running_slot() == "a" else "a"
+    kstage = _fetch_kernel(f)
+    release = _read(kstage / "kernel.release")
+
+    # 1. this same system into the free slot, with the kernel's modules
+    _status("writing")
+    with Mounted("ODE_SYSTEM", RAM / "system", RUN / "system") as system:
+        src = RAM / "root.sqfs" if (RAM / "root.sqfs").exists() else system / old / "root.sqfs"
+        slot_dir = system / new
+        shutil.rmtree(slot_dir, ignore_errors=True)
+        slot_dir.mkdir()
+        need = src.stat().st_size + (kstage / "modules.sqfs").stat().st_size \
+            if (kstage / "modules.sqfs").exists() else src.stat().st_size
+        free = shutil.disk_usage(system).free
+        if free < need + (16 << 20):
+            raise UpdateError(f"not enough room on the card's system partition "
+                              f"({free >> 20} MB free, {need >> 20} MB needed)")
+        shutil.copyfile(src, slot_dir / "root.sqfs")
+        if (system / old / "root.sqfs.sha256").exists():
+            shutil.copyfile(system / old / "root.sqfs.sha256", slot_dir / "root.sqfs.sha256")
+        _put_kernel(kstage, slot_dir, slot_dir)
+        os.sync()
+
+    # 2. the running slot's boot files into the free one, with the new kernel's over them
+    with Mounted("BOOT", None, RUN / "bootpart") as boot:
+        target = boot / new
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(boot / old, target)
+        shutil.copytree(kstage / "a", target, dirs_exist_ok=True)
+        cmdline = (target / "cmdline.txt").read_text(encoding="utf-8")
+        cmdline = re.sub(r"\bode\.slot=\S+", f"ode.slot={new}", cmdline)
+        _write_atomic(target / "cmdline.txt", _panic_reboot(cmdline))
+        _write_atomic(boot / "tryboot.txt", _with_slot((boot / "config.txt").read_text(encoding="utf-8"), new))
+    shutil.rmtree(kstage, ignore_errors=True)
+
+    _restart({"kind": "kernel", "version": me["version"], "from": me["version"], "slot": new,
+              "old_slot": old, "tryboot": True, "kernel": name, "release": release,
+              "from_release": os.uname().release}, {"kernel": name})
 
 
 def _install():
@@ -299,6 +432,11 @@ def _install():
     files = m["files"]
     total = files["root.sqfs"]["size"] + files["boot.tar"]["size"]
     old, new = running_slot(), "b" if running_slot() == "a" else "a"
+    # keep the chosen kernel, if the new release has it (otherwise: its standard one)
+    choice = kernel_choice() if me["board"] in TRYBOOT_BOARDS else "standard"
+    kfile = m.get("kernels", {}).get(choice) if choice != "standard" else None
+    if kfile:
+        total += kfile["size"]
 
     # 1. the boot files into RAM first (small), checked
     stage = RUN / "boot"
@@ -322,6 +460,10 @@ def _install():
                               f"({free >> 20} MB free, {files['root.sqfs']['size'] >> 20} MB needed)")
         _download(files["root.sqfs"], slot_dir / "root.sqfs", "system", files["boot.tar"]["size"], total)
         (slot_dir / "root.sqfs.sha256").write_text(f"{files['root.sqfs']['sha256']}  root.sqfs\n")
+        kstage = None
+        if kfile:
+            kstage = _fetch_kernel(kfile, total - kfile["size"], total)
+            _put_kernel(kstage, slot_dir, slot_dir)
         os.sync()
 
     # 3. the boot files into the free slot on BOOT; the running slot is left alone
@@ -331,8 +473,12 @@ def _install():
         target = boot / new
         shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(stage / "a", target)
+        if kstage:
+            shutil.copytree(kstage / "a", target, dirs_exist_ok=True)
         cmdline = (target / "cmdline.txt").read_text(encoding="utf-8")
         cmdline = re.sub(r"\bode\.slot=\S+", f"ode.slot={new}", cmdline)
+        if kstage:
+            cmdline = _panic_reboot(cmdline)
         cmdline = perfsettings.new_cmdline(cmdline, perfsettings.read_settings())
         _write_atomic(target / "cmdline.txt", cmdline)
         for f in stage.iterdir():           # firmware: only the top-level files that changed
@@ -347,19 +493,19 @@ def _install():
         else:
             _write_atomic(boot / "config.txt", _with_slot(config, new))
     shutil.rmtree(stage, ignore_errors=True)
+    release = _read(kstage / "kernel.release") if kstage else None
+    if kstage:
+        shutil.rmtree(kstage, ignore_errors=True)
+
+    # 3b. features that keep files made for each version (add-ons) get the new version's
+    #     now, so its first boot has them (best effort: web/features/)
+    import features   # noqa: PLC0415
+    features.call("before_restart", m["version"])
 
     # 4. remember what we're doing (saved with the settings), then restart into it
-    PENDING.write_text(json.dumps({"version": m["version"], "from": me["version"], "slot": new,
-                                   "old_slot": old, "tryboot": tryboot, "time": int(time.time())}),
-                       encoding="utf-8")
-    RESULT.unlink(missing_ok=True)
-    _persist()
-    _status("restarting", version=m["version"])
-    time.sleep(2)
-    if tryboot:
-        (RUN / "tryboot").write_text("1")   # ode-update-commit's stop() restarts with it
-    subprocess.Popen(["reboot"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    _restart({"version": m["version"], "from": me["version"], "slot": new, "old_slot": old,
+              "tryboot": tryboot, "kernel": choice if kfile else "standard", "release": release},
+             {"version": m["version"]})
 
 
 def reboot_tryboot():
@@ -397,15 +543,19 @@ def finish():
         return
     me = current()
     slot = running_slot()
-    ok = me["version"] == p.get("version") and slot == p.get("slot")
-    result = {"version": p.get("version"), "from": p.get("from"), "time": int(time.time())}
+    ok = (me["version"] == p.get("version") and slot == p.get("slot")
+          and p.get("release") in (None, os.uname().release))
+    kernel = p.get("kind") == "kernel"
+    what = f"The {p.get('kernel')} kernel" if kernel else p.get("version")
+    result = {"version": p.get("version"), "from": p.get("from"), "time": int(time.time()),
+              "kind": p.get("kind", "update"), "kernel": p.get("kernel")}
     try:
         if ok and p.get("tryboot"):
             # make the new slot the default, but only once the system is really up
             if not _panel_up():
                 RESULT.write_text(json.dumps({**result, "ok": False, "message":
-                                  f"{p.get('version')} started but its control panel didn't; "
-                                  f"going back to {p.get('from')}."}), encoding="utf-8")
+                                  f"{what} started but the control panel didn't; going back to "
+                                  f"{'the kernel you had' if kernel else p.get('from')}."}), encoding="utf-8")
                 PENDING.unlink(missing_ok=True)
                 _persist()
                 subprocess.run(["reboot"])      # config.txt still names the old slot
@@ -414,11 +564,14 @@ def finish():
                 _write_atomic(boot / "config.txt", _with_slot((boot / "config.txt").read_text(encoding="utf-8"), slot))
                 (boot / "tryboot.txt").unlink(missing_ok=True)
         if ok:
+            if p.get("kernel"):
+                _write_atomic(KERNEL, json.dumps({"kernel": p["kernel"]}) + "\n")
             RESULT.write_text(json.dumps({**result, "ok": True}), encoding="utf-8")
         else:
+            back = "the kernel it had" if kernel else me["version"]
             RESULT.write_text(json.dumps({**result, "ok": False, "message":
-                              f"{p.get('version')} did not start, so the Pi went back to "
-                              f"{me['version']}. Nothing was lost; you can try again."}), encoding="utf-8")
+                              f"{what} did not start, so the Pi went back to {back}. "
+                              f"Nothing was lost; you can try again."}), encoding="utf-8")
             if p.get("tryboot"):
                 try:
                     with Mounted("BOOT", None, RUN / "bootpart") as boot:

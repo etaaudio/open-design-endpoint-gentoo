@@ -10,8 +10,15 @@ OVERLAY=/var/db/repos/rpi4-audio
 SENDSPIN_VERSION=9.1.0
 
 # ---------------------------------------------------------------- tree + profile
-log "Syncing the Gentoo tree"
-emerge-webrsync -q
+# build.sh put the pinned tree in place (ODE_TREE, a signed gentoo-mirror commit) when
+# there is one: every pass and parallel job of a build, and the next build, see the same
+# Gentoo, so only what changed here is compiled. Otherwise: today's snapshot.
+if [ -e /var/db/repos/gentoo/.ode-tree ]; then
+	log "Gentoo tree pinned at $(cat /var/db/repos/gentoo/.ode-tree)"
+else
+	log "Syncing the Gentoo tree"
+	emerge-webrsync -q
+fi
 command -v getuto >/dev/null && getuto
 eselect profile set default/linux/arm64/23.0
 eselect profile show
@@ -20,16 +27,28 @@ locale-gen -q
 eselect locale set en_US.utf8
 env-update && source /etc/profile
 
+# Packages copied in from an earlier build (scripts/wsl/reuse-noarch.sh) are invisible
+# until the index lists them: Portage trusts PKGDIR/Packages (FEATURES=pkgdir-index-trusted)
+# and doesn't look for other files. Re-index once after each copy (about a minute).
+pkgdir=$(portageq envvar PKGDIR)
+if [ -f "$pkgdir/reuse-noarch.list" ] && [ "$pkgdir/reuse-noarch.list" -nt "$pkgdir/Packages" ]; then
+	log "Indexing the packages copied from an earlier build"
+	emaint binhost --fix >/dev/null
+	echo "  $(grep -c '^CPV:' "$pkgdir/Packages") packages in the index"
+fi
+
 # ---------------------------------------------------------------- Rust ebuilds need CRATES
 # The two Rust packages ship as templates with an empty CRATES list. Fill it from
 # each project's Cargo.lock with pycargoebuild, generating the lock file first when
 # upstream doesn't commit one (OAAT doesn't), and keep it in files/ for the ebuild.
 # Endpoints this image ships: the uncommented lines of the package set
 in_set() { grep -qE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio; }
+# ...or of an add-on's set (sets/ode-addon-*), built into binary packages by packages.d/
+in_any_set() { grep -qsE "^$1([[:space:]:]|$)" /etc/portage/sets/rpi4-audio /etc/portage/sets/ode-addon-*; }
 
 # Rust endpoints (Tune, Spotify) need their crate lists filled in; skipped when the
 # image ships neither.
-if in_set media-sound/tune-bridge || in_set media-sound/librespot; then
+if in_any_set media-sound/tune-bridge || in_any_set media-sound/librespot; then
 	log "Generating CRATES for the Rust packages"
 	# virtual/rust is gone from Gentoo (Rust is slotted now); the prebuilt toolchain is
 	# enough to make lockfiles, and the cargo eclass picks its own Rust for the builds.
@@ -63,10 +82,10 @@ if in_set media-sound/tune-bridge || in_set media-sound/librespot; then
 		pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/$pkg/$ebuild" $dirs
 		rm -rf "$tmp"
 	}
-	in_set media-sound/tune-bridge && \
+	in_any_set media-sound/tune-bridge && \
 	cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
 		https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
-	in_set media-sound/librespot && \
+	in_any_set media-sound/librespot && \
 	cargo_template media-sound/librespot librespot-0.8.0.ebuild \
 		https://github.com/librespot-org/librespot/archive/refs/tags/v0.8.0.tar.gz librespot-0.8.0
 fi
@@ -79,6 +98,9 @@ for e in "$OVERLAY"/*/*/*.ebuild /var/db/repos/eta/*/*/*.ebuild; do
 	[ -e "$e" ] || continue
 	ebuild "$e" manifest >/dev/null
 done
+
+# optional parts that go first (scripts/packages.d/*.pre.sh, docs/MODULES.md)
+for f in /root/packages.d/*.pre.sh; do [ -f "$f" ] && . "$f"; done
 
 # ---------------------------------------------------------------- packages
 log "Updating @world"
@@ -102,70 +124,33 @@ PYEOF
 generic=$(not_a72)
 if [ -n "$generic" ]; then
 	echo "  $(echo "$generic" | wc -l) packages to build for the $MCPU"
+	# GCC rebuilt only for -mcpu, the very version the stage3 already runs: the stage3's
+	# compiler was bootstrapped (three stages, compared) from the same source, so a
+	# one-stage build by it is the same compiler and takes a third of the time (an hour
+	# less). A new GCC version still gets its full bootstrap.
+	gcc_env=
+	for g in $(printf '%s\n' $generic | grep '^sys-devel/gcc:' || true); do
+		have=$(portageq best_version / "$g" || true); want=$(portageq best_visible / "$g" || true)
+		if [ -n "$have" ] && [ "$have" = "$want" ]; then
+			mkdir -p /etc/portage/env
+			echo 'EXTRA_ECONF="${EXTRA_ECONF} --disable-bootstrap"' > /etc/portage/env/ode-gcc-rebuild.conf
+			if [ -f /etc/portage/package.env ]; then
+				echo "=$have ode-gcc-rebuild.conf" >> /etc/portage/package.env
+			else
+				mkdir -p /etc/portage/package.env
+				echo "=$have ode-gcc-rebuild.conf" >> /etc/portage/package.env/ode-gcc-rebuild
+			fi
+			gcc_env=1
+			echo "  $have: same version as installed, one-stage rebuild"
+		fi
+	done
 	# shellcheck disable=SC2086
 	emerge --oneshot --quiet-build $generic
+	if [ -n "$gcc_env" ]; then
+		rm -f /etc/portage/env/ode-gcc-rebuild.conf /etc/portage/package.env/ode-gcc-rebuild
+		[ -f /etc/portage/package.env ] && sed -i '/ode-gcc-rebuild\.conf/d' /etc/portage/package.env
+	fi
 fi
-left=$(not_a72)
-echo "  packages not built for the $MCPU: $(printf '%s' "$left" | grep -c . || true)"
-[ -z "$left" ] || printf '    %s\n' $left
-
-# ---------------------------------------------------------------- kernel
-# Our own kernel: the Raspberry Pi Foundation's source ($DEFCONFIG for this board),
-# fully preemptible (PREEMPT_RT, in mainline since 6.12) for steady audio latency,
-# 1000 Hz tick, compiled for the board's CPU. The Pi 5 kernel uses 4K pages (its
-# defconfig has 16K), which some closed-source endpoints still assume. Cached by source version and config, so
-# a rebuild only recompiles it when one of those changes.
-log "Building the real-time kernel"
-emerge --noreplace --quiet-build sys-kernel/raspberrypi-sources sys-devel/bc app-alternatives/lex \
-	app-alternatives/yacc dev-libs/elfutils
-KSRC=$(ls -d /usr/src/linux-*raspberrypi* | sort -V | tail -n1)
-[ -d "$KSRC" ] || { echo "no raspberrypi-sources tree in /usr/src" >&2; exit 1; }
-KFRAG='
--d PREEMPT_NONE -d PREEMPT_VOLUNTARY -d PREEMPT -d PREEMPT_DYNAMIC -e EXPERT -e PREEMPT_RT
--d HZ_100 -d HZ_250 -d HZ_300 -e HZ_1000 --set-val HZ 1000
---set-str LOCALVERSION '"$KLOCAL"' -d LOCALVERSION_AUTO
--d ARM64_16K_PAGES -d ARM64_64K_PAGES -e ARM64_4K_PAGES
-'
-KCFLAGS="-mcpu=$MCPU"
-KEY=$(printf '%s\n%s\n%s\n' "${KSRC##*/}" "$KFRAG" "$KCFLAGS" | sha256sum | cut -c1-16)
-KCACHE=/var/cache/binpkgs/kernel/ode-rt-$BOARD-$KEY.tar
-if [ -f "$KCACHE" ]; then
-	echo "  cached: ${KSRC##*/} ($KEY)"
-	tar -C / -xpf "$KCACHE"
-else
-	cd "$KSRC"
-	make -s mrproper
-	make -s "$DEFCONFIG"
-	# shellcheck disable=SC2086
-	./scripts/config $KFRAG
-	make -s olddefconfig
-	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y CONFIG_ARM64_4K_PAGES=y; do
-		grep -qx "$want" .config || { echo "kernel config lacks $want" >&2; exit 1; }
-	done
-	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs
-	KREL=$(make -s kernelrelease)
-	rm -rf "/lib/modules/$KREL"
-	make -s INSTALL_MOD_STRIP=1 modules_install
-	rm -f "/lib/modules/$KREL/build" "/lib/modules/$KREL/source"
-	cp arch/arm64/boot/Image "/boot/$KIMG"
-	cp arch/arm64/boot/dts/broadcom/"$DTB"-*.dtb /boot/
-	mkdir -p /boot/overlays
-	cp arch/arm64/boot/dts/overlays/*.dtbo /boot/overlays/
-	[ -f arch/arm64/boot/dts/overlays/README ] && cp arch/arm64/boot/dts/overlays/README /boot/overlays/
-	cp .config "/boot/config-$KREL"
-	echo "$KREL" > /usr/share/rpi-audio/kernel.release
-	mkdir -p "${KCACHE%/*}"
-	rm -f "${KCACHE%/*}"/ode-rt-"$BOARD"-*.tar
-	# shellcheck disable=SC2046
-	tar -C / -cpf "$KCACHE" "boot/$KIMG" boot/overlays "lib/modules/$KREL" \
-		usr/share/rpi-audio/kernel.release "boot/config-$KREL" $(cd / && ls boot/"$DTB"-*.dtb)
-	make -s clean
-	cd /
-fi
-KREL=$(cat /usr/share/rpi-audio/kernel.release)
-grep -qx CONFIG_PREEMPT_RT=y "/boot/config-$KREL" || { echo "kernel $KREL is not PREEMPT_RT" >&2; exit 1; }
-depmod "$KREL"
-echo "  kernel $KREL: PREEMPT_RT, HZ=1000, $KCFLAGS"
 
 log "Installing the firmware and audio endpoints"
 emerge --noreplace --quiet-build @rpi4-audio
@@ -187,4 +172,18 @@ if in_set media-libs/portaudio; then
 else
 	rm -f /etc/init.d/sendspin /etc/conf.d/sendspin   # its init script comes from rootfs/
 fi
+# optional parts (scripts/packages.d/, docs/MODULES.md)
+for f in /root/packages.d/*.sh; do
+	case $f in *.pre.sh) continue ;; esac
+	[ -f "$f" ] && . "$f"
+done
+
+# Last, so a kernel compiled by the parallel CI job (KERNEL_WAIT) has the most time to
+# arrive; without one it is compiled here.
+bash /root/build-kernel.sh
+hash -r   # it removed the native tools (kernel.d/zz-distcc.sh); forget where grep, python3... were
+
+left=$(not_a72)
+echo "  packages not built for the $MCPU: $(printf '%s' "$left" | grep -c . || true)"
+[ -z "$left" ] || printf '    %s\n' $left
 log "Packages done for the $MCPU"
