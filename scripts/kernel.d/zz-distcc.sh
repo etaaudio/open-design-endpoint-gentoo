@@ -13,4 +13,9 @@ if [ -n "${ODE_NATIVE:-}" ]; then
 	PATH=${PATH#/usr/lib/distcc/bin:}
 	unset CONFIG_SHELL
 	rm -rf /usr/lib/distcc
+	# and its install-phase hook (Portage's bashrc), the file too if nothing else is in it
+	if [ -f /etc/portage/bashrc ]; then
+		sed -i '/^# ode-native begin/,/^# ode-native end/d' /etc/portage/bashrc
+		[ -s /etc/portage/bashrc ] || rm -f /etc/portage/bashrc
+	fi
 fi

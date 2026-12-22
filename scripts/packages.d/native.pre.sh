@@ -69,6 +69,18 @@ PYEOF
 		fi
 		case " ${FEATURES:-} " in *" distcc "*) ;; *) export FEATURES="${FEATURES:-} distcc" ;; esac
 		case ":$PATH:" in *:/usr/lib/distcc/bin:*) ;; *) export PATH=/usr/lib/distcc/bin:$PATH ;; esac
+		# The pkg_* phases run against the installed system, not the build: there the build
+		# root's own programs answer, never the PC's (glibc's preinst starts date, ls... with
+		# its new loader, which can't run an x86 program). kernel.d/zz-distcc.sh removes this.
+		sed -i '/^# ode-native begin/,/^# ode-native end/d' /etc/portage/bashrc 2>/dev/null || true
+		cat >> /etc/portage/bashrc <<'BASHRC'
+# ode-native begin (scripts/packages.d/native.pre.sh)
+case ${EBUILD_PHASE:-} in preinst|postinst|prerm|postrm|config)
+	_p=":$PATH:"; _p=${_p//:\/usr\/lib\/distcc\/bin:/:}; _p=${_p//:\/usr\/lib\/distcc:/:}
+	_p=${_p#:}; PATH=${_p%:}; unset _p CONFIG_SHELL ;;
+esac
+# ode-native end
+BASHRC
 		log "Compiling with the native toolchain in the build root ($("$nb/gcc" -dumpfullversion), $ODE_NATIVE)"
 	else
 		log "WARNING: native toolchain not used ($why): distcc or emulation"

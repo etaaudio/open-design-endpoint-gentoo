@@ -114,6 +114,11 @@ scripts such as `egrep` and `zcat`, and anything with data files of its own (`fi
   compilers or anything that probes the machine).
 - A tool that stops matching (a new version in the tree, other USE flags) drops back to
   emulation by itself; the build log's "native shell and text tools" line names it.
+- Only while compiling: the install phases (pkg_preinst, pkg_postinst, prerm, postrm,
+  config) run against the installed system, so a hook in the build root's Portage
+  `bashrc` takes the native tools off PATH there. Found in build 3: glibc's preinst runs
+  `date`, `ls`... with its new loader to check them, and stopped the build when it found
+  the PC's `date`. `kernel.d/zz-distcc.sh` removes the hook with the tools.
 - Turn the tools on for a build: `NATIVE_TOOLS=1`; off (the default for now): `NATIVE_TOOLS=0`. Everything native: `NATIVE_CC=0`
   (distcc only) or `DISTCC=0 NATIVE_CC=0` (fully emulated, the reference).
 
