@@ -10,6 +10,7 @@ add different features don't touch the same files (docs/MODULES.md). For <name>:
       endpoint_view(e, item)     add fields to an endpoint's view for the page
       installed(e) -> bool       False: the panel shows the endpoint as not installed
       before_enable(e, all) -> []    svcctl, before a player starts: the ones switched off for it
+      tuned(all)                 svcctl, after it applied the performance settings (at boot too)
       before_restart(version)    updates.py, just before it restarts into a new version
   <name>.js   served, all features together, as /features.js (after app.js): ODE.on(...)
   <name>.css  served, all together, as /features.css

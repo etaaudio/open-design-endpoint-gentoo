@@ -226,7 +226,7 @@ def performance_view(endpoints):
     available = p._read(p.SYS / "devices/system/cpu/cpu0/cpufreq/scaling_available_governors").split()
     return {"settings": p.read_settings(), "rebootNeeded": p.reboot_needed(),
             "governors": [g for g in p.GOVERNORS if not g[0] or not available or g[0] in available],
-            "isolatedOptions": p.ISOLATED, "coreSets": p.CORE_SETS,
+            "isolatedOptions": p.ISOLATED, "usbBundle": p.USB_BUNDLE, "coreSets": p.CORE_SETS,
             "endpoints": [{"id": e["id"], "name": e["name"]} for e in endpoints
                           if e["id"] not in p.SELF_PINNED and is_installed(e)],
             "monitors": [{"id": k, "label": m["label"], "lang": m["lang"], "shows": m["shows"],

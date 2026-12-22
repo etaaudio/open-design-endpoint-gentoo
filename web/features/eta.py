@@ -39,7 +39,8 @@ def timing(st: dict) -> str:
     if not isinstance(st.get("realtime"), bool):
         return ""
     if st["realtime"]:
-        return "Busy mode: ETA polls the network on a core of its own."
+        direct = (st.get("dac") or {}).get("output") == "usb"
+        return "Busy mode: ETA polls the network on a core of its own" + (", and drives the DAC directly over USB." if direct else ".")
     if st.get("mode") == "sleep":
         return "Sleep mode, as chosen below."
     why = st.get("realtime_reason") or ""

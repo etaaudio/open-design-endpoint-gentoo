@@ -16,6 +16,6 @@ jobs:
       - name: Lint
         run: bash scripts/lint.sh
       - name: Control panel tests
-        run: python3 tests/test_addons.py && python3 tests/test_updates.py && python3 tests/test_monitor.py && python3 tests/test_coreplan.py && python3 tests/test_oneplayer.py
+        run: python3 tests/test_addons.py && python3 tests/test_updates.py && python3 tests/test_monitor.py && python3 tests/test_coreplan.py && python3 tests/test_oneplayer.py && python3 tests/test_pure.py
       - name: Accounts after an update
         run: sudo bash tests/test_accounts.sh && sh tests/test_eta_config.sh

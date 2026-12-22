@@ -16,6 +16,16 @@ AUTO="# rpi-audio: automatic config, detected again each time ETA starts (delete
 PANEL=$R/etc/rpi-audio/eta-rx.conf
 STATE=$R/var/lib/eta-rx
 
+# With the direct USB output ETA has taken its DAC from Linux, which doesn't list it meanwhile:
+# ETA gives it back when it stops. After a crash it may still be without a driver.
+case $(eta-rx --status 2>/dev/null) in
+*'"output":"usb"'*) rc-service eta-rx stop >/dev/null 2>&1 ;;
+esac
+for i in "$R"/sys/bus/usb/devices/*:*; do
+	[ "$(cat "$i/bInterfaceClass" 2>/dev/null)" = 01 ] && [ ! -e "$i/driver" ] || continue
+	echo "${i##*/}" > "$R/sys/bus/usb/drivers_probe" 2>/dev/null || true
+done
+
 if [ ! -e "$CONF" ] || grep -qxF "$AUTO" "$CONF"; then
 	rm -f "$CONF"
 	# no DAC yet right after boot: give USB a few seconds to show one
@@ -52,7 +62,7 @@ set_key() {
 		END { if (!done) print line }' "$CONF" "$CONF" > "$CONF.tmp" && cat "$CONF.tmp" > "$CONF" && rm -f "$CONF.tmp"
 }
 
-ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE="" ETA_MODE="" ETA_POLL_CPU="" ETA_IRQ_CPU="" ETA_HOG=""
+ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE="" ETA_MODE="" ETA_POLL_CPU="" ETA_IRQ_CPU="" ETA_HOG="" ETA_USB=""
 # shellcheck disable=SC1090
 [ -r "$PANEL" ] && . "$PANEL"   # written by the panel's root helper, values checked
 [ -n "$ETA_NAME" ] && set_key name "$ETA_NAME"
@@ -75,6 +85,7 @@ fi
 [ -n "$ETA_REMOTE" ] && set_key remote_control "$ETA_REMOTE"
 [ -n "$ETA_MODE" ] && set_key mode "$ETA_MODE"            # after Wi-Fi: an explicit choice wins
 [ -n "$ETA_HOG" ] && set_key hog "$ETA_HOG"
+[ -n "$ETA_USB" ] && set_key usb_direct "$ETA_USB"
 [ -n "$ETA_POLL_CPU" ] && set_key poll_cpu "$ETA_POLL_CPU"
 [ -n "$ETA_IRQ_CPU" ] && set_key irq_cpu "$ETA_IRQ_CPU"
 

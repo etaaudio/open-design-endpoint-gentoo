@@ -6,6 +6,8 @@ Settings (kept in /etc/rpi-audio/performance.json, applied by svcctl as root):
   cores         cores in use (core parking): maxcpus= on the kernel command line
   isolated      cores reserved for audio: isolcpus= nohz_full= rcu_nocbs=
   irq_core      the core that takes the network's and USB's interrupts
+  usb_bundle    USB DACs: several ms of sound and feedback per interrupt (snd_usb_audio.bundle_ms,
+                ODE's kernel patch); "" = automatic: on, but not on a Pi 3
   affinity      per endpoint: the cores its processes may run on
 
 Kernel command line changes take effect after a restart of the Pi; the rest is
@@ -42,7 +44,9 @@ GOVERNORS = [["", "Automatic: full speed while ETA has its own core"], ["perform
 CORE_SETS = ["", "0", "1", "2", "3", "0-1", "2-3", "1-3", "0-2"]
 ISOLATED = [["", "None"], ["3", "Core 3"], ["2-3", "Cores 2 and 3"]]
 
-DEFAULTS = {"governor": "", "cores": 4, "isolated": "", "irq_core": "", "affinity": {}}
+USB_BUNDLE = [["", "Automatic (bundled)"], ["on", "Bundled: 4 ms at a time"], ["off", "One by one, as in standard Linux"]]
+
+DEFAULTS = {"governor": "", "cores": 4, "isolated": "", "irq_core": "", "usb_bundle": "", "affinity": {}}
 
 
 class PerfError(ValueError):
@@ -97,6 +101,8 @@ def validate(data: dict, endpoint_ids) -> dict:
         raise PerfError("Reserved cores: they must be in use, and leave at least one core for the system")
     if clean["irq_core"] not in ("", "0", "1", "2", "3") or (clean["irq_core"] and int(clean["irq_core"]) not in online):
         raise PerfError("Interrupts: a core that is in use")
+    if clean["usb_bundle"] not in {v for v, _ in USB_BUNDLE}:
+        raise PerfError("USB DAC interrupts: not one of the choices")
     aff = clean["affinity"]
     if not isinstance(aff, dict) or not set(aff) <= set(endpoint_ids) - SELF_PINNED:
         raise PerfError("Affinity: unknown endpoint")
@@ -185,6 +191,19 @@ def apply_irqs(core: str) -> list[str]:
     return errors
 
 
+def apply_usb_bundle(choice: str) -> list[str]:
+    """From the next time a player opens the DAC. Kernels without the patch have no such setting."""
+    f = SYS / "module/snd_usb_audio/parameters/bundle_ms"
+    pi3 = "Raspberry Pi 3" in _read(PROC / "device-tree/model")
+    if not f.exists():
+        return []
+    try:
+        f.write_text("0" if choice == "off" or (not choice and pi3) else "4")
+    except OSError as e:
+        return [f"USB DAC interrupts: {e.strerror}"]
+    return []
+
+
 def apply_affinity(services, spec: str) -> int:
     """Pin every thread of the services' processes; '' means all cores in use."""
     want = cpus(spec) if spec else set(range(os.cpu_count() or NCORES))
@@ -202,7 +221,7 @@ def apply_affinity(services, spec: str) -> int:
 
 def apply_all(endpoints: list, auto_governor: str = "") -> list[str]:
     s = read_settings()
-    errors = apply_governor(s["governor"] or auto_governor) + apply_irqs(s["irq_core"])
+    errors = apply_governor(s["governor"] or auto_governor) + apply_irqs(s["irq_core"]) + apply_usb_bundle(s["usb_bundle"])
     for e in endpoints:
         if e["id"] in SELF_PINNED:
             continue

@@ -509,6 +509,8 @@ function perfFields(p) {
       "How the clock speed follows the load. Automatic runs at full speed while ETA has a reserved core, so nothing interrupts it there, and on demand otherwise. Full speed runs a little warmer."),
     sel("irq_core", "Network and USB interrupts", [["", "Kernel default (core 0)"], ...[0, 1, 2, 3].map((c) => [String(c), `Core ${c}`])],
       "The core that handles Ethernet and USB interrupts. On a Pi 4 or 5 the USB ones can't move (behind PCIe); Ethernet's can."),
+    sel("usb_bundle", "USB DAC interrupts", p.usbBundle,
+      "Bundled: far fewer interrupts while music plays. If a DAC clicks or drops out, try one by one. Applies the next time a player starts playing. Not used when ETA drives the DAC directly."),
     el("h3", { className: "group", textContent: "Cores" }),
     sel("cores", "Cores in use", [["4", "All 4"], ["3", "3 (core 3 parked)"], ["2", "2 (cores 2–3 parked)"], ["1", "1 (cores 1–3 parked)"]],
       "Parked cores are switched off: less heat and power, less to go wrong. Needs a restart of the Pi."),
@@ -524,14 +526,14 @@ function perfFields(p) {
 function perfValues() {
   const f = $("perf-form").elements;
   const v = { governor: f.governor.value, cores: Number(f.cores.value), isolated: f.isolated.value,
-    irq_core: f.irq_core.value, affinity: {} };
+    irq_core: f.irq_core.value, usb_bundle: f.usb_bundle.value, affinity: {} };
   for (const e of perf.endpoints) if (f[`aff-${e.id}`].value) v.affinity[e.id] = f[`aff-${e.id}`].value;
   return v;
 }
 
 function setPerfValues(s) {
   const f = $("perf-form").elements;
-  for (const k of ["governor", "isolated", "irq_core"]) f[k].value = s[k];
+  for (const k of ["governor", "isolated", "irq_core", "usb_bundle"]) f[k].value = s[k];
   f.cores.value = String(s.cores);
   for (const e of perf.endpoints) f[`aff-${e.id}`].value = s.affinity[e.id] || "";
   $("perf-form").dataset.saved = JSON.stringify(perfValues());

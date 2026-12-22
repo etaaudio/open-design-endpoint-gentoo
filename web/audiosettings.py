@@ -50,7 +50,23 @@ def output_devices() -> list[dict]:
         cid, cname = cards[card]
         label = cname if dev == 0 else f"{cname} ({parts[1] or 'device ' + str(dev)})"
         devices.append({"value": f"hw:CARD={cid},DEV={dev}", "label": label})
+    held = held_device()
+    if held and held["value"] not in {d["value"] for d in devices}:
+        devices.append(held)
     return devices
+
+
+def held_device() -> dict | None:
+    """The DAC ETA drives itself over USB (usb_direct): Linux doesn't list it meanwhile."""
+    from features import eta      # not at the top: features use this module
+    st = eta.status()
+    dac, dacs = st.get("dac"), st.get("dacs")
+    if not isinstance(dac, dict) or dac.get("output") != "usb" or not isinstance(dacs, list) or not dacs:
+        return None
+    dev = str(dacs[0].get("id") or "") if isinstance(dacs[0], dict) else ""
+    if not re.fullmatch(r"hw:CARD=\w+,DEV=\d+", dev):
+        return None
+    return {"value": dev, "label": " ".join(str(dac.get("name") or dev).split())[:80]}
 
 
 def settings_file(endpoint: dict) -> Path:

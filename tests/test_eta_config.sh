@@ -26,4 +26,17 @@ rm -rf "$T/var"; go "" 0; is "identity: the same after a new card" "$(id)" "$a"
 printf '10000000abcdef13\0' > "$T/proc/device-tree/serial-number"; go "" 0; is "identity: kept once there" "$(id)" "$a"
 rm -rf "$T/var"; go "" 0; is "identity: another Pi, another one" "$([ "$(id)" != "$a" ]; echo $?)" 0
 printf '0000000000000000\0' > "$T/proc/device-tree/serial-number"; rm -rf "$T/var"; go "" 0; is "identity: no serial, ETA makes its own" "$(id)" ""
+# direct USB: the setting, ETA stopped first while it holds the DAC, and a DAC left without a driver
+mkdir -p "$T/bin" "$T/sys/bus/usb/devices/1-1:1.0" "$T/sys/bus/usb/devices/1-1:1.1/driver" "$T/sys/bus/usb/devices/1-2:1.0"
+echo 01 > "$T/sys/bus/usb/devices/1-1:1.0/bInterfaceClass"; echo 01 > "$T/sys/bus/usb/devices/1-1:1.1/bInterfaceClass"; echo 03 > "$T/sys/bus/usb/devices/1-2:1.0/bInterfaceClass"
+: > "$T/sys/bus/usb/drivers_probe"
+printf '#!/bin/sh\necho "{\\"dac\\":{\\"output\\":\\"$(cat "%s/out")\\",\\"usb_bad\\":0}}"\n' "$T" > "$T/bin/eta-rx"
+printf '#!/bin/sh\necho "$*" >> "%s/rclog"\n' "$T" > "$T/bin/rc-service"; chmod +x "$T/bin/"*
+echo "ETA_HOG='on'
+ETA_USB='on'" > "$T/etc/rpi-audio/eta-rx.conf"
+PATH=$T/bin:$PATH
+echo alsa > "$T/out"; go "" 0; is "through ALSA: ETA isn't stopped" "$(cat "$T/rclog" 2>/dev/null)" ""
+is "a DAC without a driver gets it back" "$(cat "$T/sys/bus/usb/drivers_probe")" "1-1:1.0"
+is "hog and direct USB set" "$(grep -cE '^(hog|usb_direct) = on$' "$T/etc/eta-rx.conf")" 2
+echo usb > "$T/out"; go "" 0; is "holding the DAC: stopped first" "$(cat "$T/rclog")" "eta-rx stop"
 exit $fail

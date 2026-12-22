@@ -1,0 +1,5 @@
+/* Pure mode's list on ETA's page */
+.pure-list { list-style: none; margin: .4rem 0; padding: 0; }
+.pure-list li { padding: .15rem 0 .15rem 1.5rem; position: relative; }
+.pure-list li::before { position: absolute; left: 0; content: "✓"; color: var(--ok, #2e9e5b); font-weight: 700; }
+.pure-list li.todo::before { content: "!"; color: var(--warn, #c77700); }

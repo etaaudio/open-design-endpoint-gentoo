@@ -184,6 +184,7 @@ def performance(endpoints):
     except OSError as e:
         errors.append(f"boot settings: {e}")
     errors += perfsettings.apply_all(list(endpoints.values()), auto_governor(endpoints))
+    features.call("tuned", list(endpoints.values()))
     persist()
     print(json.dumps({"errors": errors}))
 
@@ -220,6 +221,7 @@ def main():
         drop_screen_services()
         for err in perfsettings.apply_all(list(endpoints.values()), auto_governor(endpoints)):
             print(f"rpi-tune: {err}", file=sys.stderr)
+        features.call("tuned", list(endpoints.values()))
         return
     if sys.argv[1:] == ["tls"]:   # the panel's certificate: new hostname or address
         try:
