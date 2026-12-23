@@ -6,7 +6,7 @@
     ["smooth", "Smooth", "The fewest interrupts, with your other players still there: ETA has a core of its own, and the network and the DAC "
       + "hand over more at a time. The buffer is at least 50 ms. Not for several rooms playing in sync."],
     ["pure", "Pure", "Only ETA plays, with the least in between: it drives a USB DAC directly, without Linux's sound system, and has the "
-      + "Pi to itself. The other players stay off meanwhile. The direct part is experimental: DACs it can't drive play as before."],
+      + "Pi to itself. The other players stay off meanwhile. The direct part is experimental and needs ETA's busy mode: without it, and with DACs it can't drive, ETA plays as before."],
   ];
   let busy = false;
 
