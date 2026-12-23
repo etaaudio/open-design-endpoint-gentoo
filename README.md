@@ -13,6 +13,19 @@ The ODE OS turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on
 
 ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
 
+## The ETA system
+
+ODE is one part of a set. [ETA](https://github.com/etaaudio/ETA) is the shared part, and the others import a named version of it. **This ODE uses ETA's receiver, version [0.5.0](https://github.com/etaaudio/ETA/releases/tag/v0.5.0)**. The sender goes on your computer; it isn't part of ODE.
+
+| Step | Project | What you download |
+|---|---|---|
+| Play and send | [ETA](https://github.com/etaaudio/ETA) | [ETA for Mac and Windows](https://github.com/etaaudio/ETA/releases/latest), with ETA Player |
+| Play and send, with tone controls | [BAE Sender](https://github.com/etaaudio/bae-sender) | [BAE for Mac](https://github.com/etaaudio/bae-sender/releases/latest), next to ETA |
+| Network | [The ETA protocol](https://github.com/etaaudio/ETA/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
+| Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
+| Receive, a whole system | **ODE** (this one) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
+| Receive, ETA only | [Lyte OS](https://github.com/etaaudio/lyte-os) (experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
+
 ## What you need
 
 - A Raspberry Pi 3, 4 or 5, with its power supply
