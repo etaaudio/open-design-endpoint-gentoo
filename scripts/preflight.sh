@@ -20,12 +20,12 @@ fi
 eselect profile set default/linux/arm64/23.0
 
 log "Overlay Manifests (every ebuild's sources fetched and hashed)"
-for e in /var/db/repos/rpi4-audio/*/*/*.ebuild /var/db/repos/eta/*/*/*.ebuild; do
+for e in /var/db/repos/rpi4-audio/*/*/*.ebuild; do
 	[ -e "$e" ] || continue
 	ebuild "$e" manifest >/dev/null 2>&1 || bad "Manifest failed: ${e#/var/db/repos/}"
 done
 # the repositories must be valid as Portage sees them (repos.conf, layout, masters)
-for r in gentoo rpi4-audio eta; do
+for r in gentoo rpi4-audio; do
 	portageq get_repo_path / "$r" >/dev/null || bad "repository $r is not configured"
 done
 
