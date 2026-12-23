@@ -11,6 +11,7 @@ import test_addons  # noqa: F401  (web/ on the path, fcntl stubbed on Windows)
 import audiosettings
 import perfsettings
 from features import eta as eta_page, etamode, hifi
+from test_eta_usb import DirectUsb  # noqa: F401  (runs with these: ci.yml needs no change)
 
 EPS = json.loads((Path(__file__).parent.parent / "web/endpoints.json").read_text(encoding="utf-8"))
 
@@ -89,6 +90,18 @@ class Modes(unittest.TestCase):
                 self.assertEqual(audiosettings.read_values(self.eta)["usb"], "on" if mode == "pure" else "")
                 self.assertEqual(self.chip, (4005, 4) if mode else (57, 1))
             self.assertEqual((audiosettings.read_values(self.eta), perfsettings.read_settings(), self.on), start)
+
+    def test_leaving_pure_with_direct_usb_chosen(self):
+        audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "hog": "on", "usb": "on"})
+        etamode.switch("pure", EPS, lambda: None)
+        self.calls.clear()
+        conf = self.root / "applied.conf"          # not the panel's eta-rx.conf
+        conf.write_text("usb_direct = on\n")
+        with mock.patch.object(eta_page, "CONF", conf):
+            etamode.switch("", EPS, lambda: None)
+        i = self.calls.index
+        self.assertLess(i(("enable", "shairport-sync")), len(self.calls) - 1 - self.calls[::-1].index(("restart", "eta-rx")))
+        self.assertLess(len(self.calls) - 1 - self.calls[::-1].index(("restart", "eta-rx")), i(("start", "shairport-sync")))   # through ALSA first
 
     def test_small_buffer_is_not_bundled(self):
         self.port()
