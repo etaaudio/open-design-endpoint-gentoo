@@ -58,8 +58,8 @@ Each player has its own tab with an on/off switch and its settings. Changes are 
 |---|---|
 | ![ETA settings](docs/screenshots/eta.png) | ![Performance monitor](docs/screenshots/performance.png) |
 | **ETA**: name, DAC, network port and buffer. "Automatic" is right for most people. | **Performance**: live CPU, temperature and memory, and what each player uses. |
-| ![On a phone](docs/screenshots/phone.png) | |
-| It works on a phone too. | |
+| ![On a phone](docs/screenshots/phone.png) | ![ETA's modes](docs/screenshots/modes.png) |
+| It works on a phone too. | **ETA's modes**: Standard, Smooth or Pure, and Hi-Fi, which stops everything the music doesn't need. |
 
 ### Add-on players
 
