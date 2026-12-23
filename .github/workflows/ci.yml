@@ -1,0 +1,44 @@
+# Checks that take a few minutes, on every push and pull request: scripts, Python, JSON and workflows
+# parse (scripts/lint.sh), and the control panel's tests pass. And ETA's receiver works (eta).
+name: Tests
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:   # update-parts.yml: a newer eta-receiver, before it is taken in
+    inputs: { ref: { type: string } }
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
+      - name: Lint
+        run: bash scripts/lint.sh
+      - name: Control panel tests
+        run: python3 tests/test_addons.py && python3 tests/test_updates.py && python3 tests/test_monitor.py && python3 tests/test_coreplan.py && python3 tests/test_oneplayer.py && python3 tests/test_etamode.py && python3 tests/test_hifi.py
+      - name: Accounts after an update
+        run: sudo bash tests/test_accounts.sh && sh tests/test_eta_config.sh
+
+  # A new eta-receiver works in ODE: ODE's changes to it (config/portage/patches) apply, it
+  # builds, plays bit-perfect, and two receivers, or two DACs, stay in step (0.1 ms).
+  eta:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    env:
+      BENCH: v0.5.0   # ETA's test sender and loopback test, for this job only: never part of ODE
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive, ref: '${{ inputs.ref }}' }
+      - name: ETA's receiver with ODE's patch
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy libasound2-dev libavahi-compat-libdnssd-dev
+          for p in config/portage/patches/media-sound/eta-receiver/*.patch; do patch -d eta-receiver -p1 -F0 < "$p"; done
+          make -C eta-receiver/linux eta-rx/eta-rx eta-hwstamp
+          git clone -q --depth 1 --branch "$BENCH" https://github.com/etaaudio/ETA "$RUNNER_TEMP/eta"
+          make -C "$RUNNER_TEMP/eta/linux"
+          cp eta-receiver/linux/eta-rx/eta-rx "$RUNNER_TEMP/eta/linux/eta-rx/eta-rx"
+          cd "$RUNNER_TEMP/eta" && sudo unshare -n env SECS=5 BINDINGS="raw set cycle group dacs" sh tests/ci_loopback.sh
