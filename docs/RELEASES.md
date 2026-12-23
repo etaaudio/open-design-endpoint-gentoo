@@ -33,6 +33,13 @@ so beta testers move on to it by themselves. A Pi never goes back to an older ve
 To refresh Gentoo's packages for the beta itself, run *Build ODE packages* with **force** on
 `main` first: betas and releases share those packages, so that they are the same ones you tried.
 
+## A newer ETA receiver comes in by itself
+
+Once an hour *Update parts* looks at [eta-receiver](https://github.com/etaaudio/eta-receiver). A newer
+one is tested with ODE's changes (`ci.yml`). If every test passes, `main` moves to it and *Beta of
+main* publishes the next beta. If not, nothing changes. So `main` can hold a receiver nobody has
+heard yet: put a release's tag on the commit of the beta you tried, not on whatever `main` is at.
+
 ## Security fixes don't wait for the month
 
 For OpenSSL, OpenSSH, the kernel, wpa_supplicant, Python or a player that listens on the network:

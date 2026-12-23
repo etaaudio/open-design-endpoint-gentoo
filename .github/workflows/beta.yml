@@ -1,0 +1,29 @@
+name: Beta of main
+
+# Started by update-parts.yml when a newer eta-receiver passed the tests and is on main, or by
+# hand: takes main into beta and starts "Build ODE images" there, which publishes the next beta.
+# (A push made by a workflow starts no other one, so it is started here.) If beta and main
+# conflict, this stops and nothing changes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: beta-of-main
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: beta, fetch-depth: 0 }
+      - run: |
+          git config user.name "ETA Audio"
+          git config user.email 361787505+etaaudio@users.noreply.github.com
+          git merge -q -m "Take main into beta" origin/main
+          git push -q origin HEAD:refs/heads/beta
+          gh workflow run build-image.yml --ref beta
