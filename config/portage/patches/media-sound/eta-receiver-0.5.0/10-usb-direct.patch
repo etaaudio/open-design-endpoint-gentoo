@@ -1,9 +1,9 @@
 # etaaudio/ETA branch usb-direct (hog mode's direct USB output), in ODE until an ETA release has it
 diff --git a/linux/eta-rx/alsa_out.c b/linux/eta-rx/alsa_out.c
-index c8b2b9b..3e059c2 100644
+index 0d5c3f9..2207d68 100644
 --- a/linux/eta-rx/alsa_out.c
 +++ b/linux/eta-rx/alsa_out.c
-@@ -205,7 +205,8 @@ int alsa_outputs(rx_output *o, int max)
+@@ -206,7 +206,8 @@ int alsa_outputs(rx_output *o, int max)
          }
          snd_ctl_close(ctl);
      }
@@ -14,10 +14,10 @@ index c8b2b9b..3e059c2 100644
 -const sink_ops alsa_sink = { "alsa", caps, open_, stop, delay, fill, start, stop, close_ };
 +const sink_ops alsa_sink = { "alsa", caps, open_, stop, delay, fill, start, stop, close_, NULL };
 diff --git a/linux/eta-rx/eta-rx.conf b/linux/eta-rx/eta-rx.conf
-index 92d67f8..6695e35 100644
+index d5f4220..a7fa482 100644
 --- a/linux/eta-rx/eta-rx.conf
 +++ b/linux/eta-rx/eta-rx.conf
-@@ -60,3 +60,8 @@ buffer_ms = 50
+@@ -66,3 +66,8 @@ buffer_ms = 50
  # on: keep the DAC from the first stream on, so no other player on this machine can take it.
  # off: let go of it 5 seconds after a stream ends, for AirPlay, Roon and the like.
  # hog = off
@@ -27,19 +27,30 @@ index 92d67f8..6695e35 100644
 +# can't drive play as always.
 +# usb_direct = off
 diff --git a/linux/eta-rx/helper.c b/linux/eta-rx/helper.c
-index a197e74..b0659c0 100644
+index 48c43c4..b0b6cb6 100644
 --- a/linux/eta-rx/helper.c
 +++ b/linux/eta-rx/helper.c
-@@ -210,7 +210,7 @@ static void send_caps(const rx_addr *dst)
-     uint8_t bm[2];
-     eta_put16(bm, (uint16_t)atomic_load(&rx.buffer_ms));
-     ADD(ETA_TAG_BUFFER_MS, bm, 2);   /* SPEC 1.4: the level senders aim for */
+@@ -95,8 +95,8 @@ static bool saw(const rx_addr *src, const eta_tlv_index *t)
+ }
+ 
+ /* The smallest level offered (revision 1.12): 1 ms played clean through ALSA in busy mode on a Pi 4, 0.75 ran dry.
+- * Simulated DACs offer every size, for tests. */
+-static uint32_t smallest_us(void) { return rx.sink == &sim_sink ? 350 : rx.busy ? 1000 : ETA_BUFFER_MIN_MS * 1000; }
++ * Direct USB output queues 4 ms at least, so not there. Simulated DACs offer every size, for tests. */
++static uint32_t smallest_us(void) { return rx.sink == &sim_sink ? 350 : rx.busy && rx.sink != &usb_sink ? 1000 : ETA_BUFFER_MIN_MS * 1000; }
+ 
+ /* Senders unpaired here one by one: pair_all leaves them out until someone lets them in, or a restart. */
+ static bool kept_out(const uint8_t *id)
+@@ -227,7 +227,7 @@ static void send_caps(const rx_addr *dst)
+     eta_put32(bu, us);
+     eta_put32(bu + 4, smallest_us());
+     ADD(ETA_TAG_BUFFER_US, bu, 8);   /* revision 1.12 */
 -    if (rx.sink == &alsa_sink) {   /* SPEC 1.5: the devices a sender may switch to with SET (at most 8, names cut to 40) */
 +    if (rx.sink != &sim_sink) {   /* SPEC 1.5: the devices a sender may switch to with SET (at most 8, names cut to 40) */
          rx_output o[8];
          uint8_t e[255];
          int k = alsa_outputs(o, 8);
-@@ -698,7 +698,7 @@ static int build_status(char *o, size_t cap)
+@@ -722,7 +722,7 @@ static int build_status(char *o, size_t cap)
      P("]");
      P(",\"dac\":{\"name\":");
      if (rx.dac_name[0]) S(rx.dac_name); else P("null");
@@ -48,7 +59,7 @@ index a197e74..b0659c0 100644
      for (int d = 0; d < rx.ndev; d++) {   /* revision 1.10: every DAC in use, the leader first */
          bool on = h.st == STREAMING && s.cfg_seq == c.seq && c.dacs >> d & 1;
          P("%s{\"id\":", d ? "," : "");
-@@ -891,7 +891,7 @@ static int switch_output(const char *arg, char *o, size_t cap)
+@@ -915,7 +915,7 @@ static int switch_output(const char *arg, char *o, size_t cap)
      char ids[RX_MAX_DACS][64];
      int n = rx_parse_devs(arg, ids, RX_MAX_DACS);
      if (n < 1) return ok_reply(o, cap, "1 to 4 outputs, space-separated");
@@ -57,7 +68,7 @@ index a197e74..b0659c0 100644
      const char *err = apply_output(ids, n);
      return ok_reply(o, cap, err ? err : h.caps.n ? NULL : "switched; the device is busy or offers no usable format (retrying every second)");
  }
-@@ -1065,7 +1065,7 @@ int helper_run(const char *name, const char *state_dir, double seconds, const ch
+@@ -1098,7 +1098,7 @@ int helper_run(const char *name, const char *state_dir, double seconds, const ch
      }
      char ob[RX_MAX_DACS * 64 + 1], od[RX_MAX_DACS][64];
      ssize_t ol = eta_state_load(h.output_path, ob, sizeof ob - 1);
@@ -66,7 +77,7 @@ index a197e74..b0659c0 100644
          ob[ol] = 0;
          int n = rx_parse_devs(ob, od, RX_MAX_DACS);
          if (n > 0) {
-@@ -1144,7 +1144,7 @@ int helper_run(const char *name, const char *state_dir, double seconds, const ch
+@@ -1177,7 +1177,7 @@ int helper_run(const char *name, const char *state_dir, double seconds, const ch
                  }
              }
          }
@@ -76,27 +87,27 @@ index a197e74..b0659c0 100644
              rx_output o[8];
              int k = alsa_outputs(o, 8);
 diff --git a/linux/eta-rx/main.c b/linux/eta-rx/main.c
-index 637fdd6..26ee4db 100644
+index 87765a7..2c26790 100644
 --- a/linux/eta-rx/main.c
 +++ b/linux/eta-rx/main.c
 @@ -25,7 +25,7 @@ uint64_t rx_mono(void)
  static volatile int stop;
  static void on_signal(int sig) { (void)sig; stop = 1; }
  
--enum { K_IFACE, K_NAME, K_ALSA, K_MODE, K_POLL_CPU, K_IRQ_CPU, K_FAIR, K_SIM_PPM, K_STATE_DIR, K_DNSSD, K_BUFFER, K_REMOTE, K_LABEL, K_DACLAT, K_QUIET, K_HOG, K_N };
-+enum { K_IFACE, K_NAME, K_ALSA, K_MODE, K_POLL_CPU, K_IRQ_CPU, K_FAIR, K_SIM_PPM, K_STATE_DIR, K_DNSSD, K_BUFFER, K_REMOTE, K_LABEL, K_DACLAT, K_QUIET, K_HOG, K_USB, K_N };
+-enum { K_IFACE, K_NAME, K_ALSA, K_MODE, K_POLL_CPU, K_IRQ_CPU, K_FAIR, K_SIM_PPM, K_STATE_DIR, K_DNSSD, K_BUFFER, K_REMOTE, K_LABEL, K_DACLAT, K_QUIET, K_HOG, K_PAIRALL, K_N };
++enum { K_IFACE, K_NAME, K_ALSA, K_MODE, K_POLL_CPU, K_IRQ_CPU, K_FAIR, K_SIM_PPM, K_STATE_DIR, K_DNSSD, K_BUFFER, K_REMOTE, K_LABEL, K_DACLAT, K_QUIET, K_HOG, K_USB, K_PAIRALL, K_N };
  static eta_conf_kv conf[K_N] = {
      [K_IFACE] = { "interface", "", NULL },       [K_NAME] = { "name", "", NULL },
      [K_ALSA] = { "alsa_device", "", "hw:0" },    [K_MODE] = { "mode", "", "busy" },
-@@ -38,6 +38,7 @@ static eta_conf_kv conf[K_N] = {
-     [K_DACLAT] = { "dac_latency_us", "", "0" },    /* SPEC 10.3: the DAC's latency past the driver, for group sync */
+@@ -39,6 +39,7 @@ static eta_conf_kv conf[K_N] = {
      [K_LABEL] = { "dac_label", "", "" },
+     [K_PAIRALL] = { "pair_all", "", "on" },   /* revision 1.12: every sender that says HELLO pairs, not only the first */
      [K_HOG] = { "hog", "", "off" },   /* on: keep the DAC open between streams, so no other player can take it */
 +    [K_USB] = { "usb_direct", "", "off" },   /* experimental, with hog: drive a USB DAC without ALSA (usb_out.c) */
      [K_QUIET] = { "dac_quiet_start", "", "on" },   /* revision 1.10: follower DACs start on 100 ms of silence */   /* the DAC's name for senders, e.g. the DAC behind an S/PDIF output */
  };
  
-@@ -190,6 +191,12 @@ int main(int argc, char **argv)
+@@ -191,6 +192,12 @@ int main(int argc, char **argv)
          return 2;
      }
      rx.hog = !strcmp(conf[K_HOG].value, "on");
@@ -109,16 +120,16 @@ index 637fdd6..26ee4db 100644
      long dl = strtol(conf[K_DACLAT].value, NULL, 10);
      if (dl < -100000 || dl > 100000) {
          fprintf(stderr, "eta-rx: dac_latency_us must be -100000..100000\n");
-@@ -216,7 +223,7 @@ int main(int argc, char **argv)
+@@ -230,7 +237,7 @@ int main(int argc, char **argv)
          return 1;
      }
-     atomic_store(&rx.buffer_ms, (uint32_t)bms);   /* a `buffer` command's saved choice overrides it (helper.c) */
+     atomic_store(&rx.buffer_us, bus);   /* a `buffer` command's saved choice overrides it (helper.c) */
 -    rx.sink = no_alsa ? &sim_sink : &alsa_sink;
 +    rx.sink = no_alsa ? &sim_sink : usb_direct && rx.hog ? &usb_sink : &alsa_sink;
  
      /* Allocate everything, then lock it in memory: the polling thread never faults. */
      if (ring_alloc(&rx.ring)) { fprintf(stderr, "eta-rx: out of memory\n"); return 1; }
-@@ -262,6 +269,7 @@ int main(int argc, char **argv)
+@@ -276,6 +283,7 @@ int main(int argc, char **argv)
      int code = helper_run(conf[K_NAME].value, conf[K_STATE_DIR].value, seconds, sock, &stop);
      atomic_store(&rx.quit, true);
      pthread_join(poll, NULL);
@@ -127,20 +138,20 @@ index 637fdd6..26ee4db 100644
      return code;
  }
 diff --git a/linux/eta-rx/poll.c b/linux/eta-rx/poll.c
-index 6075146..7d0e842 100644
+index 3916841..b4b83e3 100644
 --- a/linux/eta-rx/poll.c
 +++ b/linux/eta-rx/poll.c
-@@ -225,7 +225,7 @@ static int64_t output_cycle(uint64_t now)
+@@ -234,7 +234,7 @@ static int64_t output_cycle(uint64_t now)
      bool follow = p.cfg.has_target && p.cfg.accepting;
      if (!p.running) {
-         uint32_t level = atomic_load_explicit(&rx.buffer_ms, memory_order_relaxed);
--        uint32_t fill = MS_FRAMES(eta_alsa_fill_ms(level));
-+        uint32_t fill = MS_FRAMES(rx.sink->fill_ms ? rx.sink->fill_ms(level) : eta_alsa_fill_ms(level));
-         int64_t need = follow ? eta_sync_start_frames(p.cfg.rate, p.cfg.target_ns, rx.lat_ns[0]) : MS_FRAMES(level);
+         uint32_t level = level_us();
+-        uint32_t fill = US_FRAMES(eta_alsa_fill_us(level));
++        uint32_t fill = rx.sink->fill_ms ? US_FRAMES(rx.sink->fill_ms(level / 1000) * 1000) : US_FRAMES(eta_alsa_fill_us(level));
+         int64_t need = follow ? eta_sync_start_frames(p.cfg.rate, p.cfg.target_ns, rx.lat_ns[0]) : US_FRAMES(level);
          int64_t have = ring_ahead(&rx.ring) + (follow ? fill : 0);   /* a follower's lag counts what it queues too */
          if (follow && need < fill) need = fill;
 diff --git a/linux/eta-rx/rx.h b/linux/eta-rx/rx.h
-index dd08c35..3366433 100644
+index 5ee4d90..1f266c3 100644
 --- a/linux/eta-rx/rx.h
 +++ b/linux/eta-rx/rx.h
 @@ -145,8 +145,9 @@ typedef struct {
@@ -175,7 +186,7 @@ index 68dcca8..d0bfa5b 100644
 +const sink_ops sim_sink = { "simulated", caps, open_, reset, delay, fill, start, stop, close_, NULL };
 diff --git a/linux/eta-rx/usb_out.c b/linux/eta-rx/usb_out.c
 new file mode 100644
-index 0000000..b4b9865
+index 0000000..7a13dc9
 --- /dev/null
 +++ b/linux/eta-rx/usb_out.c
 @@ -0,0 +1,538 @@
@@ -605,7 +616,7 @@ index 0000000..b4b9865
 +        }
 +    }
 +    if (u.dead) { give_back(); return ETA_ERR_NO_DAC; }
-+    uint32_t b = atomic_load(&rx.buffer_ms);   /* 3 x 4 ms queued, 3 x 2 for small buffers, 4 x 1 for the smallest */
++    uint32_t b = atomic_load(&rx.buffer_us) / 1000;   /* 3 x 4 ms queued, 3 x 2 for small buffers, 4 x 1 for the smallest */
 +    atomic_store(&u.fill_ms, b >= 40 ? 12 : b >= 15 ? 6 : 4);
 +    u.packs = (b >= 40 ? 32u : b >= 15 ? 16u : 8u) >> u.alt[k].out_shift;
 +    u.stride = u.alt[k].subslot * 2u;

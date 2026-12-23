@@ -95,6 +95,11 @@ class Modes(unittest.TestCase):
         self.status = {"buffer_ms": 10}
         etamode.switch("pure", EPS, lambda: None)
         self.assertEqual(self.chip, (57, 1))
+        self.status = {"buffer_ms": 1.5}                                                    # under 10 ms: a fraction
+        self.assertEqual(etamode.buffer_ms({}), 1.5)
+        etamode.tuned(EPS)
+        self.assertEqual(self.chip, (57, 1))
+        self.assertTrue(any(c["text"].startswith("The buffer is 1.5 ms") for c in etamode.checks("smooth", EPS, self.status) if not c["ok"]))
         self.status = {"buffer_ms": 50}
         etamode.tuned(EPS)
         self.assertEqual(self.chip, (4005, 4))

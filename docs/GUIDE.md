@@ -108,7 +108,7 @@ The **System** tab shows the network as it is now (each port's address, link spe
   | AirPlay | speaker name, output |
   | Tune | bridge name, output, native DSD |
   | UPnP | renderer name, OpenHome on/off, UPnP-AV on/off |
-  | ETA | receiver name, DAC (automatic by default), network port (automatic, Ethernet or Wi-Fi), buffer, remote control from senders |
+  | ETA | receiver name, DAC (automatic by default), network port (automatic, Ethernet or Wi-Fi), buffer, remote control from senders, pairing new senders by themselves |
   | Roon, HQPlayer | set in Roon and in HQPlayer; the tab says where |
 
   Saving writes `/etc/rpi-audio/<service>.conf`, which the service's init script reads. A running player restarts to apply it. Every value is checked against the schema in `endpoints.json` by the server and again by the root helper, and none can contain quotes, `$`, backticks or backslashes. You can edit those files over SSH too.

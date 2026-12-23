@@ -49,7 +49,7 @@ def key(version: str):
 
 # name, version here, how to find the newest, where to change it
 def eta():
-    return re.search(r"ETA_VERSION:-([\d.]+)", text("build.sh"))[1], release("etaaudio/ETA"), "`ETA_VERSION` in build.sh, and rename the ebuild in overlay/media-sound/eta-tui/; drop or renew config/portage/patches/media-sound/eta-receiver-*"
+    return re.search(r"ETA_VERSION:-([\d.]+)", text("build.sh"))[1], release("etaaudio/ETA"), "`ETA_VERSION` in build.sh, and rename the ebuild in overlay/media-sound/eta-tui/, and change the number in README.md; drop or renew config/portage/patches/media-sound/eta-receiver-*"
 
 
 def sendspin():
