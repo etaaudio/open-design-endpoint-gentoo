@@ -141,10 +141,10 @@ def checks(mode: str, endpoints, status: dict) -> list:
         f"The processor isn't at full speed (governor {gov or 'unknown'}): it is once ETA has its own core.")
     bms = status.get("buffer_ms")
     bundling = bundled(coalesce(_wired() or "-"))
-    if bundling and isinstance(bms, int) and bms < ROOM:
+    if bundling and isinstance(bms, (int, float)) and bms < ROOM:
         add(False, f"The network hands over {PACKETS} packets at a time, which needs {ROOM} ms of buffer; it is {bms} ms. Set it here and save.")
     if mode == "smooth":
-        if isinstance(bms, int):
+        if isinstance(bms, (int, float)):
             add(bms >= 40, f"Buffer: {bms} ms, so the DAC gets big pieces." if bms >= 40 else
                 f"The buffer is {bms} ms (set on a sender?): from 40 ms up, the DAC needs far fewer interrupts.")
         f = p.SYS / "module/snd_usb_audio/parameters/bundle_ms"
@@ -230,10 +230,10 @@ def tuned(endpoints) -> None:
         confine({SYSTEM_CORE})
 
 
-def buffer_ms(values: dict) -> int:
+def buffer_ms(values: dict) -> float:
     """The panel's, which ETA starts with; else the one in use (eta-tui); else ETA's 50."""
     now = features_eta().get("buffer_ms")
-    return int(values.get("buffer") or (now if isinstance(now, int) else 50))
+    return float(values.get("buffer") or (now if isinstance(now, (int, float)) else 50))      # 1.5: under 10 ms (ETA 0.5)
 
 
 def features_eta() -> dict:
@@ -283,7 +283,7 @@ def switch(mode: str, endpoints: list, persist) -> list:
         new = dict(ETA[mode])
         if mode == "smooth":      # a bigger buffer stays; one chosen in eta-tui counts, and gives way to a panel's
             now = features_eta().get("buffer_ms")
-            if (now if isinstance(now, int) else int(values.get("buffer") or 50)) >= 50:
+            if (now if isinstance(now, (int, float)) else int(values.get("buffer") or 50)) >= 50:
                 new["buffer"] = values.get("buffer", "")
         values.update(new)
         perf.update(PERF if perf["governor"] != "performance" else {**PERF, "governor": "performance"})

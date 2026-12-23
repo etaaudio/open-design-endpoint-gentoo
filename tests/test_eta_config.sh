@@ -33,10 +33,12 @@ echo 01 > "$T/sys/bus/usb/devices/1-1:1.0/bInterfaceClass"; echo 01 > "$T/sys/bu
 printf '#!/bin/sh\necho "{\\"dac\\":{\\"output\\":\\"$(cat "%s/out")\\",\\"usb_bad\\":0}}"\n' "$T" > "$T/bin/eta-rx"
 printf '#!/bin/sh\necho "$*" >> "%s/rclog"\n' "$T" > "$T/bin/rc-service"; chmod +x "$T/bin/"*
 echo "ETA_HOG='on'
-ETA_USB='on'" > "$T/etc/rpi-audio/eta-rx.conf"
+ETA_USB='on'
+ETA_PAIR_ALL='off'" > "$T/etc/rpi-audio/eta-rx.conf"
 PATH=$T/bin:$PATH
 echo alsa > "$T/out"; go "" 0; is "through ALSA: ETA isn't stopped" "$(cat "$T/rclog" 2>/dev/null)" ""
 is "a DAC without a driver gets it back" "$(cat "$T/sys/bus/usb/drivers_probe")" "1-1:1.0"
 is "hog and direct USB set" "$(grep -cE '^(hog|usb_direct) = on$' "$T/etc/eta-rx.conf")" 2
+is "pairing by itself off" "$(grep -cx 'pair_all = off' "$T/etc/eta-rx.conf")" 1
 echo usb > "$T/out"; go "" 0; is "holding the DAC: stopped first" "$(cat "$T/rclog")" "eta-rx stop"
 exit $fail
