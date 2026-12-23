@@ -36,9 +36,9 @@ To refresh Gentoo's packages for the beta itself, run *Build ODE packages* with 
 ## A newer ETA receiver comes in by itself
 
 Once an hour *Update parts* looks at [eta-receiver](https://github.com/etaaudio/eta-receiver). A newer
-one is tested with ODE's changes (`ci.yml`). If every test passes, `main` moves to it and *Beta of
-main* publishes the next beta. If not, nothing changes. So `main` can hold a receiver nobody has
-heard yet: put a release's tag on the commit of the beta you tried, not on whatever `main` is at.
+one is tested with ODE's changes (`ci.yml`). If every test passes, the branch named in the repository
+variable `UPDATE_BRANCH` moves to it: set it to `integrate`, so `main` stays what was last released.
+If a test fails, nothing changes. GitHub reads the schedule from `main`, so the workflow has to be there.
 
 ## Security fixes don't wait for the month
 

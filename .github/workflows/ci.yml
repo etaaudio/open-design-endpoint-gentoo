@@ -5,7 +5,7 @@ on:
   push:
     branches: ['**']
   pull_request:
-  workflow_call:   # update-parts.yml: a newer eta-receiver, before main moves to it
+  workflow_call:   # update-parts.yml: a newer eta-receiver, before it is taken in
     inputs: { ref: { type: string } }
 permissions:
   contents: read
