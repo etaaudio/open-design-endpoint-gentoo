@@ -31,6 +31,7 @@ jobs:
       KERNEL_CHOICES: ${{ matrix.choice }}
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: recursive }
       - name: Free disk space
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true

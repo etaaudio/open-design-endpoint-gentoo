@@ -9,6 +9,7 @@ on:
     paths:
       - config/**
       - overlay/**
+      - eta-receiver
       - scripts/build-packages.sh
       - scripts/packages-key.sh
       - scripts/build-kernel.sh

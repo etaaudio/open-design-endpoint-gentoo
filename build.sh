@@ -81,7 +81,6 @@ MIRROR=${GENTOO_MIRROR:-https://distfiles.gentoo.org}
 ODE_VERSION=${ODE_VERSION:-dev-$(date -u +%Y%m%d)}
 RELEASES_URL=${RELEASES_URL:-https://github.com/etaaudio/open-design-endpoint-gentoo/releases}
 UPDATE_SIGNING_KEY=${UPDATE_SIGNING_KEY:-}
-ETA_VERSION=${ETA_VERSION:-0.5.0}
 BOOT_MB=256
 
 # One image per board, each compiled for its own CPU and with its own kernel.
@@ -287,10 +286,13 @@ if [ "$STAGE" != image ]; then
 	cp -a "$HERE/overlay" "$ROOT/var/db/repos/rpi4-audio"
 	copy_panel
 
-	# ETA ships its own Gentoo overlay inside its source tree
-	rm -rf "$WORK/eta-src" "$ROOT/var/db/repos/eta"
-	git clone -q --depth 1 --branch "v$ETA_VERSION" https://github.com/etaaudio/ETA "$WORK/eta-src"
-	cp -a "$WORK/eta-src/packaging/gentoo" "$ROOT/var/db/repos/eta"
+	# ETA's receiver and eta-tui come from the eta-receiver submodule: its commit is the version.
+	# Their ebuilds find the source in files/, so the sums below see it change.
+	[ -e "$HERE/eta-receiver/eta-protocol/common" ] || die "eta-receiver is missing: git submodule update --init --recursive"
+	d=$ROOT/var/db/repos/rpi4-audio/media-sound
+	mkdir -p "$d/eta-receiver/files/src" "$d/eta-tui/files/src"
+	tar -C "$HERE/eta-receiver" --exclude=.git --exclude=./tools -cf - . | tar -C "$d/eta-receiver/files/src" -xf -
+	tar -C "$HERE/eta-receiver/tools/eta-tui" -cf - . | tar -C "$d/eta-tui/files/src" -xf -
 
 	# Stored packages are used whenever version and USE match, so an overlay package
 	# edited without a revision bump would come back from the cache unchanged. Compare
@@ -299,7 +301,7 @@ if [ "$STAGE" != image ]; then
 	SUMS=$WORK/binpkgs/.ode-overlay.sums
 	overlay_sums() {
 		local d
-		for d in "$ROOT"/var/db/repos/rpi4-audio/*/* "$ROOT"/var/db/repos/eta/*/*; do
+		for d in "$ROOT"/var/db/repos/rpi4-audio/*/*; do
 			[ -d "$d" ] && ls "$d"/*.ebuild >/dev/null 2>&1 || continue
 			# its patches (config/portage/patches/<category>/<package>*) count too
 			printf '%s %s\n' "$( { (cd "$d" && find . -type f ! -name Manifest -print0 | sort -z | xargs -0 sha256sum)
