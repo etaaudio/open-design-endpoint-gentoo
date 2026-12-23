@@ -1,5 +1,6 @@
 """Add-on players: every player but ETA installs from its panel tab as a signed module
 (web/addons.py does the work; docs/ADDONS.md)."""
+import json
 import os
 import subprocess
 import sys
@@ -72,6 +73,11 @@ def _run(args, persist):
     if len(args) != 2 or args[0] not in ("install", "remove") or args[1] not in addons.known_ids():
         sys.exit("not an add-on")
     (addons.install if args[0] == "install" else addons.remove)(args[1], persist=persist)
+    if args[0] == "remove":
+        import __main__ as svcctl     # it runs this command
+        import features
+        with open(svcctl.ENDPOINTS, encoding="utf-8") as f:
+            features.call("players_changed", json.load(f), svcctl.prepare)
 
 
 def _refresh(args, persist):

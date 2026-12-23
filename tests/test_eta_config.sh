@@ -41,4 +41,13 @@ is "a DAC without a driver gets it back" "$(cat "$T/sys/bus/usb/drivers_probe")"
 is "hog and direct USB set" "$(grep -cE '^(hog|usb_direct) = on$' "$T/etc/eta-rx.conf")" 2
 is "pairing by itself off" "$(grep -cx 'pair_all = off' "$T/etc/eta-rx.conf")" 1
 echo usb > "$T/out"; go "" 0; is "holding the DAC: stopped first" "$(cat "$T/rclog")" "eta-rx stop"
+# another player on: through ALSA, and the choice is kept for when it is off again
+mkdir -p "$T/usr/share/rpi-audio-web" "$T/etc/runlevels/default"; cp web/endpoints.json "$T/usr/share/rpi-audio-web/"
+usb() { sed -n 's/^usb_direct = //p' "$T/etc/eta-rx.conf"; }
+echo alsa > "$T/out"; : > "$T/etc/runlevels/default/eta-rx"; go "" 0; is "only ETA on: direct USB" "$(usb)" on
+for s in shairport-sync upmpdcli roonbridge; do
+	: > "$T/etc/runlevels/default/$s"; go "" 0; is "$s on: through ALSA" "$(usb)" off
+	is "$s on: the choice is kept" "$(grep -c "^ETA_USB='on'" "$T/etc/rpi-audio/eta-rx.conf")" 1
+	rm "$T/etc/runlevels/default/$s"; go "" 0; is "$s off again: direct USB" "$(usb)" on
+done
 exit $fail
