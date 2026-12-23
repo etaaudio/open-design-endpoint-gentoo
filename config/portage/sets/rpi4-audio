@@ -11,7 +11,7 @@ app-editors/nano
 
 # Audio: ETA is the image's only player. Every other one is an add-on, its packages in
 # sets/ode-addon-<endpoint id> (docs/LEAN.md, docs/ADDONS.md).
-media-sound/eta-receiver::eta
+media-sound/eta-receiver
 # its live view, for the ETA page of the control panel
 media-sound/eta-tui
 

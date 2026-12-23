@@ -20,18 +20,22 @@ jobs:
       - name: Accounts after an update
         run: sudo bash tests/test_accounts.sh && sh tests/test_eta_config.sh
 
-  # ODE changes ETA's receiver (config/portage/patches): that it applies to the version ODE
-  # uses, builds, and two receivers, or two DACs, still play in step (0.1 ms), which needs a steady machine.
+  # A new eta-receiver works in ODE: ODE's changes to it (config/portage/patches) apply, it
+  # builds, plays bit-perfect, and two receivers, or two DACs, stay in step (0.1 ms).
   eta:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
+    env:
+      BENCH: v0.5.0   # ETA's test sender and loopback test, for this job only: never part of ODE
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: recursive }
       - name: ETA's receiver with ODE's patch
         run: |
-          v=$(sed -n 's/^ETA_VERSION=.*:-\([0-9.]*\)}.*/\1/p' build.sh)
           sudo apt-get update -q && sudo apt-get install -qy libasound2-dev libavahi-compat-libdnssd-dev
-          git clone -q --depth 1 --branch "v$v" https://github.com/etaaudio/ETA "$RUNNER_TEMP/eta"
-          cat "config/portage/patches/media-sound/eta-receiver-$v/"*.patch | patch -d "$RUNNER_TEMP/eta" -p1
+          for p in config/portage/patches/media-sound/eta-receiver/*.patch; do patch -d eta-receiver -p1 -F0 < "$p"; done
+          make -C eta-receiver/linux eta-rx/eta-rx eta-hwstamp
+          git clone -q --depth 1 --branch "$BENCH" https://github.com/etaaudio/ETA "$RUNNER_TEMP/eta"
           make -C "$RUNNER_TEMP/eta/linux"
-          cd "$RUNNER_TEMP/eta" && sudo unshare -n env SECS=5 BINDINGS="raw group dacs" sh tests/ci_loopback.sh
+          cp eta-receiver/linux/eta-rx/eta-rx "$RUNNER_TEMP/eta/linux/eta-rx/eta-rx"
+          cd "$RUNNER_TEMP/eta" && sudo unshare -n env SECS=5 BINDINGS="raw set cycle group dacs" sh tests/ci_loopback.sh
