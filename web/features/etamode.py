@@ -312,17 +312,18 @@ def switch(mode: str, endpoints: list, persist) -> list:
         host.disable(svc)
     if old["mode"] == "pure":
         confine(set(range(clean["cores"])) - perfsettings.cpus(perfsettings._read(perfsettings.SYS / "devices/system/cpu/isolated")) or {0})
+    import features
     for e in back:
         if not all(host.installed(x) for x in e["services"]):
             continue
         for x in e["services"]:
             host.enable(x)
+        features.call("players_changed", endpoints, m.prepare)
         for x in reversed(e["services"]):
             m.prepare(x)
             if host.start(x):
                 errors.append(f"{e['name']} didn't start")
         m.pin(e)
-    import features
     features.call("tuned", endpoints)       # this file's, and the Hi-Fi countdown
     persist()
     return errors
