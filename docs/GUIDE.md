@@ -163,8 +163,6 @@ Only one endpoint can hold the DAC at a time. By default, switching one on in th
 sudo rc-service squeezelite stop && sudo rc-update del squeezelite   # for example
 ```
 
-ETA can carry patches until its next release has them: `config/portage/patches/media-sound/eta-receiver-<version>/`. They apply to that version only.
-
 Per-endpoint options are in `/etc/conf.d/{squeezelite,tune-bridge}`, `/etc/shairport-sync.conf`, `/etc/networkaudiod/networkaudiod.xml`, `/etc/upmpdcli.conf` and `/etc/mpd.conf`. Their messages, and the control panel's, go to `/var/log/syslog`; other notices to `/var/log/messages`.
 
 **Spotify:** ODE has no Spotify Connect player. The open-source one, librespot, was an add-on up to v0.3.0-beta.1; Spotify is phasing such players out and refuses them for a growing number of Premium accounts ([librespot #1649](https://github.com/librespot-org/librespot/issues/1649)). Play from the Spotify app on an iPhone, iPad or Mac over AirPlay instead.

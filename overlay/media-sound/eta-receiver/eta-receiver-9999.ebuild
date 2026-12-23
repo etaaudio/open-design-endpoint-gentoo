@@ -1,7 +1,7 @@
 # Copyright 2026 etaaudio
 # Distributed under the terms of the MIT license
 # ETA's receiver, from the eta-receiver submodule (build.sh puts it in files/src; its commit is the
-# version). ODE's changes to it: config/portage/patches/media-sound/eta-receiver/.
+# version).
 
 EAPI=8
 
