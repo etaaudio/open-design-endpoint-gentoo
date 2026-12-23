@@ -270,6 +270,7 @@ def main():
             off += fn(endpoint, list(endpoints.values()))
         for svc in services:                 # on at boot
             rc |= host.enable(svc)
+        features.call("players_changed", list(endpoints.values()), prepare)
         for svc in reversed(services):       # helpers first, then the endpoint
             prepare(svc)
             rc |= host.start(svc)
@@ -283,10 +284,12 @@ def main():
                 for svc in reversed(e["services"]):
                     prepare(svc)
                     host.start(svc)
+            features.call("players_changed", list(endpoints.values()), prepare)
     elif action == "disable":
         for svc in services:                 # endpoint first, then its helpers
             host.stop(svc)
             rc |= host.disable(svc)
+        features.call("players_changed", list(endpoints.values()), prepare)
     elif action == "set":
         try:
             data = json.loads(sys.stdin.read(8192) or "{}")

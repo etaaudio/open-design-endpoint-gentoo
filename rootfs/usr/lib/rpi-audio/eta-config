@@ -86,6 +86,16 @@ fi
 [ -n "$ETA_PAIR_ALL" ] && set_key pair_all "$ETA_PAIR_ALL"
 [ -n "$ETA_MODE" ] && set_key mode "$ETA_MODE"            # after Wi-Fi: an explicit choice wins
 [ -n "$ETA_HOG" ] && set_key hog "$ETA_HOG"
+# Direct USB is untested next to other players: while one is on, ETA goes through ALSA. The
+# choice stays in $PANEL; the panel runs this again when players go on or off (features/eta.py).
+other_player_on() {
+	for s in $(python3 -c 'import json, sys
+print(*(e["services"][0] for e in json.load(open(sys.argv[1])) if e["id"] != "eta"))' "$R/usr/share/rpi-audio-web/endpoints.json" 2>/dev/null); do
+		[ -e "$R/etc/runlevels/default/$s" ] && return 0
+	done
+	return 1
+}
+if [ "$ETA_USB" = on ] && other_player_on; then ETA_USB=off; fi
 [ -n "$ETA_USB" ] && set_key usb_direct "$ETA_USB"
 [ -n "$ETA_POLL_CPU" ] && set_key poll_cpu "$ETA_POLL_CPU"
 [ -n "$ETA_IRQ_CPU" ] && set_key irq_cpu "$ETA_IRQ_CPU"
