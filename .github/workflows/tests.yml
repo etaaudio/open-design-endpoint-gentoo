@@ -21,7 +21,7 @@ jobs:
         run: sudo bash tests/test_accounts.sh && sh tests/test_eta_config.sh
 
   # ODE changes ETA's receiver (config/portage/patches): that it applies to the version ODE
-  # uses, builds, and two receivers still play in step (0.1 ms), which needs a steady machine.
+  # uses, builds, and two receivers, or two DACs, still play in step (0.1 ms), which needs a steady machine.
   eta:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -34,4 +34,4 @@ jobs:
           git clone -q --depth 1 --branch "v$v" https://github.com/etaaudio/ETA "$RUNNER_TEMP/eta"
           cat "config/portage/patches/media-sound/eta-receiver-$v/"*.patch | patch -d "$RUNNER_TEMP/eta" -p1
           make -C "$RUNNER_TEMP/eta/linux"
-          cd "$RUNNER_TEMP/eta" && sudo unshare -n env SECS=5 BINDINGS="raw group" sh tests/ci_loopback.sh
+          cd "$RUNNER_TEMP/eta" && sudo unshare -n env SECS=5 BINDINGS="raw group dacs" sh tests/ci_loopback.sh
