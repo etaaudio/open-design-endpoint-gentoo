@@ -61,6 +61,7 @@ jobs:
       KERNEL_WAIT: ${{ inputs.kernel_wait }}
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: recursive }
 
       - name: Free disk space
         run: |

@@ -15,7 +15,7 @@ ODE (Open Design Endpoint) is a network audio endpoint OS for the Raspberry Pi 3
 | HQPlayer NAA | `media-sound/networkaudiod` | `networkaudiod` | Signalyst binary |
 | Tune (OAAT) | `media-sound/tune-bridge` | `tune-bridge` | this overlay, built from [Tune-Audio/oaat](https://github.com/Tune-Audio/oaat) |
 | UPnP/DLNA & OpenHome | `media-sound/upmpdcli` + `mpd` | `upmpdcli`, `mpd` | `::gentoo` |
-| ETA | `media-sound/eta-receiver::eta` | `eta-rx` | ETA's own overlay, from [etaaudio/ETA](https://github.com/etaaudio/ETA) |
+| ETA | `media-sound/eta-receiver` | `eta-rx` | our overlay; source: [eta-receiver](https://github.com/etaaudio/eta-receiver), linked in this repository |
 
 On a fresh image ETA is on and ready, and the other installed endpoints are off; turn on the ones you use in the control panel. Only the base services start at boot: networking (dhcpcd), SSH, Avahi, chrony, syslog and the control panel. To have some endpoints on from the first boot, set `ENABLED_ENDPOINTS` (OpenRC service names, for example `eta-rx roonbridge`; the default is `eta-rx`) as a build variable. Each endpoint announces itself under the hostname (`ode` by default).
 
@@ -33,7 +33,7 @@ The build has two stages, so a release compiles nothing:
 
 Run **Build ODE packages** by hand with *force* to pick up Gentoo's newest package versions when nothing here changed. Everything runs on GitHub's native arm64 runner (`ubuntu-24.04-arm`), so nothing is emulated; Ubuntu is only the build host. GitHub's free arm64 runners are for **public** repositories; a private repository needs a paid larger runner.
 
-You can also build on any arm64 Linux machine with `sudo ./build.sh` (both stages; `STAGE=packages` or `STAGE=image` for one). The environment variables are listed at the top of the script.
+You can also build on any arm64 Linux machine: `git clone --recursive` this repository, then `sudo ./build.sh` (both stages; `STAGE=packages` or `STAGE=image` for one). The environment variables are listed at the top of the script.
 
 ## First boot
 

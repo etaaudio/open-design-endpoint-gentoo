@@ -99,6 +99,7 @@ jobs:
       ODE_TREE: ${{ needs.check.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: recursive }
       - name: Install host tools
         run: |
           sudo apt-get update
@@ -121,6 +122,7 @@ jobs:
       ODE_TREE: ${{ needs.check.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: recursive }
       - name: Install host tools
         run: |
           sudo apt-get update

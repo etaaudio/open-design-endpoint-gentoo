@@ -38,6 +38,7 @@ jobs:
       BOARD: ${{ matrix.board }}
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: recursive }
 
       - name: Free disk space
         run: |

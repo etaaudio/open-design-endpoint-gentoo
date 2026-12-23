@@ -48,10 +48,6 @@ def key(version: str):
 
 
 # name, version here, how to find the newest, where to change it
-def eta():
-    return re.search(r"ETA_VERSION:-([\d.]+)", text("build.sh"))[1], release("etaaudio/ETA"), "`ETA_VERSION` in build.sh, and rename the ebuild in overlay/media-sound/eta-tui/, and change the number in README.md; drop or renew config/portage/patches/media-sound/eta-receiver-*"
-
-
 def sendspin():
     return (re.search(r"^SENDSPIN_VERSION=([\d.]+)", text("scripts/build-packages.sh"), re.M)[1],
             json.loads(get("https://pypi.org/pypi/sendspin/json"))["info"]["version"],
@@ -78,7 +74,6 @@ def networkaudiod():
 
 TARBALL = " and its tarball in scripts/build-packages.sh"
 SOURCES = {
-    "ETA": eta,
     "shairport-sync (AirPlay)": tagged("shairport-sync", "mikebrady/shairport-sync"),
     "nqptp (AirPlay)": tagged("nqptp", "mikebrady/nqptp"),
     "tune-bridge (Tune)": tagged("tune-bridge", "Tune-Audio/oaat", TARBALL),
