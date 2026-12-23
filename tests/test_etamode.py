@@ -10,7 +10,7 @@ from unittest import mock
 import test_addons  # noqa: F401  (web/ on the path, fcntl stubbed on Windows)
 import audiosettings
 import perfsettings
-from features import eta as eta_page, etamode
+from features import eta as eta_page, etamode, hifi
 
 EPS = json.loads((Path(__file__).parent.parent / "web/endpoints.json").read_text(encoding="utf-8"))
 
@@ -36,7 +36,7 @@ class Modes(unittest.TestCase):
                   mock.patch.object(host, "installed", lambda s: s != "roonbridge"), mock.patch.object(host, "started", lambda s: s in self.on),
                   mock.patch.object(host, "service_state", lambda s: {"enabled": s in self.on, "state": "active" if s in self.on else "inactive"}),
                   mock.patch.object(host, "service_pids", lambda s: set()), mock.patch.object(etamode, "RUN", root / "run"),
-                  mock.patch.object(eta_page, "status", lambda: self.status), mock.patch.object(etamode, "coalesce", self.coalesce),
+                  mock.patch.object(eta_page, "status", lambda: self.status), mock.patch.object(etamode, "coalesce", self.coalesce), mock.patch.object(hifi, "tuned", lambda e: None),
                   *(mock.patch.object(host, k, do(k)) for k in ("start", "stop", "restart", "enable", "disable"))):
             p.start()
             self.addCleanup(p.stop)
@@ -87,8 +87,19 @@ class Modes(unittest.TestCase):
                 self.assertEqual(etamode.switch(mode, EPS, lambda: None), [])
                 self.assertEqual(self.on, {"eta-rx"} if mode == "pure" else start[2])
                 self.assertEqual(audiosettings.read_values(self.eta)["usb"], "on" if mode == "pure" else "")
-                self.assertEqual(self.chip, (4005, 4) if mode == "smooth" else (57, 1))
+                self.assertEqual(self.chip, (4005, 4) if mode else (57, 1))
             self.assertEqual((audiosettings.read_values(self.eta), perfsettings.read_settings(), self.on), start)
+
+    def test_small_buffer_is_not_bundled(self):
+        self.port()
+        self.status = {"buffer_ms": 10}
+        etamode.switch("pure", EPS, lambda: None)
+        self.assertEqual(self.chip, (57, 1))
+        self.status = {"buffer_ms": 50}
+        etamode.tuned(EPS)
+        self.assertEqual(self.chip, (4005, 4))
+        self.status = {"buffer_ms": 10, "realtime": True, "dac": {"output": "usb"}}           # changed in eta-tui since
+        self.assertTrue(any("needs 40 ms" in c["text"] for c in etamode.checks("pure", EPS, self.status) if not c["ok"]))
 
     def test_beta5_file(self):
         etamode.SETTINGS.write_text('{"on": true, "paused": ["airplay"], "eta": {"hog": ""}, "perf": {}, "eta_on": true}')

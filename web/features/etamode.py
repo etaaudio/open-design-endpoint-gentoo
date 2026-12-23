@@ -3,13 +3,14 @@ or to the other mode, first puts back what was there.
 
   smooth   the fewest interrupts; the other players stay as they are
              ETA         at least 50 ms of buffer: big pieces to the DAC
-             network     the Pi 4's chip hands over 4 packets at a time (or what came in 4 ms)
   pure     the Pi plays ETA and nothing else
              ETA         keeps the DAC (hog mode) and drives it straight over USB (usb_direct)
              programs    every other one on core 1, which leaves 0 to the USB controller's
                          interrupts (they can't move on a Pi 4)
              players     off until the mode is: they couldn't get the DAC anyway
-  both     cores 2 and 3 reserved (the network on 2, ETA alone on 3), full speed
+  both     cores 2 and 3 reserved (the network on 2, ETA alone on 3), full speed; with a buffer
+           from 40 ms, the Pi 4's network chip hands over 4 packets at a time (or what came in
+           4 ms); and after 5 minutes everything the music doesn't need stops (hifi.py)
 
 What a mode changed is kept in /etc/rpi-audio/pure.json. Named to load before oneplayer.py: its
 before_enable refuses another player before that one switches ETA off for it."""
@@ -36,7 +37,7 @@ ETA = {"smooth": {"buffer": "50", "mode": "", "poll_cpu": "", "irq_cpu": ""},   
 PERF = {"governor": "", "cores": 4, "isolated": RESERVED, "irq_core": "", "usb_bundle": ""}         # governor "": full speed with ETA's own core
 
 
-PACKETS, WAIT_US = 4, 4000        # smooth: packets per network interrupt, and the longest wait for them
+PACKETS, WAIT_US, ROOM = 4, 4000, 40        # packets per network interrupt, the longest wait for them, and the buffer (ms) that takes
 NAMES = {"smooth": "Smooth mode", "pure": "Pure mode"}
 
 
@@ -138,8 +139,11 @@ def checks(mode: str, endpoints, status: dict) -> list:
                 "with its own clock feedback), or it is switched off.")
     add(gov == "performance", "The processor runs at full speed, so nothing has to decide its speed all the time." if gov == "performance" else
         f"The processor isn't at full speed (governor {gov or 'unknown'}): it is once ETA has its own core.")
+    bms = status.get("buffer_ms")
+    bundling = bundled(coalesce(_wired() or "-"))
+    if bundling and isinstance(bms, int) and bms < ROOM:
+        add(False, f"The network hands over {PACKETS} packets at a time, which needs {ROOM} ms of buffer; it is {bms} ms. Set it here and save.")
     if mode == "smooth":
-        bms = status.get("buffer_ms")
         if isinstance(bms, int):
             add(bms >= 40, f"Buffer: {bms} ms, so the DAC gets big pieces." if bms >= 40 else
                 f"The buffer is {bms} ms (set on a sender?): from 40 ms up, the DAC needs far fewer interrupts.")
@@ -147,7 +151,7 @@ def checks(mode: str, endpoints, status: dict) -> list:
         if f.exists():
             add(p._read(f) != "0", "USB: 4 ms at a time." if p._read(f) != "0" else "USB interrupts come one by one (Performance: USB DAC interrupts).")
         cycle = (status.get("stream") or {}).get("cycle_us") if isinstance(status.get("stream"), dict) else None
-        if bundled(coalesce(_wired() or "-")):
+        if bundling:
             add(True, f"Network: {PACKETS} packets at a time.")
         elif isinstance(cycle, int) and cycle >= 4000:
             add(True, "Network: the sender sends every 4 ms.")
@@ -156,6 +160,8 @@ def checks(mode: str, endpoints, status: dict) -> list:
         if "-quiet" not in os.uname().release if hasattr(os, "uname") else True:
             out.append({"ok": False, "tip": True, "text": "Even fewer: the quiet kernel has a slower clock (System: Kernel, on a Pi 4)."})
     else:
+        if bundling:
+            add(True, f"Network: {PACKETS} packets at a time.")
         on = [e["name"] for e in endpoints if e["id"] != "eta" and all(host.installed(x) for x in e["services"])
               and host.service_state(e["services"][0])["enabled"]]
         add(not on, "The other players are off." if not on else f"Still on: {', '.join(on)}.")
@@ -219,9 +225,15 @@ def confine(cores: set) -> int:
 def tuned(endpoints) -> None:
     """At boot and after each change of the performance settings (svcctl)."""
     mode = read()["mode"]
-    bundle_network(mode == "smooth")
+    bundle_network(bool(mode) and buffer_ms(audiosettings.read_values(_eta(endpoints))) >= ROOM)
     if mode == "pure" and perfsettings.cpus(perfsettings._read(perfsettings.SYS / "devices/system/cpu/isolated")) >= perfsettings.cpus(RESERVED):
         confine({SYSTEM_CORE})
+
+
+def buffer_ms(values: dict) -> int:
+    """The panel's, which ETA starts with; else the one in use (eta-tui); else ETA's 50."""
+    now = features_eta().get("buffer_ms")
+    return int(values.get("buffer") or (now if isinstance(now, int) else 50))
 
 
 def features_eta() -> dict:
@@ -310,7 +322,8 @@ def switch(mode: str, endpoints: list, persist) -> list:
             if host.start(x):
                 errors.append(f"{e['name']} didn't start")
         m.pin(e)
-    tuned(endpoints)
+    import features
+    features.call("tuned", endpoints)       # this file's, and the Hi-Fi countdown
     persist()
     return errors
 

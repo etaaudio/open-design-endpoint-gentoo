@@ -303,6 +303,8 @@ def main():
         if host.started(services[0]):          # apply now if it's running
             prepare(services[0])
             rc |= host.restart(services[0])
+        if endpoint["id"] == "eta":
+            features.call("tuned", list(endpoints.values()))      # the buffer may have changed
     else:
         prepare(services[0])
         rc |= host.restart(services[0])

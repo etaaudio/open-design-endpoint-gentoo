@@ -51,6 +51,7 @@
     try {
       const p = await api("/api/eta-mode", { mode });
       show(p);
+      ODE.emit("eta-mode", mode);
       $("mode-msg").textContent = p.restart ? "Saved. The cores change with the next restart of the Pi." : "Done. Press play on the sender if the music doesn't come back.";
     } catch (e) {
       pick(shown);
