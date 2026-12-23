@@ -204,6 +204,7 @@ class Modes(unittest.TestCase):
             f.write_text(text)
         self.assertEqual(texts({"realtime": True, "dac": {"output": "usb"}}), [])
         self.assertEqual(len(texts({"realtime": True, "dac": {"output": "alsa"}})), 1)
+        self.assertIn("needs its busy mode", " ".join(texts({"realtime": False, "dac": {"output": "alsa"}})))
 
     def test_held_dac_is_listed(self):
         from features import eta

@@ -135,6 +135,7 @@ def checks(mode: str, endpoints, status: dict) -> list:
         output = (status.get("dac") or {}).get("output")
         if mode == "pure":
             add(output == "usb", "ETA drives the DAC straight over USB." if output == "usb" else
+                "ETA plays through Linux's sound system: the direct way needs its busy mode." if status.get("realtime") is not True else
                 "ETA plays through Linux's sound system: this DAC can't be driven directly (it needs USB Audio 2 "
                 "with its own clock feedback), or it is switched off.")
     add(gov == "performance", "The processor runs at full speed, so nothing has to decide its speed all the time." if gov == "performance" else
