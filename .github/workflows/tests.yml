@@ -19,3 +19,19 @@ jobs:
         run: python3 tests/test_addons.py && python3 tests/test_updates.py && python3 tests/test_monitor.py && python3 tests/test_coreplan.py && python3 tests/test_oneplayer.py && python3 tests/test_etamode.py && python3 tests/test_hifi.py
       - name: Accounts after an update
         run: sudo bash tests/test_accounts.sh && sh tests/test_eta_config.sh
+
+  # ODE changes ETA's receiver (config/portage/patches): that it applies to the version ODE
+  # uses, builds, and two receivers still play in step (0.1 ms), which needs a steady machine.
+  eta:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ETA's receiver with ODE's patch
+        run: |
+          v=$(sed -n 's/^ETA_VERSION=.*:-\([0-9.]*\)}.*/\1/p' build.sh)
+          sudo apt-get update -q && sudo apt-get install -qy libasound2-dev libavahi-compat-libdnssd-dev
+          git clone -q --depth 1 --branch "v$v" https://github.com/etaaudio/ETA "$RUNNER_TEMP/eta"
+          cat "config/portage/patches/media-sound/eta-receiver-$v/"*.patch | patch -d "$RUNNER_TEMP/eta" -p1
+          make -C "$RUNNER_TEMP/eta/linux"
+          cd "$RUNNER_TEMP/eta" && sudo unshare -n env SECS=5 BINDINGS="raw group" sh tests/ci_loopback.sh
