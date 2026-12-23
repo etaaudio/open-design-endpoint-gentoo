@@ -1,0 +1,28 @@
+name: Make a beta
+
+# Moves `beta` forward to `integrate` and builds the next beta from it. update-parts.yml starts this after
+# it took in a newer eta-receiver; by hand it does the same for whatever is on `integrate`.
+# GitHub doesn't let a workflow push changes to workflow files: after one, push `beta` by hand
+# (docs/RELEASES.md), which builds the beta too.
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "Not used: ODE's tests build no image", required: false }
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: beta
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: integrate, fetch-depth: 0 }
+      - run: |
+          git push origin HEAD:refs/heads/beta   # refused if beta has something integrate doesn't
+          gh workflow run build-image.yml --ref beta   # a push by a workflow starts no other one
