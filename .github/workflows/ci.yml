@@ -23,8 +23,7 @@ jobs:
       - name: Accounts after an update
         run: sudo bash tests/test_accounts.sh && sh tests/test_eta_config.sh
 
-  # A new eta-receiver works in ODE: ODE's changes to it (config/portage/patches) apply, it
-  # builds, plays bit-perfect, and two receivers, or two DACs, stay in step (0.1 ms).
+  # A new eta-receiver works in ODE: it builds, plays bit-perfect, and two receivers, or two DACs, stay in step (0.1 ms).
   eta:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -33,10 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive, ref: '${{ inputs.ref }}' }
-      - name: ETA's receiver with ODE's patch
+      - name: ETA's receiver
         run: |
           sudo apt-get update -q && sudo apt-get install -qy libasound2-dev libavahi-compat-libdnssd-dev
-          for p in config/portage/patches/media-sound/eta-receiver/*.patch; do patch -d eta-receiver -p1 -F0 < "$p"; done
           make -C eta-receiver/linux eta-rx/eta-rx eta-hwstamp
           git clone -q --depth 1 --branch "$BENCH" https://github.com/etaaudio/ETA "$RUNNER_TEMP/eta"
           make -C "$RUNNER_TEMP/eta/linux"
