@@ -138,6 +138,19 @@ It gains a lot with 0.5 ms sends, and little with 4 ms sends. Smooth mode itself
 
 **The safe preset decides.** Other settings are only noted, in a later run.
 
+**Result, 24 December 2026: passed** on a Pi 4 with ODE 0.3.1, a test receiver (`01ce97c`) run from memory, 44.1 kHz 16-bit straight over USB.
+
+| Per second | Off | On | On, after the cable |
+|---|---|---|---|
+| All | 1,674 to 1,776 | 1,165 to 1,268 | 1,196 |
+| Network | 523 to 535 | 23 | 23 |
+| ETA's core | 0 | 0.3 at most | 0.3 |
+
+No new gap or underrun in any reading, during the switch or while songs were changed. Off is already lower than the 3,600 above.
+A first run with the cable missed the limit: 1.0 before the cable (and 1,515 in all), then 1.3 on ETA's core after it, in 20-second
+readings while someone was logged in over SSH. The repeat, with longer readings and nobody logged in, gave the last column.
+Not tried on the Pi yet: another sample rate, Hi-Fi itself closing the page and starting it, and hours of play.
+
 **3. Only the real Pi can show** the interrupt counts, whether its network driver behaves, how late core 3 gets, and the effect of a real
 download. The Pi 3 and 5 have other network chips and stay off until someone has tried them.
 
