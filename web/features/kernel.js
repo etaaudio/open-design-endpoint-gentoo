@@ -2,9 +2,10 @@
 (() => {
   const { $, api, MB, UPD_STATE } = ODE;
   const KERNELS = {
-    standard: "ODE's standard kernel: real-time (PREEMPT_RT), 1000 Hz. Cores you reserve for audio on the Performance tab get no timer interrupts at all.",
+    standard: "ODE's standard kernel: real-time (PREEMPT_RT), with a slow 100 Hz clock on the Pi 4, so the cores that look after everything else are interrupted less. Cores you reserve for audio on the Performance tab get no timer interrupts at all.",
     bore: "The standard kernel plus the BORE scheduler, which favours short bursts of work, such as a player's audio thread, over long-running jobs.",
-    quiet: "Experimental: the standard kernel with a slower clock, 100 Hz, so the cores that look after everything else are interrupted less.",
+    hz1000: "The standard kernel with a 1000 Hz clock, as it was up to ODE 0.3.1-beta.3: go back to it if the slower one gives you trouble.",
+    quiet: "The standard kernel with a slower clock, 100 Hz.",
     clto: "Experimental: the standard kernel built with Clang and link-time optimisation, which optimises the whole kernel as one piece.",
   };
 
@@ -17,7 +18,7 @@
     sec.innerHTML = `
       <h3 class="group">Kernel <span class="tls-state" id="kern-state"></span></h3>
       <p class="muted">This Pi runs <code id="kern-running">…</code>. ODE's standard kernel is real-time
-        (PREEMPT_RT, 1000 Hz). Each ODE version also comes with a few others to try, signed and checked
+        (PREEMPT_RT). Each ODE version also comes with a few others to try, signed and checked
         like an update.</p>
       <p class="status upd-result" id="kern-result" hidden></p>
       <div class="upd-avail" id="kern-pick" hidden>
