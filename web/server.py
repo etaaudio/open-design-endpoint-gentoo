@@ -371,8 +371,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def json_body(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length > 4096:
-            raise ValueError("body too large")
+        if not 0 <= length <= 4096:      # read(-1) would read without an end
+            raise ValueError("bad body length")
         data = json.loads(self.rfile.read(length) or b"{}")
         if not isinstance(data, dict):
             raise ValueError("expected an object")
