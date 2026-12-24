@@ -38,7 +38,7 @@
     else $("hifi-left").textContent = h.held ? "Everything stays on until the next restart." : "";
     const l = h.last;
     $("hifi-last").textContent = l && l.total ? `Last time it was quiet${l.playing ? ", with music" : ", without music"}: `
-      + `${l.total.toLocaleString()} interrupts a second, ${l.processes} programs running.` : "";
+      + `${l.total.toLocaleString()} interrupts a second, ${l.processes} programs running${l.collecting ? ", ETA's core fetching the network's packets" : ""}.` : "";
   }
   async function load() { if ($("hifi")) try { show(await api("/api/hifi")); } catch { /* the next visit tries again */ } }
   async function send(what) {
