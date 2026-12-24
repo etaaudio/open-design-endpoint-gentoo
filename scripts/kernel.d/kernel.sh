@@ -3,8 +3,7 @@
 # Other kernels to switch to under System → Kernel, on the Pi 4 and 5 (their firmware's
 # tryboot brings the previous kernel back if one doesn't start). All start from the standard
 # one: real-time, no ticks on reserved cores (NO_HZ_FULL), usb-bundle.patch.
-#   quiet       a 100 Hz clock instead of 1000 (experimental): fewer interrupts on the cores
-#               that aren't reserved
+#   hz1000      a 1000 Hz clock instead of the Pi 4's 100, as the standard kernel had before
 #   bore        the BORE scheduler (firelzrd/bore-scheduler), pinned to a commit
 #   clto        built with Clang and ThinLTO (experimental): the kernel is optimised
 #               as a whole. On arm64 it also makes READ_ONCE a load-acquire, which costs a little
@@ -32,7 +31,7 @@ clang_off() {
 	rm -rf /tmp/before-clang /var/tmp/clang-pkgs
 }
 kernel_choice() {   # <name> <extra scripts/config args> <CONFIG_ that must be =y> [patch url] [clang] [HZ]
-	local name=$1 frag="$KFRAG --set-str LOCALVERSION $KLOCAL-$1 $2" want=$3 url=${4:-} hz=${6:-1000}
+	local name=$1 frag="$KFRAG --set-str LOCALVERSION $KLOCAL-$1 $2" want=$3 url=${4:-} hz=${6:-$KHZ}
 	local key cache src krel mk=()
 	key=$({ printf '%s\n%s\n%s\n%s\n' "${KSRC##*/}" "$frag" "$KCFLAGS" "$url"; [ -z "${5:-}" ] || echo "$5"; cat "$USB_PATCH"; } | sha256sum | cut -c1-16)
 	cache=/var/cache/binpkgs/kernel/ode-$name-$BOARD-$key.tar
@@ -77,7 +76,7 @@ kernel_choice() {   # <name> <extra scripts/config args> <CONFIG_ that must be =
 	[ "${5:-}" != clang ] || clang_off
 	echo "  kernel choice $name: $krel"
 }
-# KERNEL_CHOICES (build.d/kernel.sh): which to build, e.g. "quiet". Empty: images
+# KERNEL_CHOICES (build.d/kernel.sh): which to build, e.g. "hz1000". Empty: images
 # ship the standard kernel only, and System → Kernel stays hidden.
 if [ -z "${KERNEL_CHOICES:-}" ]; then
 	log "No kernel choices (KERNEL_CHOICES is empty): the standard kernel only"
@@ -85,8 +84,8 @@ elif [ "$BOARD" = rpi4 ] || [ "$BOARD" = rpi5 ]; then
 	log "Building the kernel choices ($KERNEL_CHOICES)"
 	for choice in $KERNEL_CHOICES; do
 		case $choice in
-			quiet) kernel_choice quiet "-d HZ_1000 -e HZ_100 --set-val HZ 100" "" "" "" 100 \
-				|| log "WARNING: the quiet kernel did not build; left out" ;;
+			hz1000) kernel_choice hz1000 "-d HZ_100 -e HZ_1000 --set-val HZ 1000" "" "" "" 1000 \
+				|| log "WARNING: the hz1000 kernel did not build; left out" ;;
 			bore) kernel_choice bore "-e SCHED_BORE" "CONFIG_SCHED_BORE=y" "$BORE_URL" \
 				|| log "WARNING: the bore kernel did not build (does BORE's 6.18 patch still apply?); left out" ;;
 			clto) kernel_choice clto "-d LTO_NONE -e LTO_CLANG_THIN" "CONFIG_CC_IS_CLANG=y CONFIG_LTO_CLANG_THIN=y" "" clang \

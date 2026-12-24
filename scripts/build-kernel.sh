@@ -5,8 +5,8 @@
 #
 # Our own kernel: the Raspberry Pi Foundation's source ($DEFCONFIG for this board),
 # fully preemptible (PREEMPT_RT, in mainline since 6.12) for steady audio latency,
-# 1000 Hz tick, compiled for the board's CPU. The Pi 5 kernel uses 4K pages (its
-# defconfig has 16K), which some closed-source endpoints still assume. Cached by source
+# 1000 Hz tick (100 on the Pi 4: fewer interrupts), compiled for the board's CPU.
+# The Pi 5 kernel uses 4K pages (its defconfig has 16K), which some closed-source endpoints still assume. Cached by source
 # version and config (a tar in /var/cache/binpkgs/kernel), so a rebuild only recompiles it
 # when one of those changes.
 #
@@ -37,9 +37,13 @@ emerge --noreplace --quiet-build sys-kernel/raspberrypi-sources sys-devel/bc app
 	app-alternatives/yacc dev-libs/elfutils
 KSRC=$(ls -d /usr/src/linux-*raspberrypi* | sort -V | tail -n1)
 [ -d "$KSRC" ] || { echo "no raspberrypi-sources tree in /usr/src" >&2; exit 1; }
+case $BOARD in
+	rpi4) KHZ=100; HZFRAG='-d HZ_1000 -d HZ_250 -d HZ_300 -e HZ_100 --set-val HZ 100' ;;
+	*) KHZ=1000; HZFRAG='-d HZ_100 -d HZ_250 -d HZ_300 -e HZ_1000 --set-val HZ 1000' ;;
+esac
 KFRAG='
 -d PREEMPT_NONE -d PREEMPT_VOLUNTARY -d PREEMPT -d PREEMPT_DYNAMIC -e EXPERT -e PREEMPT_RT
--d HZ_100 -d HZ_250 -d HZ_300 -e HZ_1000 --set-val HZ 1000
+'"$HZFRAG"'
 --set-str LOCALVERSION '"$KLOCAL"' -d LOCALVERSION_AUTO
 -d ARM64_16K_PAGES -d ARM64_64K_PAGES -e ARM64_4K_PAGES
 -d HZ_PERIODIC -d NO_HZ_IDLE -e NO_HZ_FULL -e RCU_NOCB_CPU
@@ -82,7 +86,7 @@ else
 	# shellcheck disable=SC2086
 	./scripts/config $KFRAG
 	make -s olddefconfig
-	for want in CONFIG_PREEMPT_RT=y CONFIG_HZ_1000=y CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y; do
+	for want in CONFIG_PREEMPT_RT=y "CONFIG_HZ_$KHZ=y" CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y; do
 		grep -qx "$want" .config || { echo "kernel config lacks $want" >&2; exit 1; }
 	done
 	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs
@@ -110,5 +114,5 @@ fi
 KREL=$(cat /usr/share/rpi-audio/kernel.release)
 grep -qx CONFIG_PREEMPT_RT=y "/boot/config-$KREL" || { echo "kernel $KREL is not PREEMPT_RT" >&2; exit 1; }
 depmod "$KREL"
-echo "  kernel $KREL: PREEMPT_RT, HZ=1000, NO_HZ_FULL, $KCFLAGS"
+echo "  kernel $KREL: PREEMPT_RT, HZ=$KHZ, NO_HZ_FULL, $KCFLAGS"
 kernel_parts
