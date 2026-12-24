@@ -24,7 +24,7 @@ if [ ! -x "$X/usr/bin/emerge" ]; then
 	curl -fsSL --retry 3 -o "$X.stage3.tar.xz" "$base/$s"
 	curl -fsSL --retry 3 -o "$X.stage3.tar.xz.asc" "$base/$s.asc"
 	export GNUPGHOME=$X.gnupg; mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
-	gpg --batch -q --auto-key-locate=clear,nodefault,wkd --locate-keys releng@gentoo.org >/dev/null
+	"$(dirname "$0")/gentoo-key.sh" releng@gentoo.org
 	gpg --batch -q --verify "$X.stage3.tar.xz.asc" "$X.stage3.tar.xz" 2>/dev/null \
 		|| { say "the amd64 stage3 signature does not verify"; exit 1; }
 	unset GNUPGHOME
