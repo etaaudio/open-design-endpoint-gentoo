@@ -36,15 +36,18 @@ There is a way around it. ETA's receiver has both connections open, and reads th
 polling there empties the whole chip, the raw packets too. But Linux only knows which chip to look into after **one UDP packet has
 arrived** on that connection. If the sender uses only raw Ethernet, that may never happen, and the interrupts would simply stay.
 
-So the receiver must make sure of that first packet, or say honestly that collecting is off. How is for the ETA session to settle in
-`eta-receiver`, and it is the first thing to test.
+So the receiver must make sure of that first packet, or say honestly that collecting is off.
+
+**Settled since (in `eta-receiver`):** the receiver asks the network which services there are (DNS-SD). Macs, printers and routers answer, by
+UDP. If nobody does, everything stays as today and it asks again now and then. It says collecting is on only once it really is, so not in
+the first moments after a start.
 
 ## What would change
 
 | Where | Change |
 |---|---|
 | `eta-receiver` | A setting, `net_collect`, off by default. It turns busy polling on, only in busy mode, and reports whether it really works |
-| `eta-receiver`, start-up | Tells the port to hold back its interrupts, and undoes that when the setting is off. The receiver needs one more right for this (`CAP_NET_ADMIN`), and gives it up after opening its connections |
+| `eta-receiver`, the port | Told to hold back its interrupts only once ETA really collects (held back earlier, the first try had 6 underruns). Undone at the next start. The receiver needs one more right for this (`CAP_NET_ADMIN`), which all of it but one short-lived part gives up |
 | ODE | Pure turns the setting on, and puts back what was there when you leave. ETA's page says whether it is really on, and can turn it off. Never on Wi-Fi |
 
 ODE uses `eta-receiver` only, nothing from the sender.
@@ -83,6 +86,9 @@ It has 0 interrupts today, and that could get worse:
 3. **Waiting for a lock.** ETA's core could wait for another core inside Linux's network code.
 4. **A bug could make the Pi unreachable**, as all network traffic depends on this.
 
+**First sign, from the emulator:** no interrupts on ETA's core without page loads, about 12 a second while a page loaded four times a second, with
+no gap. One run, on another network chip; being repeated.
+
 **Stop rule:** if core 3 takes more than 1 interrupt a second, or there is one new gap or underrun, it isn't released.
 
 **Going back:** turn off *Network packets* on ETA's page, or choose *Standard*. If the page can't be reached, restart the Pi: the page
@@ -120,7 +126,7 @@ It gains a lot with 0.5 ms sends, and little with 4 ms sends. Smooth mode itself
 - Turning it off, stopping ETA and killing ETA each bring normal networking back.
 - Sound data stays bit-perfect while a large download runs. It is off on Wi-Fi. ODE's and the receiver's own tests pass.
 
-**2. On the real Pi 4, 10 minutes at most, from the settings file in memory:**
+**2. On the real Pi 4, 10 minutes at most, from the settings file in memory (`eta-tune` and the receiver both get it):**
 
 | Minutes | What | Passes if |
 |---|---|---|

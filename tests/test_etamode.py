@@ -107,7 +107,7 @@ class Modes(unittest.TestCase):
             self.assertEqual(says(mode, {"realtime": True}), [])                                  # an older receiver
             self.assertEqual(says(mode, {"realtime": False, "net_collect": False}), [])           # busy mode's line says it
             off = says(mode, {"realtime": True, "net_collect": False})
-            self.assertEqual(["couldn't start" in t for _, t in off], [True] if mode == "pure" else [])
+            self.assertEqual(["isn't fetching" in t for _, t in off], [True] if mode == "pure" else [])
             self.assertTrue(says(mode, {"realtime": True, "net_collect": True})[0][0])
         etamode.switch("smooth", EPS, lambda: None)
         self.assertEqual(own(), "")
