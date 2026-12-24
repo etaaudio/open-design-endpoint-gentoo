@@ -101,6 +101,9 @@ class Modes(unittest.TestCase):
     def test_fetching_packets(self):
         own = lambda: audiosettings.read_values(self.eta)["net_collect"]      # noqa: E731
         says = lambda mode, st: [(c["ok"], c["text"]) for c in etamode.checks(mode, EPS, st) if "packets itself" in c["text"]]   # noqa: E731
+        dev = self.root / "sys/class/net/end0/device"
+        dev.mkdir(parents=True)
+        (dev / "driver").symlink_to("../../../../bus/platform/drivers/bcmgenet")
         hifi_is = lambda **k: mock.patch.object(hifi, "view", lambda: {"enabled": True, "held": False, **k})   # noqa: E731
         off = {"realtime": True, "net_collect": False}
         for mode in ("smooth", "pure"):
@@ -112,6 +115,9 @@ class Modes(unittest.TestCase):
                 with hifi_is(**state):
                     said = says(mode, off)
                 self.assertEqual([(o, text in t) for o, t in said], [(ok, True)] if mode == "pure" else [])
+        (dev / "driver").rename(dev / "genet")
+        self.assertEqual(says("pure", off), [])                                                   # not the Pi 4's port: eta-config leaves it off
+        (dev / "genet").rename(dev / "driver")
         etamode.switch("smooth", EPS, lambda: None)
         self.assertEqual(own(), "")
         etamode.switch("", EPS, lambda: None)
