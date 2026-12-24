@@ -54,7 +54,7 @@ kernel_choice() {   # <name> <extra scripts/config args> <CONFIG_ that must be =
 	make -s "${mk[@]}" mrproper && make -s "${mk[@]}" "$DEFCONFIG" || return 1
 	# shellcheck disable=SC2086
 	./scripts/config $frag && make -s "${mk[@]}" olddefconfig || return 1
-	for w in CONFIG_PREEMPT_RT=y "CONFIG_HZ_$hz=y" CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y $want; do
+	for w in CONFIG_PREEMPT_RT=y "CONFIG_HZ_$hz=y" CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y CONFIG_NET_RX_BUSY_POLL=y $want; do
 		grep -qx "$w" .config || { echo "  $name: config lacks $w" >&2; cd /; rm -rf "${src:?}"; return 1; }
 	done
 	make "${mk[@]}" -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs || { cd /; rm -rf "${src:?}"; return 1; }

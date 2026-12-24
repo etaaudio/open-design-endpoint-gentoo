@@ -62,7 +62,7 @@ set_key() {
 		END { if (!done) print line }' "$CONF" "$CONF" > "$CONF.tmp" && cat "$CONF.tmp" > "$CONF" && rm -f "$CONF.tmp"
 }
 
-ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE="" ETA_PAIR_ALL="" ETA_MODE="" ETA_POLL_CPU="" ETA_IRQ_CPU="" ETA_HOG="" ETA_USB=""
+ETA_NAME="" ETA_DEVICE="" ETA_INTERFACE="" ETA_BUFFER="" ETA_REMOTE="" ETA_PAIR_ALL="" ETA_MODE="" ETA_POLL_CPU="" ETA_IRQ_CPU="" ETA_HOG="" ETA_USB="" ETA_NET_COLLECT=""
 # shellcheck disable=SC1090
 [ -r "$PANEL" ] && . "$PANEL"   # written by the panel's root helper, values checked
 [ -n "$ETA_NAME" ] && set_key name "$ETA_NAME"
@@ -97,6 +97,9 @@ print(*(e["services"][0] for e in json.load(open(sys.argv[1])) if e["id"] != "et
 }
 if [ "$ETA_USB" = on ] && other_player_on; then ETA_USB=off; fi
 [ -n "$ETA_USB" ] && set_key usb_direct "$ETA_USB"
+# ETA's core empties the network card itself: for a cable, not for Wi-Fi's own ways of waiting
+if [ "$ETA_NET_COLLECT" = on ] && grep -q '^[[:space:]]*interface[[:space:]]*=[[:space:]]*wl' "$CONF"; then ETA_NET_COLLECT=off; fi
+[ -n "$ETA_NET_COLLECT" ] && set_key net_collect "$ETA_NET_COLLECT"
 [ -n "$ETA_POLL_CPU" ] && set_key poll_cpu "$ETA_POLL_CPU"
 [ -n "$ETA_IRQ_CPU" ] && set_key irq_cpu "$ETA_IRQ_CPU"
 
