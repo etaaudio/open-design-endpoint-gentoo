@@ -204,7 +204,7 @@ function othersOn(id) {
 }
 
 // a setting's "warn": {value: text} shows under it while that value is chosen;
-// {others} becomes the other endpoints that are on
+// {others} becomes the other endpoints that are on; "warnWithOthers": only while there are any
 function updateWarnings(form, ep) {
   for (const s of ep.settings) {
     if (!s.warn) continue;
@@ -212,7 +212,7 @@ function updateWarnings(form, ep) {
     const text = s.warn[form.elements[s.key].value];
     const others = othersOn(ep.id);
     node.textContent = text ? text.replace("{others}", others.length ? others.join(", ") : "none right now") : "";
-    node.hidden = !text;
+    node.hidden = !text || (s.warnWithOthers && !others.length);
   }
 }
 

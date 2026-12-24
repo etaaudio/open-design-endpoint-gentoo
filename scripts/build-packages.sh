@@ -85,18 +85,15 @@ if in_any_set media-sound/tune-bridge || in_any_set media-sound/eta-tui; then
 	in_any_set media-sound/tune-bridge && \
 	cargo_template media-sound/tune-bridge tune-bridge-0.2.9.ebuild \
 		https://github.com/Tune-Audio/oaat/archive/refs/tags/v0.2.9.tar.gz oaat-0.2.9
-	if in_any_set media-sound/eta-tui; then   # from the ETA source, in tools/eta-tui
-		e=$(basename "$OVERLAY"/media-sound/eta-tui/eta-tui-*.ebuild); v=${e#eta-tui-}; v=${v%.ebuild}
-		cargo_template media-sound/eta-tui "$e" \
-			"https://github.com/etaaudio/ETA/archive/refs/tags/v$v.tar.gz" "ETA-$v/tools/eta-tui"
+	if in_any_set media-sound/eta-tui; then   # its source is in files/ (build.sh)
+		pycargoebuild --fill-crates --no-manifest --inplace "$OVERLAY/media-sound/eta-tui/eta-tui-9999.ebuild" \
+			"$OVERLAY/media-sound/eta-tui/files/src"
 	fi
 fi
 
 # Manifests for the local overlay (vendor tarballs are re-hashed on every build)
 log "Writing overlay Manifests"
-# ODE's overlay, and the ETA repo's packaging/gentoo (its Manifest has no entry for the
-# release tarball, and emerge refuses to fetch without one)
-for e in "$OVERLAY"/*/*/*.ebuild /var/db/repos/eta/*/*/*.ebuild; do
+for e in "$OVERLAY"/*/*/*.ebuild; do
 	[ -e "$e" ] || continue
 	ebuild "$e" manifest >/dev/null
 done
