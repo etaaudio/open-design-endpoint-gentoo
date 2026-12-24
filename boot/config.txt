@@ -28,6 +28,10 @@ arm_boost=1
 dtparam=eth_led0=8
 dtparam=eth_led1=4
 
+[cm4]
+# A Compute Module 4 also reads [pi4]. Its own USB port is off unless switched on: a DAC may be behind it
+otg_mode=1
+
 [pi5]
 kernel=kernel_2712.img
 # Ethernet lights: steady green while the cable has a link, amber off (they flicker with every packet otherwise)
