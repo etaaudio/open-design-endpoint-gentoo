@@ -30,7 +30,7 @@ dtparam=eth_led1=4
 
 [cm4]
 # A Compute Module 4 also reads [pi4]. Its own USB port is off unless switched on: a DAC may be behind it
-dtoverlay=dwc2,dr_mode=host
+otg_mode=1
 
 [pi5]
 kernel=kernel_2712.img
