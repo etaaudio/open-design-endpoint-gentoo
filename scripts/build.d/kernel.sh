@@ -5,11 +5,11 @@
 # kernel, for going back. Listed, with checksums, in the signed update manifest under
 # "kernels". Built in scripts/kernel.d/kernel.sh. docs/MODULES.md
 #
-#   KERNEL_CHOICES   kernels to build besides the standard one, e.g. "quiet", or empty for the
-#                    standard kernel only (default: on the Pi 4 the experimental quiet, until
-#                    it has proved itself or not). kernel.d can also build bore and clto, left
+#   KERNEL_CHOICES   kernels to build besides the standard one, e.g. "hz1000", or empty for the
+#                    standard kernel only (default: on the Pi 4 hz1000, to go back to, as the
+#                    standard one has a 100 Hz clock there). kernel.d can also build bore and clto, left
 #                    out since they measured no better there; low-latency is the standard now
-case $BOARD in rpi4) KERNEL_CHOICES=${KERNEL_CHOICES-quiet} ;; *) KERNEL_CHOICES=${KERNEL_CHOICES-} ;; esac
+case $BOARD in rpi4) KERNEL_CHOICES=${KERNEL_CHOICES-hz1000} ;; *) KERNEL_CHOICES=${KERNEL_CHOICES-} ;; esac
 CHROOT_ENV+=("KERNEL_CHOICES=$KERNEL_CHOICES")
 SQFS_EXCLUDE+=('usr/lib/modules/*-ode-rt-*')   # the choices' modules: in their own packages
 

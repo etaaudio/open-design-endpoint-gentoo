@@ -62,7 +62,7 @@ class Modes(unittest.TestCase):
         before = perfsettings.read_settings()
         self.assertEqual(etamode.switch("smooth", EPS, lambda: None), [])
         v, p = audiosettings.read_values(self.eta), perfsettings.read_settings()
-        self.assertEqual((v["buffer"], v["hog"], v["usb"], p["isolated"], p["affinity"]), ("50", "on", "", "2-3", {"lyrion": "0-1"}))
+        self.assertEqual((v["buffer"], v["hog"], v["usb"], p["isolated"], p["affinity"]), ("300", "on", "", "2-3", {"lyrion": "0-1"}))
         self.assertEqual(self.on, {"eta-rx", "shairport-sync", "nqptp"})                    # the others stay on
         self.assertEqual(self.chip, (4005, 4))
         self.assertEqual(etamode.before_enable(next(x for x in EPS if x["id"] == "airplay"), EPS), [])
@@ -72,13 +72,31 @@ class Modes(unittest.TestCase):
         self.assertEqual((perfsettings.read_settings(), self.chip), (before, (57, 1)))
 
     def test_smooth_keeps_a_bigger_buffer(self):
-        self.status = {"buffer_ms": 100}
+        self.status = {"buffer_ms": 400}
         etamode.switch("smooth", EPS, lambda: None)
         self.assertEqual(audiosettings.read_values(self.eta)["buffer"], "")
         etamode.switch("", EPS, lambda: None)
         self.status = {"buffer_ms": 10}                                                     # chosen in eta-tui
         etamode.switch("smooth", EPS, lambda: None)
-        self.assertEqual(audiosettings.read_values(self.eta)["buffer"], "50")
+        self.assertEqual(audiosettings.read_values(self.eta)["buffer"], "300")
+
+    def test_leaving_the_smooth_of_an_older_version(self):
+        audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "buffer": "50"})
+        etamode.SETTINGS.write_text('{"mode": "smooth", "paused": [], "eta": {"buffer": "20"}, "perf": {}, "eta_on": true}')
+        etamode.switch("", EPS, lambda: None)
+        self.assertEqual(audiosettings.read_values(self.eta)["buffer"], "20")
+
+    def test_tips(self):
+        self.port()
+        for cycle, tip in ((500, True), (4000, False)):
+            self.status = {"realtime": True, "buffer_ms": 300, "stream": {"cycle_us": cycle}}
+            for mode in ("smooth", "pure"):
+                etamode.switch(mode, EPS, lambda: None)
+                self.assertEqual(any("Smooth in eta-tui" in c["text"] for c in etamode.checks(mode, EPS, self.status)), tip)
+        self.assertIn("other players", etamode.checks("pure", EPS, self.status)[-1]["text"])      # the page adds to the last line
+        for release, tip in (("6.18.50-v8-ode-rt", False), ("6.18.50-v8-ode-rt-hz1000", True)):
+            with mock.patch.object(etamode.os, "uname", return_value=mock.Mock(release=release)):
+                self.assertEqual(any("slower clock" in c["text"] for c in etamode.checks("pure", EPS, self.status)), tip)
 
     def test_from_one_to_the_other(self):
         self.port()
