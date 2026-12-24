@@ -103,14 +103,16 @@ class Modes(unittest.TestCase):
         says = lambda mode, st: [(c["ok"], c["text"]) for c in etamode.checks(mode, EPS, st) if "packets itself" in c["text"]]   # noqa: E731
         for mode in ("smooth", "pure"):
             etamode.switch(mode, EPS, lambda: None)
-            self.assertEqual(own(), "on")
+            self.assertEqual(own(), "on" if mode == "pure" else "")                               # Smooth: not measured with other players
             self.assertEqual(says(mode, {"realtime": True}), [])                                  # an older receiver
             self.assertEqual(says(mode, {"realtime": False, "net_collect": False}), [])           # busy mode's line says it
-            self.assertIn("didn't allow", says(mode, {"realtime": True, "net_collect": False})[0][1])
-            (ok, text), = says(mode, {"realtime": True, "net_collect": True})
-            self.assertEqual((ok, "other players" in text), (True, mode == "smooth"))
-            etamode.switch("", EPS, lambda: None)
-            self.assertEqual(own(), "")
+            off = says(mode, {"realtime": True, "net_collect": False})
+            self.assertEqual(["couldn't start" in t for _, t in off], [True] if mode == "pure" else [])
+            self.assertTrue(says(mode, {"realtime": True, "net_collect": True})[0][0])
+        etamode.switch("smooth", EPS, lambda: None)
+        self.assertEqual(own(), "")
+        etamode.switch("", EPS, lambda: None)
+        self.assertEqual(own(), "")
         # a mode chosen before this existed: it isn't on, the page says where; leaving it keeps a choice made since
         etamode.SETTINGS.write_text('{"mode": "pure", "own": {"hog": "on"}, "eta": {"hog": ""}, "perf": {}, "eta_on": true}')
         self.assertIn("below", says("pure", {"realtime": True, "net_collect": False})[0][1])
