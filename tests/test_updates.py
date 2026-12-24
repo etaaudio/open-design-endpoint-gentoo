@@ -97,5 +97,55 @@ class Channels(unittest.TestCase):
             self.assertRaises(updates.UpdateError, updates.write_settings, bad)
 
 
+class Card(unittest.TestCase):
+    """A pretend BOOT partition: a failed save or commit never costs the slot the Pi starts from."""
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.boot, self.saves = self.tmp / "bootpart", True
+        self.boot.mkdir()
+        self.config("a")
+        (self.tmp / "slot").write_text("a")
+        for name, value in {"RUN": self.tmp, "RAM": self.tmp, "PENDING": self.tmp / "pending", "RESULT": self.tmp / "result", "STATUS": self.tmp / "status.json",
+                            "_run": lambda *a: None, "_persist": lambda: self.saves, "_panel_up": lambda: True,
+                            "current": lambda: {"version": "v2", "board": "rpi4"}}.items():
+            p = mock.patch.object(updates, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.object(updates, "subprocess")
+        self.sub = p.start()
+        self.addCleanup(p.stop)
+        self.note = {"version": "v2", "from": "v1", "slot": "b", "old_slot": "a", "tryboot": True}
+
+    def config(self, slot):
+        (self.boot / "config.txt").write_text(f"x=1\nos_prefix={slot}/\n")
+
+    def named(self):
+        return (self.boot / "config.txt").read_text().split("os_prefix=")[1][0]
+
+    def test_a_failed_save_stops_the_update(self):
+        self.saves = False
+        for tryboot in (True, False):               # a Pi 3 has already changed config.txt
+            self.config("a" if tryboot else "b")
+            (self.boot / "tryboot.txt").write_text("os_prefix=b/\n")
+            with self.assertRaisesRegex(updates.UpdateError, "stays with the version"):
+                updates._restart({**self.note, "tryboot": tryboot}, {})
+            self.assertEqual((self.named(), (self.boot / "tryboot.txt").exists(), updates.PENDING.exists()), ("a", False, False))
+        self.sub.Popen.assert_not_called()
+
+    def test_the_slot_the_pi_starts_from_is_kept(self):
+        self.assertEqual(updates._slots(), ("a", "b"))
+        self.config("b")
+        self.assertRaisesRegex(updates.UpdateError, "restart the Pi", updates._slots)
+
+    def test_a_failed_commit_keeps_the_note(self):
+        (self.tmp / "slot").write_text("b")
+        updates.PENDING.write_text(json.dumps(self.note))
+        with mock.patch.object(updates, "_write_atomic", side_effect=OSError("card")):
+            updates.finish()
+        self.assertEqual((self.named(), updates.PENDING.exists(), updates.RESULT.exists()), ("a", True, False))
+        updates.finish()
+        self.assertEqual((self.named(), updates.PENDING.exists(), json.loads(updates.RESULT.read_text())["ok"]), ("b", False, True))
+
+
 if __name__ == "__main__":
     unittest.main()
