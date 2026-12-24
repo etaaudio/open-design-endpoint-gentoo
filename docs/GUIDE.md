@@ -158,6 +158,8 @@ The Pi 5 has a real time clock, and ODE uses it. The Pi 3 and 4 have none: at sh
 
 Every endpoint plays to ALSA `default`, which is card 0. Onboard audio and HDMI audio are disabled, so card 0 is your USB DAC or I2S HAT. For a HAT, uncomment its overlay in `/boot/config.txt`.
 
+**Compute Module 4:** its own USB port is switched on, so a device built around one can find a DAC behind it. Not tried on a real one. An update keeps the card's `config.txt`, so a card written with 1.1.0 or older needs writing again, or these two lines above `[pi5]`: `[cm4]` and `dtoverlay=dwc2,dr_mode=host`.
+
 Only one endpoint can hold the DAC at a time. By default, switching one on in the control panel switches off the others that use the same DAC (System → Players, *One player at a time*). With that off, they share: squeezelite (`-C 5`), shairport-sync, mpd and ETA let go of the DAC a few seconds after they stop (ETA's page can keep it instead), and Roon, NAA and OAAT open it per stream. Over SSH, to switch one off:
 
 ```
