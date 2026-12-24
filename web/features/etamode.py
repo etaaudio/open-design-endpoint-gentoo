@@ -149,7 +149,7 @@ def checks(mode: str, endpoints, status: dict) -> list:
         if status["net_collect"]:
             add(True, "ETA's core fetches the network's packets itself.")
         elif audiosettings.read_values(_eta(endpoints)).get("net_collect") == "on":
-            add(False, "ETA's core doesn't fetch the network's packets itself: it couldn't start on this network port, or not yet.")
+            add(False, "ETA's core isn't fetching the network's packets itself yet: it starts once another device on the network has answered it. Until then Linux does.")
         elif mode == "pure":
             out.append({"ok": False, "tip": True, "text": "ETA's core can fetch the network's packets itself: Network packets, below."})
     if bundling and isinstance(bms, (int, float)) and bms < ROOM:
