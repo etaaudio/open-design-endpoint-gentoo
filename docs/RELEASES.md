@@ -33,10 +33,22 @@ so beta testers move on to it by themselves. A Pi never goes back to an older ve
 To refresh Gentoo's packages for the beta itself, run *Build ODE packages* with **force** on
 `main` first: betas and releases share those packages, so that they are the same ones you tried.
 
+## A newer ETA receiver comes in by itself
+
+Once an hour *Update parts* looks at [eta-receiver](https://github.com/etaaudio/eta-receiver). A newer
+one is tested with ODE's changes (`ci.yml`). If every test passes, the branch named in the repository
+variable `UPDATE_BRANCH` moves to it: set it to `integrate`, so `main` stays what was last released.
+If a test fails, nothing changes. Then *Make a beta* (`beta.yml`) moves `beta` there too and builds the
+next beta, so whatever else is on `integrate` goes with it. Releasing it stays your decision (step 5).
+
+GitHub reads the schedule from `main`, so `update-parts.yml`, `ci.yml` and `beta.yml` have to be there. It
+also refuses a workflow's push that changes workflow files: after such a change, bring `beta` up to
+`integrate` by hand once.
+
 ## Security fixes don't wait for the month
 
 For OpenSSL, OpenSSH, the kernel, wpa_supplicant, Python or a player that listens on the network:
-take in just that, make a beta, try it briefly, release `v0.3.1`.
+take in just that, make a beta, try it briefly, release it as the number in `VERSION`.
 
 ## If something goes wrong
 

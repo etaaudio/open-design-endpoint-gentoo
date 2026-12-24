@@ -15,7 +15,7 @@ ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/pr
 
 ## The ETA system
 
-ODE is one part of a set. [ETA](https://github.com/etaaudio/ETA) is the shared part, and the others import a named version of it. **This ODE uses ETA's receiver, version [0.5.0](https://github.com/etaaudio/ETA/releases/tag/v0.5.0)**. The sender goes on your computer; it isn't part of ODE.
+ODE is one part of a set. **ODE uses ETA's receiver**, from [eta-receiver](https://github.com/etaaudio/eta-receiver), linked here at the exact version it's built from. The sender goes on your computer; it isn't part of ODE.
 
 | Step | Project | What you download |
 |---|---|---|
