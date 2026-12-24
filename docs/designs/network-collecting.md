@@ -1,6 +1,6 @@
 # ETA's core collects the network packets
 
-**Status: a proposal, 2026-12-24.** Nothing here is in a released ODE. For *Pure* first; *Smooth* only after Pure is measured.
+**Status: approved by the owner, 2026-12-24.** Nothing here is in a released ODE. For *Pure* first; *Smooth* only after Pure is measured.
 
 ## The problem
 
@@ -53,7 +53,7 @@ ODE uses `eta-receiver` only, nothing from the sender.
 If ETA stops or hangs, the web page then gets its packets at most about 2 ms later than usual, not 50.
 
 **Already written:** ODE's part is on the branch `net-collect`, made before this plan was asked for. It isn't merged, and has
-only run against a pretend receiver. It turns the setting on in Smooth too; this plan holds that back until step 4 below.
+only run against a pretend receiver. It turned the setting on in Smooth too; since this plan it is Pure only, until step 4 below.
 
 ## What happens to everything else
 
