@@ -4,11 +4,14 @@ it all back for another 5 minutes, so nobody is locked out.
 
 Nothing is taken out of the runlevel: the services are only stopped. What stays: ETA, the network
 (dhcpcd), being found and controlled from a sender (avahi, dbus), saving the settings at shutdown,
-and in Smooth the players that are on. It waits for an update or an add-on being installed. A
+and in Smooth the players that are on. With the page gone, ETA's core may fetch the network's
+packets itself (net_collect = later). It waits for an update or an add-on being installed. A
 minute after stopping, it counts the interrupts for a minute and saves the result: the panel
 shows it after the next restart, as nobody can look while it is quiet."""
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -147,7 +150,7 @@ def measure(seconds: int = 60) -> dict:
     from features import eta
     st = eta.status()
     s = st.get("stream") if isinstance(st.get("stream"), dict) else {}
-    return {"cores": cores, "total": round(sum(cores)), "playing": st.get("state") == "STREAMING", "mode": etamode.read()["mode"],
+    return {"cores": cores, "total": round(sum(cores)), "playing": st.get("state") == "STREAMING", "collecting": st.get("net_collect") is True, "mode": etamode.read()["mode"],
             "kernel": os.uname().release if hasattr(os, "uname") else "", "gaps": s.get("gaps"),
             "processes": sum(1 for d in perfsettings.PROC.glob("[0-9]*") if perfsettings._read(d / "cmdline"))}
 
@@ -159,6 +162,20 @@ def quiet() -> list:
         if host.installed(svc) and host.started(svc) and host._run("rc-service", "--nodeps", svc, "stop") == 0:
             done.append(svc)
     return done
+
+
+def collect() -> None:
+    """net_collect = later: eta-rx starts once these two files are its own, the second being the sign.
+    Only with the panel gone: its traffic would pass through ETA's core. eta-tune takes them back."""
+    from features import eta
+    conf = dict(re.findall(r"^\s*(interface|net_collect)\s*=\s*([\w.-]+)", perfsettings._read(eta.CONF), re.M))
+    if conf.get("net_collect") != "later" or not conf.get("interface") or host.started("rpi-audio-web"):
+        return
+    try:
+        for f in ("napi_defer_hard_irqs", "gro_flush_timeout"):
+            shutil.chown(perfsettings.SYS / "class/net" / conf["interface"] / f, "eta")
+    except (OSError, LookupError):
+        pass                     # it stays as it was: Linux fetches them
 
 
 def _run(args, persist):
@@ -174,6 +191,7 @@ def _run(args, persist):
         time.sleep(min(max(left, 1), 30) if left > 0 else 15)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)    # stopping the panel must not end this half way
     _save(RUN / "timer.json", {**t, "stopped": quiet()})
+    collect()
     time.sleep(60)
     _save(LAST, measure())
     persist()
