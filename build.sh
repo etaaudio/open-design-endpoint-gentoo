@@ -236,7 +236,7 @@ if [ "$STAGE" != image ]; then
 		log "Verifying the stage3 signature (Gentoo release key via WKD)"
 		export GNUPGHOME=$WORK/gnupg
 		mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
-		gpg --batch --auto-key-locate=clear,nodefault,wkd --locate-keys releng@gentoo.org >/dev/null
+		"$HERE/scripts/gentoo-key.sh" releng@gentoo.org
 		gpg --batch --verify "$WORK/stage3.tar.xz.asc" "$WORK/stage3.tar.xz"
 		unset GNUPGHOME
 
@@ -255,7 +255,7 @@ if [ "$STAGE" != image ]; then
 		git -C "$G" fetch -q --depth 1 https://github.com/gentoo-mirror/gentoo "$ODE_TREE"
 		export GNUPGHOME=$WORK/gnupg
 		mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
-		gpg --batch --auto-key-locate=clear,nodefault,wkd --locate-keys repomirrorci@gentoo.org >/dev/null
+		"$HERE/scripts/gentoo-key.sh" repomirrorci@gentoo.org
 		v=$(git -C "$G" verify-commit "$ODE_TREE" 2>&1 || true)
 		grep -q 'Good signature' <<<"$v" \
 			|| die "the Gentoo tree commit $ODE_TREE is not signed by Gentoo's repository key: $v"

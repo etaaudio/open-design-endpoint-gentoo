@@ -38,7 +38,10 @@ class HiFi(unittest.TestCase):
             self.assertEqual((cmd[0], cmd[1], cmd[3]), ("rc-service", "--nodeps", "stop"))
             self.on.discard(cmd[2])
             return 0
-        for p in (mock.patch.object(hifi, "SETTINGS", root / "hifi.json"), mock.patch.object(hifi, "LAST", root / "last.json"),
+        self.given = []
+        (root / "eta-rx.conf").write_text("interface = end0\n# net_collect = later\n")
+        for p in (mock.patch.object(eta, "CONF", root / "eta-rx.conf"), mock.patch.object(hifi.shutil, "chown", lambda f, user: self.given.append((f.parent.name, f.name, user))),
+                  mock.patch.object(hifi, "SETTINGS", root / "hifi.json"), mock.patch.object(hifi, "LAST", root / "last.json"),
                   mock.patch.object(hifi, "RUN", root / "run"), mock.patch.object(perfsettings, "PROC", root / "proc"),
                   mock.patch.object(etamode, "read", lambda: {"mode": self.mode}), mock.patch.object(hifi, "uptime", lambda: self.up),
                   mock.patch.object(hifi.subprocess, "Popen", popen), mock.patch.object(hifi.os, "kill", kill),
@@ -93,6 +96,7 @@ class HiFi(unittest.TestCase):
         t = json.loads((self.root / "run/timer.json").read_text())
         hifi._save(self.root / "run/timer.json", {**t, "pid": os.getpid()})
         slept, saved = [], []
+        (self.root / "eta-rx.conf").write_text("interface = end0\nnet_collect = later\n")
         counts = iter(("      CPU0 CPU1\n 1: 100 50 GIC a\nErr: 0\nIPI0: 10 0 Resched\n", "      CPU0 CPU1\n 1: 700 50 GIC a\nErr: 0\nIPI0: 70 60 Resched\n"))
         self.busy = {"pending": {"version": "x"}}
 
@@ -104,7 +108,7 @@ class HiFi(unittest.TestCase):
         clock = iter((0.0, 60.0))
         read = perfsettings._read
         with mock.patch.object(hifi.time, "sleep", sleep), mock.patch.object(hifi.time, "monotonic", lambda: next(clock)), \
-                mock.patch.object(hifi.signal, "signal"), mock.patch.object(eta, "status", lambda: {"state": "STREAMING", "stream": {"gaps": 0}}), \
+                mock.patch.object(hifi.signal, "signal"), mock.patch.object(eta, "status", lambda: {"state": "STREAMING", "net_collect": True, "stream": {"gaps": 0}}), \
                 mock.patch.object(perfsettings, "_read", lambda p: next(counts) if p.name == "interrupts" else read(p)):
             hifi._run([], lambda: saved.append(1))
         self.assertGreater(self.up, 400)
@@ -112,8 +116,25 @@ class HiFi(unittest.TestCase):
         self.assertEqual(json.loads((self.root / "run/timer.json").read_text())["stopped"], ["sshd", "rpi-audio-web", "sysklogd"])
         last = json.loads((self.root / "last.json").read_text())
         self.assertEqual((last["cores"], last["total"], last["playing"], last["gaps"], saved), ([11.0, 1.0], 12, True, 0, [1]))
+        self.assertEqual((last["collecting"], len(self.given)), (True, 2))
         hifi.tuned([])                                      # quiet already: no second countdown
         self.assertEqual(len(self.started), 1)
+
+    def test_eta_may_collect(self):
+        conf, both = self.root / "eta-rx.conf", [("end0", "napi_defer_hard_irqs", "eta"), ("end0", "gro_flush_timeout", "eta")]
+        self.on.discard("rpi-audio-web")
+        for text, given in (("interface = end0\n# net_collect = later\n", []), ("interface = end0\nnet_collect = off\n", []),
+                            ("net_collect = later\n", []), ("interface = end0\nnet_collect = later\n", both)):
+            conf.write_text(text)
+            hifi.collect()
+            self.assertEqual(self.given, given)             # in this order: the second is eta-rx's sign to start
+        self.on.add("rpi-audio-web")                        # the panel didn't stop
+        self.given.clear()
+        hifi.collect()
+        self.assertEqual(self.given, [])
+        with mock.patch.object(hifi.shutil, "chown", side_effect=LookupError):
+            self.on.discard("rpi-audio-web")
+            hifi.collect()                                  # no such user: Hi-Fi goes on
 
     def test_cancelled_while_waiting(self):
         hifi.tuned([])                                      # the timer names another process: this one ends without stopping anything
