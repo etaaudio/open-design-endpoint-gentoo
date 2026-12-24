@@ -98,6 +98,26 @@ class Modes(unittest.TestCase):
             with mock.patch.object(etamode.os, "uname", return_value=mock.Mock(release=release)):
                 self.assertEqual(any("slower clock" in c["text"] for c in etamode.checks("pure", EPS, self.status)), tip)
 
+    def test_fetching_packets(self):
+        own = lambda: audiosettings.read_values(self.eta)["net_collect"]      # noqa: E731
+        says = lambda mode, st: [(c["ok"], c["text"]) for c in etamode.checks(mode, EPS, st) if "packets itself" in c["text"]]   # noqa: E731
+        for mode in ("smooth", "pure"):
+            etamode.switch(mode, EPS, lambda: None)
+            self.assertEqual(own(), "on")
+            self.assertEqual(says(mode, {"realtime": True}), [])                                  # an older receiver
+            self.assertEqual(says(mode, {"realtime": False, "net_collect": False}), [])           # busy mode's line says it
+            self.assertIn("didn't allow", says(mode, {"realtime": True, "net_collect": False})[0][1])
+            (ok, text), = says(mode, {"realtime": True, "net_collect": True})
+            self.assertEqual((ok, "other players" in text), (True, mode == "smooth"))
+            etamode.switch("", EPS, lambda: None)
+            self.assertEqual(own(), "")
+        # a mode chosen before this existed: it isn't on, the page says where; leaving it keeps a choice made since
+        etamode.SETTINGS.write_text('{"mode": "pure", "own": {"hog": "on"}, "eta": {"hog": ""}, "perf": {}, "eta_on": true}')
+        self.assertIn("below", says("pure", {"realtime": True, "net_collect": False})[0][1])
+        audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "net_collect": "on"})
+        etamode.switch("", EPS, lambda: None)
+        self.assertEqual(own(), "on")
+
     def test_from_one_to_the_other(self):
         self.port()
         start = (audiosettings.read_values(self.eta), perfsettings.read_settings(), set(self.on))

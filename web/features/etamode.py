@@ -8,7 +8,8 @@ or to the other mode, first puts back what was there.
              programs    every other one on core 1, which leaves 0 to the USB controller's
                          interrupts (they can't move on a Pi 4)
              players     off until the mode is: they couldn't get the DAC anyway
-  both     cores 2 and 3 reserved (the network on 2, ETA alone on 3), full speed; with a buffer
+  both     cores 2 and 3 reserved (the network on 2, ETA alone on 3), full speed; ETA's core
+           fetches the network's packets itself (net_collect), everyone's; with a buffer
            from 40 ms, the Pi 4's network chip hands over 4 packets at a time (or what came in
            4 ms); and after 5 minutes everything the music doesn't need stops (hifi.py)
 
@@ -32,8 +33,8 @@ import perfsettings
 SETTINGS = Path(os.environ.get("ODE_PURE", "/etc/rpi-audio/pure.json"))
 RUN = Path(os.environ.get("ODE_ETA_MODE_RUN", "/run/ode-eta-mode"))
 SYSTEM_CORE, RESERVED = 1, "2-3"
-ETA = {"smooth": {"buffer": "300", "mode": "", "poll_cpu": "", "irq_cpu": ""},      # "": ETA's own choice
-       "pure": {"hog": "on", "usb": "on", "mode": "", "poll_cpu": "", "irq_cpu": ""}}
+ETA = {"smooth": {"buffer": "300", "net_collect": "on", "mode": "", "poll_cpu": "", "irq_cpu": ""},      # "": ETA's own choice
+       "pure": {"hog": "on", "usb": "on", "net_collect": "on", "mode": "", "poll_cpu": "", "irq_cpu": ""}}
 PERF = {"governor": "", "cores": 4, "isolated": RESERVED, "irq_core": "", "usb_bundle": ""}         # governor "": full speed with ETA's own core
 
 
@@ -144,6 +145,13 @@ def checks(mode: str, endpoints, status: dict) -> list:
     bundling = bundled(coalesce(_wired() or "-"))
     cycle = status["stream"].get("cycle_us") if isinstance(status.get("stream"), dict) else None
     slow = isinstance(cycle, int) and cycle >= 4000
+    if status.get("realtime") is True and isinstance(status.get("net_collect"), bool):      # not there: an older receiver
+        if status["net_collect"]:
+            add(True, "ETA's core fetches the network's packets itself" + (", the other players' too." if mode == "smooth" else "."))
+        elif audiosettings.read_values(_eta(endpoints)).get("net_collect") == "on":
+            add(False, "ETA's core doesn't fetch the network's packets itself: Linux didn't allow it on this port.")
+        else:
+            out.append({"ok": False, "tip": True, "text": "ETA's core can fetch the network's packets itself: Network packets, below."})
     if bundling and isinstance(bms, (int, float)) and bms < ROOM:
         add(False, f"The network hands over {PACKETS} packets at a time, which needs {ROOM} ms of buffer; it is {bms} ms. Set it here and save.")
     if slow:

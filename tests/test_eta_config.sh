@@ -41,6 +41,14 @@ is "a DAC without a driver gets it back" "$(cat "$T/sys/bus/usb/drivers_probe")"
 is "hog and direct USB set" "$(grep -cE '^(hog|usb_direct) = on$' "$T/etc/eta-rx.conf")" 2
 is "pairing by itself off" "$(grep -cx 'pair_all = off' "$T/etc/eta-rx.conf")" 1
 echo usb > "$T/out"; go "" 0; is "holding the DAC: stopped first" "$(cat "$T/rclog")" "eta-rx stop"
+# fetching the network's packets: as chosen, but not on Wi-Fi
+nc() { sed -n 's/^net_collect = //p' "$T/etc/eta-rx.conf"; }
+echo alsa > "$T/out"; go "" 0; is "packets: not chosen, not set" "$(nc)" ""
+P=$T/etc/rpi-audio/eta-rx.conf; cp "$P" "$T/keep"; echo "ETA_NET_COLLECT='on'" >> "$P"
+go "" 0; is "packets: on" "$(nc)" on
+echo "ETA_INTERFACE='wlan0'" >> "$P"; go "" 0; is "packets: off on Wi-Fi" "$(nc)" off
+echo "ETA_MODE='busy'" >> "$P"; go "" 0; is "packets: off on Wi-Fi in busy mode too" "$(nc)" off
+cp "$T/keep" "$P"
 # another player on: through ALSA, and the choice is kept for when it is off again
 mkdir -p "$T/usr/share/rpi-audio-web" "$T/etc/runlevels/default"; cp web/endpoints.json "$T/usr/share/rpi-audio-web/"
 usb() { sed -n 's/^usb_direct = //p' "$T/etc/eta-rx.conf"; }
