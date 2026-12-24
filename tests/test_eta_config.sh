@@ -44,8 +44,8 @@ echo usb > "$T/out"; go "" 0; is "holding the DAC: stopped first" "$(cat "$T/rcl
 # fetching the network's packets: as chosen, but not on Wi-Fi
 nc() { sed -n 's/^net_collect = //p' "$T/etc/eta-rx.conf"; }
 echo alsa > "$T/out"; go "" 0; is "packets: not chosen, not set" "$(nc)" ""
-P=$T/etc/rpi-audio/eta-rx.conf; cp "$P" "$T/keep"; echo "ETA_NET_COLLECT='on'" >> "$P"
-go "" 0; is "packets: on" "$(nc)" on
+P=$T/etc/rpi-audio/eta-rx.conf; cp "$P" "$T/keep"; echo "ETA_NET_COLLECT='later'" >> "$P"
+go "" 0; is "packets: later" "$(nc)" later
 echo "ETA_INTERFACE='wlan0'" >> "$P"; go "" 0; is "packets: off on Wi-Fi" "$(nc)" off
 echo "ETA_MODE='busy'" >> "$P"; go "" 0; is "packets: off on Wi-Fi in busy mode too" "$(nc)" off
 cp "$T/keep" "$P"

@@ -101,24 +101,27 @@ class Modes(unittest.TestCase):
     def test_fetching_packets(self):
         own = lambda: audiosettings.read_values(self.eta)["net_collect"]      # noqa: E731
         says = lambda mode, st: [(c["ok"], c["text"]) for c in etamode.checks(mode, EPS, st) if "packets itself" in c["text"]]   # noqa: E731
+        hifi_is = lambda **k: mock.patch.object(hifi, "view", lambda: {"enabled": True, "held": False, **k})   # noqa: E731
+        off = {"realtime": True, "net_collect": False}
         for mode in ("smooth", "pure"):
             etamode.switch(mode, EPS, lambda: None)
-            self.assertEqual(own(), "on" if mode == "pure" else "")                               # Smooth: not measured with other players
+            self.assertEqual(own(), "later" if mode == "pure" else "")                            # Smooth: not measured with other players
             self.assertEqual(says(mode, {"realtime": True}), [])                                  # an older receiver
             self.assertEqual(says(mode, {"realtime": False, "net_collect": False}), [])           # busy mode's line says it
-            off = says(mode, {"realtime": True, "net_collect": False})
-            self.assertEqual(["isn't fetching" in t for _, t in off], [True] if mode == "pure" else [])
-            self.assertTrue(says(mode, {"realtime": True, "net_collect": True})[0][0])
+            for state, ok, text in (({}, True, "once Hi-Fi has closed"), ({"held": True}, False, "until the next restart"), ({"enabled": False}, False, "Hi-Fi is off")):
+                with hifi_is(**state):
+                    said = says(mode, off)
+                self.assertEqual([(o, text in t) for o, t in said], [(ok, True)] if mode == "pure" else [])
         etamode.switch("smooth", EPS, lambda: None)
         self.assertEqual(own(), "")
         etamode.switch("", EPS, lambda: None)
         self.assertEqual(own(), "")
         # a mode chosen before this existed: it isn't on, the page says where; leaving it keeps a choice made since
         etamode.SETTINGS.write_text('{"mode": "pure", "own": {"hog": "on"}, "eta": {"hog": ""}, "perf": {}, "eta_on": true}')
-        self.assertIn("below", says("pure", {"realtime": True, "net_collect": False})[0][1])
-        audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "net_collect": "on"})
+        self.assertIn("below", says("pure", off)[0][1])
+        audiosettings.write(self.eta, {**audiosettings.read_values(self.eta), "net_collect": "later"})
         etamode.switch("", EPS, lambda: None)
-        self.assertEqual(own(), "on")
+        self.assertEqual(own(), "later")
 
     def test_from_one_to_the_other(self):
         self.port()

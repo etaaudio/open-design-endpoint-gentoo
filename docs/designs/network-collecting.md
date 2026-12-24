@@ -67,7 +67,8 @@ only run against a pretend receiver. It turned the setting on in Smooth too; sin
 - **No music:** nothing changes. ETA's core looks all the time, music or not.
 - **ETA stopped or crashed:** nobody looks any more, so within about 2 ms Linux goes back to interrupts by itself.
 
-**The web page, two ways.** The ETA session is measuring now whether loading pages disturbs the music. That result decides:
+**The web page, two ways. Settled 2026-12-24: the second.** In the emulator, page loads gave ETA's core about 12 interrupts a second, more than the
+stop rule below allows, though no gap. So collecting starts when Hi-Fi closes the page (`net_collect = later`). After the next restart the page says whether it worked.
 
 | | Always on in Pure | On when Hi-Fi closes the page |
 |---|---|---|
@@ -87,7 +88,7 @@ It has 0 interrupts today, and that could get worse:
 4. **A bug could make the Pi unreachable**, as all network traffic depends on this.
 
 **First sign, from the emulator:** no interrupts on ETA's core without page loads, about 12 a second while a page loaded four times a second, with
-no gap. One run, on another network chip; being repeated.
+no gap. One run, on another network chip. That settled the choice above.
 
 **Stop rule:** if core 3 takes more than 1 interrupt a second, or there is one new gap or underrun, it isn't released.
 
@@ -130,9 +131,9 @@ It gains a lot with 0.5 ms sends, and little with 4 ms sends. Smooth mode itself
 
 | Minutes | What | Passes if |
 |---|---|---|
-| 0 to 2 | Safe preset (20 ms, 0.5 ms), collecting off | About 3,600, as before |
+| 0 to 2 | Safe preset (20 ms, 0.5 ms), the page closed, collecting off | At most about 3,600 |
 | 2 to 5 | The same, collecting on | Network under 100, core 3 at most 1, no new gap or underrun |
-| 5 to 7 | Loading ETA's page again and again, and one large download | No new gap or underrun |
+| 5 to 7 | Pause, play, next track, another sample rate | No new gap or underrun |
 | 7 to 9 | Unplugging the network cable and plugging it in; then collecting off again | Music comes back; interrupts as at the start |
 
 **The safe preset decides.** Other settings are only noted, in a later run.

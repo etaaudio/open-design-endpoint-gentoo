@@ -5,7 +5,8 @@ or to the other mode, first puts back what was there.
              ETA         at least 300 ms of buffer, as eta-tui's Smooth, which also sends every 4 ms
   pure     the Pi plays ETA and nothing else
              ETA         keeps the DAC (hog mode) and drives it straight over USB (usb_direct);
-                         its core fetches the network's packets itself (net_collect)
+                         its core fetches the network's packets itself once
+                         Hi-Fi has closed the page (net_collect, hifi.py)
              programs    every other one on core 1, which leaves 0 to the USB controller's
                          interrupts (they can't move on a Pi 4)
              players     off until the mode is: they couldn't get the DAC anyway
@@ -34,7 +35,7 @@ SETTINGS = Path(os.environ.get("ODE_PURE", "/etc/rpi-audio/pure.json"))
 RUN = Path(os.environ.get("ODE_ETA_MODE_RUN", "/run/ode-eta-mode"))
 SYSTEM_CORE, RESERVED = 1, "2-3"
 ETA = {"smooth": {"buffer": "300", "mode": "", "poll_cpu": "", "irq_cpu": ""},      # "": ETA's own choice
-       "pure": {"hog": "on", "usb": "on", "net_collect": "on", "mode": "", "poll_cpu": "", "irq_cpu": ""}}
+       "pure": {"hog": "on", "usb": "on", "net_collect": "later", "mode": "", "poll_cpu": "", "irq_cpu": ""}}
 PERF = {"governor": "", "cores": 4, "isolated": RESERVED, "irq_core": "", "usb_bundle": ""}         # governor "": full speed with ETA's own core
 
 
@@ -148,10 +149,16 @@ def checks(mode: str, endpoints, status: dict) -> list:
     if status.get("realtime") is True and isinstance(status.get("net_collect"), bool):      # not there: an older receiver
         if status["net_collect"]:
             add(True, "ETA's core fetches the network's packets itself.")
-        elif audiosettings.read_values(_eta(endpoints)).get("net_collect") == "on":
-            add(False, "ETA's core isn't fetching the network's packets itself yet: it starts once another device on the network has answered it. Until then Linux does.")
+        elif audiosettings.read_values(_eta(endpoints)).get("net_collect"):
+            from features import hifi
+            h = hifi.view()
+            if h["enabled"] and not h["held"]:
+                add(True, "ETA's core fetches the network's packets itself once Hi-Fi has closed this page.")
+            else:
+                out.append({"ok": False, "tip": True, "text": "ETA's core fetches the network's packets itself only once Hi-Fi has closed this page: "
+                            + ("everything stays on until the next restart." if h["held"] else "Hi-Fi is off.")})
         elif mode == "pure":
-            out.append({"ok": False, "tip": True, "text": "ETA's core can fetch the network's packets itself: Network packets, below."})
+            out.append({"ok": False, "tip": True, "text": "ETA's core can fetch the network's packets itself in Hi-Fi: Network packets, below."})
     if bundling and isinstance(bms, (int, float)) and bms < ROOM:
         add(False, f"The network hands over {PACKETS} packets at a time, which needs {ROOM} ms of buffer; it is {bms} ms. Set it here and save.")
     if slow:
