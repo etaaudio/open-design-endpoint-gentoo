@@ -84,7 +84,7 @@
       "warn": {
         "busy": "Busy mode takes the polling core over completely, at 100 %. Every other program shares the cores left, so endpoints that are on ({others}) may stutter or lose performance. Busy suits a Pi that only plays ETA."}},
      {"key": "net_collect", "var": "ETA_NET_COLLECT", "type": "select", "label": "Network packets (busy mode)",
-      "help": "In Hi-Fi (above), ETA's own core can fetch them from the network card itself, so the card interrupts far less. It starts once this page has closed, and not while everything is kept on. Experimental, for a cable only. Pure (above) sets it.",
+      "help": "In Hi-Fi (above), ETA's own core can fetch them from the network card itself, so the card interrupts far less. It starts once this page has closed, and not while everything is kept on. Experimental, and only for the Pi 4's own network port. Pure (above) sets it.",
       "options": [["", "Fetched by Linux"], ["later", "Fetched by ETA's core, in Hi-Fi"]],
       "warnWithOthers": true,
       "warn": {"later": "Packets for {others} then pass through ETA's core too. Untested with them playing."}},

@@ -149,6 +149,8 @@ def checks(mode: str, endpoints, status: dict) -> list:
     if status.get("realtime") is True and isinstance(status.get("net_collect"), bool):      # not there: an older receiver
         if status["net_collect"]:
             add(True, "ETA's core fetches the network's packets itself.")
+        elif os.path.basename(os.path.realpath(p.SYS / "class/net" / (_wired() or "-") / "device/driver")) != "bcmgenet":
+            pass                     # only the Pi 4's port, as in eta-config
         elif audiosettings.read_values(_eta(endpoints)).get("net_collect"):
             from features import hifi
             h = hifi.view()
