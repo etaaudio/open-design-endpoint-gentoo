@@ -41,5 +41,8 @@ if python3 -c 'import yaml' 2>/dev/null; then
 	done < <(git ls-files -z -- '.github/workflows/*.yml')
 fi
 
+# Every release's Pi 4 image also fits a Compute Module 4 (the HoloAudio Red): its USB port stays switched on
+sed -n '/^\[cm4\]/,/^\[pi5\]/p' boot/config.txt | grep -qx 'otg_mode=1' || bad "boot/config.txt: [cm4] needs otg_mode=1"
+
 [ "$fail" = 0 ] && echo "lint: all good"
 exit "$fail"
