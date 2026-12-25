@@ -43,7 +43,7 @@ save() {
 	new=$RAM/persist.new
 	# shellcheck disable=SC2086
 	tar --xattrs --xattrs-include='trusted.overlay.*' --numeric-owner $EXCLUDES \
-		-cpf "$new" ${paths:---files-from=/dev/null}
+		-cpf "$new" ${paths:---files-from=/dev/null} || [ $? -eq 1 ]   # 1: a file changed while it was read
 	sum=$(sha256sum "$new" | cut -d' ' -f1)
 	if [ "$sum" = "$(cat "$RAM/persist.sha" 2>/dev/null)" ]; then
 		rm -f "$new"; return 0

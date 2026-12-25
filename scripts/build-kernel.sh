@@ -86,7 +86,7 @@ else
 	# shellcheck disable=SC2086
 	./scripts/config $KFRAG
 	make -s olddefconfig
-	for want in CONFIG_PREEMPT_RT=y "CONFIG_HZ_$KHZ=y" CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y CONFIG_NET_RX_BUSY_POLL=y; do   # the last: ETA's net_collect
+	for want in CONFIG_PREEMPT_RT=y "CONFIG_HZ_$KHZ=y" CONFIG_ARM64_4K_PAGES=y CONFIG_NO_HZ_FULL=y CONFIG_RCU_NOCB_CPU=y CONFIG_USB_XHCI_PLATFORM=y CONFIG_NET_RX_BUSY_POLL=y; do   # the last two: otg_mode=1 in boot/config.txt, ETA's net_collect
 		grep -qx "$want" .config || { echo "kernel config lacks $want" >&2; exit 1; }
 	done
 	make -j"$JOBS" KCFLAGS="$KCFLAGS" Image modules dtbs

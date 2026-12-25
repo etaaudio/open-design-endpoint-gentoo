@@ -138,6 +138,7 @@ jobs:
         run: |
           ls -l out || true
           ls out/*.img.xz >/dev/null 2>&1 || { echo "::error::No image was finished; see the image jobs."; exit 1; }
+          case $GITHUB_REF in refs/tags/*) [ "${{ needs.image.result }}" = success ] || { echo "::error::A board's image is missing: not published."; exit 1; } ;; esac
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
