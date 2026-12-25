@@ -39,6 +39,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -347,9 +348,25 @@ def _with_slot(config: str, slot: str) -> str:
     return re.sub(r"(?m)^os_prefix=.*$", f"os_prefix={slot}/", config)
 
 
-def _persist():
-    if os.path.exists(PERSIST):
-        subprocess.run([PERSIST, "save"], capture_output=True, timeout=120)
+def _persist() -> bool:
+    """Save the settings to the card. False when that failed."""
+    if not os.path.exists(PERSIST):
+        return True
+    try:
+        return subprocess.run([PERSIST, "save"], capture_output=True, timeout=120).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _slots() -> tuple:
+    """The running slot and the free one, which the caller erases. Never the one config.txt
+    names: the Pi starts from it."""
+    old = running_slot()
+    new = "b" if old == "a" else "a"
+    with Mounted("BOOT", None, RUN / "bootpart") as boot:
+        if _with_slot((boot / "config.txt").read_text(encoding="utf-8"), new) == (boot / "config.txt").read_text(encoding="utf-8"):
+            raise UpdateError("this version hasn't been made the one the Pi starts with; restart the Pi, then try again")
+    return old, new
 
 
 def install(kernel: str = ""):
@@ -399,8 +416,14 @@ def _panic_reboot(cmdline: str) -> str:
 def _restart(pending: dict, message: dict):
     """Remember what we're doing (saved with the settings), then restart into it."""
     PENDING.write_text(json.dumps({**pending, "time": int(time.time())}), encoding="utf-8")
+    if not _persist():
+        # without that note the new system couldn't settle in: stay with this one
+        PENDING.unlink(missing_ok=True)
+        with Mounted("BOOT", None, RUN / "bootpart") as boot:
+            _write_atomic(boot / "config.txt", _with_slot((boot / "config.txt").read_text(encoding="utf-8"), pending["old_slot"]))
+            (boot / "tryboot.txt").unlink(missing_ok=True)
+        raise UpdateError("the settings couldn't be saved to the card, so the Pi stays with the version it has")
     RESULT.unlink(missing_ok=True)
-    _persist()
     _status("restarting", **message)
     time.sleep(2)
     if pending.get("tryboot"):
@@ -418,7 +441,7 @@ def _install_kernel(name: str):
     f = m.get("kernels", {}).get(name)
     if not f:
         raise UpdateError(f"ODE {me['version']} has no {name} kernel")
-    old, new = running_slot(), "b" if running_slot() == "a" else "a"
+    old, new = _slots()
     kstage = _fetch_kernel(f)
     release = _read(kstage / "kernel.release")
 
@@ -466,7 +489,7 @@ def _install():
         raise UpdateError(f"{me['version']} is already the newest version")
     files = m["files"]
     total = files["root.sqfs"]["size"] + files["boot.tar"]["size"]
-    old, new = running_slot(), "b" if running_slot() == "a" else "a"
+    old, new = _slots()
     # keep the chosen kernel, if the new release has it (otherwise: its standard one)
     choice = kernel_choice() if me["board"] in TRYBOOT_BOARDS else "standard"
     kfile = m.get("kernels", {}).get(choice) if choice != "standard" else None
@@ -614,6 +637,9 @@ def finish():
                         (boot / "tryboot.txt").unlink(missing_ok=True)
                 except UpdateError:
                     pass
-    finally:
-        PENDING.unlink(missing_ok=True)
-        _persist()
+    except (OSError, UpdateError) as e:
+        # config.txt may still name the old slot: keep the note, the next start settles it
+        print(f"ode-update-commit: {e}; trying again at the next start", file=sys.stderr)
+        return
+    PENDING.unlink(missing_ok=True)
+    _persist()
