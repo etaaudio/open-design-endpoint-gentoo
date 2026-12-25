@@ -172,6 +172,12 @@ def apply_governor(gov: str) -> list[str]:
             f.write_text(gov)
         except OSError as e:
             errors.append(f"{f.parent.parent.name}: {e.strerror}")
+    # On demand looks at the load up to 490 times a second, with an interrupt each time: 50 will do (ETA's buffer is 20 ms).
+    for f in SYS.glob("devices/system/cpu/cpufreq/**/ondemand/sampling_rate"):
+        try:
+            f.write_text("20000")   # microseconds
+        except OSError as e:
+            errors.append(f"sampling rate: {e.strerror}")
     return errors
 
 
