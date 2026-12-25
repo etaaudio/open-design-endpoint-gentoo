@@ -30,6 +30,9 @@ so beta testers move on to it by themselves. A Pi never goes back to an older ve
 5. **Release it:** merge `beta` into `main`, and tag that commit `v<VERSION>`. Its packages are
    already built, so this takes minutes. Then put the next number in `VERSION`.
 
+The HoloAudio Red goes with every release: the Pi 4 image carries its USB setting (`scripts/lint.sh` checks it).
+Say in each release's notes which image it needs, and whether anyone has tried a real one.
+
 To refresh Gentoo's packages for the beta itself, run *Build ODE packages* with **force** on
 `main` first: betas and releases share those packages, so that they are the same ones you tried.
 
