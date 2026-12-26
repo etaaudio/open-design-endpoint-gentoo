@@ -166,7 +166,7 @@ scheduling, so CPU load decides it, not the compiler.
 | glibc, emulated then distcc (cancelled) | over 44 min, unfinished |
 | glibc, native toolchain (build 1) | 22 min, start to installed |
 | Build 1: "Updating @world", 17 packages | about 2 h (one package at a time) |
-| Build 1: whole system for the Cortex-A72, 284 packages | 11 h (18:35 → 05:32) |
+| Build 1: whole system for the Cortex-A72, 284 packages | 11 h |
 | Build 1: firmware and audio endpoints, 87 packages | about 1 h 30 min |
 | Build 1: kernel | emulated by mistake; fixed for build 2 |
 | Build 2 | *to fill in* |
