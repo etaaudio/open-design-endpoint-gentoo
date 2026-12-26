@@ -1,16 +1,21 @@
-# Checks that take a few minutes, on every push and pull request: scripts, Python, JSON and workflows
+# Checks that take a few minutes, on every pull request, and on main and integrate: scripts, Python, JSON and workflows
 # parse (scripts/lint.sh), and the control panel's tests pass. And ETA's receiver works (eta).
 name: Tests
 on:
   push:
-    branches: ['**']
+    branches: [main, integrate]   # the others have a pull request, or a build of their own
   pull_request:
   workflow_call:   # update-parts.yml: a newer eta-receiver, before it is taken in
     inputs: { ref: { type: string } }
 permissions:
   contents: read
 jobs:
+  tested:   # the pull request had exactly these files and passed: not tested again
+    if: github.event_name == 'push' && !inputs.ref   # inputs.ref: a newer part, always tested
+    uses: etaaudio/ETA/.github/workflows/tested.yml@main
   test:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.same != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,6 +30,8 @@ jobs:
 
   # A new eta-receiver works in ODE: it builds, plays bit-perfect, and two receivers, or two DACs, stay in step (0.1 ms).
   eta:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.same != 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     env:
