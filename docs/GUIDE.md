@@ -190,3 +190,31 @@ Notes:
 - `eta-tui` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
 - Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
 - Lean root, add-on package sets and per-board CPU tuning: [LEAN.md](LEAN.md).
+
+## Add-on players
+
+Each one installs from the side menu, signed and checksummed like ODE's updates, and stays on the card across restarts and updates. *Remove* takes it off again.
+
+| | |
+|---|---|
+| ![AirPlay](screenshots/apps/airplay.png) | ![Roon](screenshots/apps/roon.png) |
+| **AirPlay 2**: speaker name and output. | **Roon**: a Roon Bridge; everything else is set in the Roon app. |
+| ![Lyrion](screenshots/apps/lyrion.png) | ![Music Assistant](screenshots/apps/music-assistant.png) |
+| **Lyrion**: a Squeezebox player, with sample-rate limit, native DSD and DAC release. | **Music Assistant**: a Sendspin player, with volume control and a delay to line rooms up. |
+| ![HQPlayer](screenshots/apps/hqplayer.png) | ![Tune](screenshots/apps/tune.png) |
+| **HQPlayer**: a Network Audio Adapter; pick it as the backend in HQPlayer. | **Tune**: a bridge for the Tune music server, with native DSD. |
+| ![UPnP](screenshots/apps/upnp.png) | |
+| **UPnP/DLNA**: a renderer, with OpenHome for Linn Kazoo, BubbleUPnP and Lumin. | |
+
+## The ETA system
+
+ODE is one part of a set. **ODE uses ETA's receiver**, from [eta-receiver](https://github.com/etaaudio/eta-receiver), linked here at the exact version it's built from. The sender goes on your computer; it isn't part of ODE.
+
+| Step | Project | What you download |
+|---|---|---|
+| Play and send | [ETA](https://github.com/etaaudio/ETA) | [ETA for Mac and Windows](https://github.com/etaaudio/ETA/releases/latest), with ETA Player |
+| Play and send, with tone controls | [BAE Sender](https://github.com/etaaudio/bae-sender) | [BAE for Mac](https://github.com/etaaudio/bae-sender/releases/latest), next to ETA |
+| Network | [The ETA protocol](https://github.com/etaaudio/ETA/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
+| Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
+| Receive, a whole system | **ODE** (this one) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
+| Receive, ETA only | [Lyte OS](https://github.com/etaaudio/lyte-os) (experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
