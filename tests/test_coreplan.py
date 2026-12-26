@@ -61,9 +61,13 @@ class CorePlan(unittest.TestCase):
                 f.parent.mkdir(parents=True)
                 f.write_text("ondemand")
                 files.append(f)
+            rate = Path(d, "devices/system/cpu/cpufreq/ondemand/sampling_rate")
+            rate.parent.mkdir(parents=True)
+            rate.write_text("2000")
             perfsettings.SYS, perfsettings.SETTINGS = Path(d), Path(d, "performance.json")
             try:
                 perfsettings.apply_all([], "performance")
+                self.assertEqual(rate.read_text(), "20000")
                 self.assertEqual({f.read_text() for f in files}, {"performance"})
                 perfsettings.SETTINGS.write_text(json.dumps({"governor": "powersave"}))
                 perfsettings.apply_all([], "performance")
