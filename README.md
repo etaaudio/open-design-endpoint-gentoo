@@ -1,8 +1,10 @@
-# ODE: Open Design Endpoint
+<p align="center"><img src="web/ode-icon.svg" alt="ODE: Open Design Endpoint logo" width="128"></p>
+<h1 align="center">ODE: Open Design Endpoint</h1>
+<p align="center">Turn a Raspberry Pi into a network music player.</p>
 
-ODE is a series of projects, physical and virtual. This is the ODE OS: a free audio player OS for the Raspberry Pi.
+<p align="center"><b><a href="https://github.com/etaaudio/open-design-endpoint-gentoo/releases/latest">Download ODE</a></b> (free)</p>
 
-The ODE OS turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on an SD card, connect the Pi to your router and your DAC (or speakers), and play to it from your phone or computer. Everything is set up from a web page, so you never need to type a Linux command.
+Put ODE on an SD card, connect the Pi to your router and your DAC (or speakers), and play to it from your phone or computer. Everything is set up from a web page, so you never need to type a Linux command.
 
 ![The ODE control panel](docs/screenshots/airplay.png)
 
@@ -13,26 +15,14 @@ The ODE OS turns a Raspberry Pi 3, 4 or 5 into a network music player. Put it on
 
 ODE is free. If you enjoy it, you can [support ODE](https://etaheadphones.com/products/support-ode).
 
-## The ETA system
-
-ODE is one part of a set. **ODE uses ETA's receiver**, from [eta-receiver](https://github.com/etaaudio/eta-receiver), linked here at the exact version it's built from. The sender goes on your computer; it isn't part of ODE.
-
-| Step | Project | What you download |
-|---|---|---|
-| Play and send | [ETA](https://github.com/etaaudio/ETA) | [ETA for Mac and Windows](https://github.com/etaaudio/ETA/releases/latest), with ETA Player |
-| Play and send, with tone controls | [BAE Sender](https://github.com/etaaudio/bae-sender) | [BAE for Mac](https://github.com/etaaudio/bae-sender/releases/latest), next to ETA |
-| Network | [The ETA protocol](https://github.com/etaaudio/ETA/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
-| Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
-| Receive, a whole system | **ODE** (this one) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
-| Receive, ETA only | [Lyte OS](https://github.com/etaaudio/lyte-os) (experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
-
 ## What you need
 
 - A Raspberry Pi 3, 4 or 5, with its power supply
-- A microSD card, 8 GB or bigger
+- A **spare** microSD card, 8 GB or bigger: everything on it is erased
 - An Ethernet cable to your router
 - A USB DAC or a DAC HAT (or your speakers' USB input)
 - A computer to write the SD card
+- To play from a Mac or Windows PC: [ETA](https://github.com/etaaudio/ETA/releases/latest), on that computer
 
 ## Set it up
 
@@ -61,21 +51,6 @@ Each player has its own tab with an on/off switch and its settings. Changes are 
 | ![On a phone](docs/screenshots/phone.png) | ![ETA's modes](docs/screenshots/modes.png) |
 | It works on a phone too. | **ETA's modes**: Standard, Smooth or Pure, and Hi-Fi, which stops everything the music doesn't need. |
 
-### Add-on players
-
-Each one installs from the side menu, signed and checksummed like ODE's updates, and stays on the card across restarts and updates. *Remove* takes it off again.
-
-| | |
-|---|---|
-| ![AirPlay](docs/screenshots/apps/airplay.png) | ![Roon](docs/screenshots/apps/roon.png) |
-| **AirPlay 2**: speaker name and output. | **Roon**: a Roon Bridge; everything else is set in the Roon app. |
-| ![Lyrion](docs/screenshots/apps/lyrion.png) | ![Music Assistant](docs/screenshots/apps/music-assistant.png) |
-| **Lyrion**: a Squeezebox player, with sample-rate limit, native DSD and DAC release. | **Music Assistant**: a Sendspin player, with volume control and a delay to line rooms up. |
-| ![HQPlayer](docs/screenshots/apps/hqplayer.png) | ![Tune](docs/screenshots/apps/tune.png) |
-| **HQPlayer**: a Network Audio Adapter; pick it as the backend in HQPlayer. | **Tune**: a bridge for the Tune music server, with native DSD. |
-| ![UPnP](docs/screenshots/apps/upnp.png) | |
-| **UPnP/DLNA**: a renderer, with OpenHome for Linn Kazoo, BubbleUPnP and Lumin. | |
-
 ## Good to know
 
 - **Runs from memory.** ODE copies itself into the Pi's memory when it starts, so it's quiet and doesn't wear out your SD card. Settings you change in the panel are saved to the card right away, so unplugging the Pi is safe.
@@ -90,12 +65,12 @@ Each one installs from the side menu, signed and checksummed like ODE's updates,
 - **Can't find the panel:** make sure your phone or computer is on the same network as the Pi, and that the Pi's Ethernet cable is connected.
 - **Forgot the panel password:** write the image to the card again. This also resets your other settings. (If you use SSH, see the [detailed guide](docs/GUIDE.md) for a way to keep them.)
 
-## For advanced users
-
-ODE is built on Gentoo Linux with a real-time kernel, and every package is compiled for the Pi's own CPU. Logging in over SSH, building the image yourself, how it runs from RAM, every setting and the project layout are in the **[detailed guide](docs/GUIDE.md)**.
-
 ## Licence
 
 The [MIT licence](LICENSE) covers this repository's own code: the build scripts, the control panel and the ebuilds. The packages in the image keep their own licences, and so do the add-ons (Roon Bridge and HQPlayer NAA are their makers' closed-source programs) and `web/vendor/` (xterm.js, MIT).
 
 Raspberry Pi is a trademark of Raspberry Pi Ltd. Gentoo is a trademark of the Gentoo Foundation, Inc. ODE is not made or endorsed by either.
+
+---
+
+**[Advanced](docs/GUIDE.md)**: SSH, every player and setting, how it works, how it fits with the other ETA projects, and building it yourself.
