@@ -1,6 +1,6 @@
 # ETA's core collects the network packets
 
-**Status: approved by the owner, 2026-12-24.** Nothing here is in a released ODE. For *Pure* first; *Smooth* only after Pure is measured.
+**Status: approved by the owner.** In ODE since 1.1.0, in *Pure* only. The plan: for *Pure* first; *Smooth* only after Pure is measured.
 
 ## The problem
 
@@ -67,7 +67,7 @@ only run against a pretend receiver. It turned the setting on in Smooth too; sin
 - **No music:** nothing changes. ETA's core looks all the time, music or not.
 - **ETA stopped or crashed:** nobody looks any more, so within about 2 ms Linux goes back to interrupts by itself.
 
-**The web page, two ways. Settled 2026-12-24: the second.** In the emulator, page loads gave ETA's core about 12 interrupts a second, more than the
+**The web page, two ways. Settled: the second.** In the emulator, page loads gave ETA's core about 12 interrupts a second, more than the
 stop rule below allows, though no gap. So collecting starts when Hi-Fi closes the page (`net_collect = later`). After the next restart the page says whether it worked.
 
 | | Always on in Pure | On when Hi-Fi closes the page |
@@ -98,7 +98,7 @@ power brings the old settings back.
 
 ## Expected interrupts
 
-Measured on 2026-12-24, ODE 0.3.1-beta.3, Pi 4, Schiit Eitr 2, 44.1 kHz, quiet kernel, direct USB, two runs of 20 s each. The 3,600
+Measured on ODE 0.3.1-beta.3, Pi 4, Schiit Eitr 2, 44.1 kHz, quiet kernel, direct USB, two runs of 20 s each. The 3,600
 and 2,000 agree with these records. **The last two columns are estimates.**
 
 | Per second, in Pure | 20 ms buffer, 0.5 ms sends | 300 ms, 4 ms sends | Estimate, 20 ms / 0.5 ms | Estimate, 300 ms / 4 ms |
@@ -138,7 +138,7 @@ It gains a lot with 0.5 ms sends, and little with 4 ms sends. Smooth mode itself
 
 **The safe preset decides.** Other settings are only noted, in a later run.
 
-**Result, 24 December 2026: passed** on a Pi 4 with ODE 0.3.1, a test receiver (`01ce97c`) run from memory, 44.1 kHz 16-bit straight over USB.
+**Result: passed** on a Pi 4 with ODE 0.3.1, a test receiver (`01ce97c`) run from memory, 44.1 kHz 16-bit straight over USB.
 
 | Per second | Off | On | On, after the cable |
 |---|---|---|---|
