@@ -1,0 +1,15 @@
+name: Hygiene
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    uses: etaaudio/eta-protocol/.github/workflows/hygiene-check.yml@46561ab1a0257f41d22fa8458eb4bda9adbba51c
+    # check_version off: ODE has its own release number (2.3.0), behind eta-protocol's; bumping it is the owner's call.
+    with: { check_version: false, check_no_gpl: false }
+    secrets: inherit
