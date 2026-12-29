@@ -62,7 +62,7 @@ jobs:
           sudo --preserve-env=BOARD,ODE_VERSION STAGE=all timeout --kill-after=2m 330m bash ./build.sh
           ls -l out; git diff --exit-code rootfs/usr/share/rpi-audio/update-key.pem
           unsquashfs -l "out/ode-$BOARD-root.sqfs" | grep features/betaos.py || true
-          mkdir files; mv out/ode-$BOARD-*.img.xz files/; cd files; sha256sum * | tee SHA256SUMS
+          mkdir files; sudo mv out/ode-$BOARD-*.img.xz files/; cd files; sha256sum * | tee SHA256SUMS
 
       - uses: actions/upload-artifact@v4
         with: { name: card, path: files/, retention-days: 7, compression-level: 0 }
