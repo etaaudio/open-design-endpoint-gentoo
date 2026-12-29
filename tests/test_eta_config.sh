@@ -61,4 +61,16 @@ for s in shairport-sync upmpdcli roonbridge; do
 	is "$s on: the choice is kept" "$(grep -c "^ETA_USB='on'" "$T/etc/rpi-audio/eta-rx.conf")" 1
 	rm "$T/etc/runlevels/default/$s"; go "" 0; is "$s off again: direct USB" "$(usb)" on
 done
+# updates from ETA Player: on a Pi 4 or 5 that runs a release from memory
+S=$T/usr/share/rpi-audio M=$T/mnt/rpi-ram; mkdir -p "$S" "$M/upper"
+up() { sed -n "s/^update_$1 = //p" "$T/etc/eta-rx.conf"; }
+cp rootfs/usr/share/rpi-audio/update-key.pem "$S/"; echo rpi4 > "$S/board-id"; echo v2.5.0-beta.1 > "$S/version"
+go "" 0; is "updates: ODE says what it is" "$(up system)" "ode-os rpi4 2.5.0-beta.1"
+is "updates: the key" "$(up key)" "$(python3 -c 'import base64, sys; print(base64.b64decode(open(sys.argv[1]).read().split("-----")[2])[-32:].hex())' "$S/update-key.pem")"
+is "updates: the file's folder" "$([ -d "$M/eta-update" ] && [ ! -e "$M/eta-update/new.trial" ] && up file)" "$M/eta-update/new"
+is "updates: only its own command" "$(up command)" "exec sudo -n $(sed -n 's/^eta ALL=(root) NOPASSWD: //p' web/rpi-audio-web.sudoers)"
+echo '{}' > "$T/etc/rpi-audio/update-pending.json"; go "" 0; is "updates: on trial" "$([ -e "$M/eta-update/new.trial" ]; echo $?)" 0
+rm "$T/etc/rpi-audio/update-pending.json"
+echo dev-20261228 > "$S/version"; go "" 0; is "updates: not a development build" "$(up system)" ""
+echo v2.5.0 > "$S/version"; echo rpi3 > "$S/board-id"; go "" 0; is "updates: not a Pi 3" "$(up system)" ""
 exit $fail

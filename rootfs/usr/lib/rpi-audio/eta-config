@@ -105,6 +105,28 @@ case $(readlink "$R/sys/class/net/${port:-none}/device/driver") in */bcmgenet) ;
 [ -n "$ETA_POLL_CPU" ] && set_key poll_cpu "$ETA_POLL_CPU"
 [ -n "$ETA_IRQ_CPU" ] && set_key irq_cpu "$ETA_IRQ_CPU"
 
+# Updates from ETA Player (web/updates.py, FILE): ETA says which ODE this is, stores the file in memory and starts the updater.
+# Only a Pi 4 and 5 go back by themselves when a new version doesn't start, as ETA Player promises. The folder is made
+# afresh, before it is eta's: "new.trial" is there until a version tried for the first time is kept.
+UP=$R/mnt/rpi-ram/eta-update SHARE=$R/usr/share/rpi-audio PENDING=$R/etc/rpi-audio/update-pending.json
+version=$(cat "$SHARE/version" 2>/dev/null) board=$(cat "$SHARE/board-id" 2>/dev/null) system="" key=""
+case $board in rpi4|rpi5)
+	if [ -d "$R/mnt/rpi-ram/upper" ] && echo "$version" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$'; then
+		key=$(python3 -c 'import base64, sys
+der = base64.b64decode("".join(x for x in open(sys.argv[1]) if not x.startswith("-")))
+print(der[-32:].hex() if len(der) == 44 else "")' "$SHARE/update-key.pem" 2>/dev/null)   # the raw Ed25519 key is its end
+		[ -n "$key" ] && rm -rf "$UP" && mkdir -m 700 "$UP" && : > "$UP/new.trial" && system="ode-os $board ${version#v}"
+		[ -e "$PENDING" ] || rm -f "$UP/new.trial"
+		${ETA_CHOWN:-chown} eta:audio "$UP" 2>/dev/null || true
+	fi ;;
+esac
+if [ -n "$system" ] || grep -q '^update_system' "$CONF"; then set_key update_system "$system"; fi
+if [ -n "$system" ]; then
+	set_key update_key "$key"
+	set_key update_file "$UP/new"
+	set_key update_command "exec sudo -n /usr/lib/rpi-audio-web/svcctl update-file"
+fi
+
 # 3. Busy mode polls on a reserved core at real-time priority 80. The kernel's own threads on
 #    that core must still get their turns: starved, RCU stalls and every command that waits
 #    for it (stopping a service, saving settings) hangs until the power is cut. eta-tune
