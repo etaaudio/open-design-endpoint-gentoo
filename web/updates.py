@@ -643,13 +643,19 @@ def _install(file=None):
              {"version": m["version"]})
 
 
+def _tryboot_arg() -> bytes:
+    """0: the usual part. Beside another system it has to be named (web/features/betaos.py)."""
+    part = _read(RUN / "part")
+    return f"{part if part.isdigit() else 0} tryboot".encode()
+
+
 def reboot_tryboot():
     """The very end of shutdown: restart once into tryboot.txt. The Raspberry Pi
     firmware driver sets the tryboot flag when the restart command contains 'tryboot'."""
     os.sync()
     libc = ctypes.CDLL(None, use_errno=True)
     # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART2, arg); aarch64 nr 142
-    libc.syscall(142, 0xfee1dead, 672274793, 0xA1B2C3D4, ctypes.c_char_p(b"0 tryboot"))
+    libc.syscall(142, 0xfee1dead, 672274793, 0xA1B2C3D4, ctypes.c_char_p(_tryboot_arg()))
 
 
 def tryboot_active() -> bool:
