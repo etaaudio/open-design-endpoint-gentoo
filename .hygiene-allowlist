@@ -1,0 +1,8 @@
+# Gentoo's public signing-key addresses.
+^(build\.sh|scripts/(distcc-host|gentoo-key)\.sh):[0-9]+:(releng|repomirrorci)@gentoo\.org$
+# ODE's own login on the Pi, by its .local name.
+^docs/GUIDE\.md:[0-9]+:ode@ode\.local$
+^tests/test_addons\.py:[0-9]+:/home/ode$
+# Example addresses and placeholders, and the private ranges a certificate is limited to.
+^(README\.md|web/app\.js|web/netsettings\.py):[0-9]+:192\.168\.1\.(1|40|50)$
+^web/tlscerts\.py:[0-9]+:(10\.0\.0\.0|172\.16\.0\.0|192\.168\.0\.0)$
