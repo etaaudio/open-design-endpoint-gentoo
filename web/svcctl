@@ -12,6 +12,8 @@
     svcctl update-settings          {"check": true|false, "beta": true|false} on stdin (either)
     svcctl update-install           download, verify and install the newest signed release
                                     (in the background; progress in /run/ode-update)
+    svcctl update-file              verify and install the update file ETA's receiver was sent (ETA Player);
+                                    waits until it is written. Exits with ETA's reason if it isn't
     svcctl update-finish            at boot: settle a pending update (ode-update-commit)
     svcctl update-tryboot           end of shutdown: restart into the new slot once
     svcctl help                     these, and the commands web/features/ add
@@ -250,7 +252,10 @@ def main():
                          stderr=subprocess.DEVNULL, start_new_session=True)
         return
     if sys.argv[1:] == ["update-run"]:
-        return updates.install()
+        updates.install()
+        return
+    if sys.argv[1:] == ["update-file"]:
+        sys.exit(updates.install(from_file=True))
     if sys.argv[1:] == ["update-finish"]:
         return updates.finish()
     if sys.argv[1:] == ["update-tryboot"]:

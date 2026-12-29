@@ -135,6 +135,8 @@ The panel's header shows the name, ODE · Open Design Endpoint, in plain type un
 
 **Try beta versions** (off by default) offers new versions before their public release. Betas are signed and checked the same way. How releases and betas are made: [RELEASES.md](RELEASES.md).
 
+**From ETA Player, without internet on the Pi (Pi 4 and 5).** Download `ode-<board>-<version>.update` from the [releases](https://github.com/etaaudio/open-design-endpoint-gentoo/releases) (`rpi4` or `rpi5`) and drop it on ETA Player's window. It asks first, then the music stops, the file goes to the Pi, and the Pi restarts. ODE checks it exactly like an update from the internet: signature, board, version and checksums. It is tried once in the same way too. The file holds the standard kernel. With another one chosen under *System → Kernel*, the Pi fetches that from the internet, and goes on with the standard kernel if it can't. Switching off *Remote control* in ETA's settings switches this off as well.
+
 Over SSH: `sudo /usr/lib/rpi-audio-web/svcctl update-install` installs the newest version; progress is in `/run/ode-update/status.json`.
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
