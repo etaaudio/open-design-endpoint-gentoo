@@ -2,3 +2,6 @@
 # The helper only accepts an endpoint id from /usr/share/rpi-audio-web/endpoints.json.
 Defaults:rpi-audio-web !requiretty, !lecture
 rpi-audio-web ALL=(root) NOPASSWD: /usr/lib/rpi-audio-web/svcctl
+# ETA's receiver may ask for one thing: install the update file it was sent, if it is signed (web/updates.py).
+Defaults:eta !requiretty, !lecture
+eta ALL=(root) NOPASSWD: /usr/lib/rpi-audio-web/svcctl update-file

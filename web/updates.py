@@ -64,8 +64,19 @@ KERNEL_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 USER_AGENT = "ODE-updater"
 
 
+# A whole update in one file, from ETA Player: ETA's receiver stores it here (update_file in
+# rootfs/usr/lib/rpi-audio/eta-config) and starts `svcctl update-file`. After ETA's own header
+# comes a tar with the same signed manifest and files a release has. The receiver isn't trusted:
+# all of it is checked here again, exactly like a download.
+FILE = RAM / "eta-update" / "new"
+FILE_HEADER = 180
+FILE_PARTS = ("update.json", "update.json.sig", "boot.tar", "root.sqfs")
+
+
 class UpdateError(Exception):
-    pass
+    def __init__(self, message: str, code: int = 12):
+        super().__init__(message)
+        self.code = code        # ETA's reason for it (UPDATE_RESULT, eta-protocol/docs/SPEC.md 7.5)
 
 
 def _read(path: Path) -> str:
@@ -188,14 +199,23 @@ def _manifest(this_version: bool = False, channel: str = "") -> dict:
         sig = _fetch(base + ".sig", 1024)
     except OSError as e:   # URLError, HTTPError, timeouts
         raise UpdateError(f"couldn't reach the update server ({getattr(e, 'reason', e)})") from e
+    m = _checked(data, sig)
+    if this_version and m["version"] != me["version"]:
+        raise UpdateError(f"the release's manifest is for {m['version']}, not {me['version']}")
+    return m
+
+
+def _checked(data: bytes, sig: bytes) -> dict:
+    """The manifest in data, once its signature and everything in it is right."""
+    me = current()
     if not verify_signature(data, sig):
-        raise UpdateError("the update's signature is not valid: not installing it")
+        raise UpdateError("the update's signature is not valid: not installing it", 3)
     try:
         m = json.loads(data)
     except ValueError as e:
         raise UpdateError("the update manifest is unreadable") from e
     if not isinstance(m, dict) or m.get("format") != 1 or m.get("board") != me["board"]:
-        raise UpdateError("the update is for a different board")
+        raise UpdateError("the update is for a different board", 5)
     files = m.get("files")
     if not isinstance(files, dict) or set(files) != {"root.sqfs", "boot.tar"}:
         raise UpdateError("the update manifest lists unexpected files")
@@ -209,8 +229,31 @@ def _manifest(this_version: bool = False, channel: str = "") -> dict:
             raise UpdateError("the update manifest is incomplete")
     if parse_version(m.get("version", "")) is None:
         raise UpdateError("the update has no version number")
-    if this_version and m["version"] != me["version"]:
-        raise UpdateError(f"the release's manifest is for {m['version']}, not {me['version']}")
+    return m
+
+
+def _file_manifest(f) -> dict:
+    """The manifest of an update file (FILE, open). Its files get "at": where they are in it."""
+    f.seek(FILE_HEADER)
+    parts = {}
+    try:
+        with tarfile.open(fileobj=f, mode="r:") as t:
+            for name in FILE_PARTS:
+                p = t.next()
+                if p is None or p.name != name or not p.isreg():
+                    raise UpdateError("this isn't an ODE update file", 8)
+                parts[name] = p
+    except tarfile.TarError as e:
+        raise UpdateError("the update file is damaged", 8) from e
+
+    def small(name: str, limit: int) -> bytes:
+        if parts[name].size > limit:
+            raise UpdateError("the update file is damaged", 8)
+        f.seek(parts[name].offset_data)
+        return f.read(parts[name].size)
+    m = _checked(small("update.json", MAX_MANIFEST), small("update.json.sig", 1024))
+    for name, entry in m["files"].items():
+        entry["at"] = parts[name].offset_data
     return m
 
 
@@ -299,13 +342,32 @@ class Mounted:
             subprocess.run(["umount", str(self.mp)], capture_output=True)
 
 
-def _download(f: dict, dest: Path, label: str, done_before: int, total: int):
-    """Stream one file to dest, checking its size and SHA-256 on the way."""
+class _Part:
+    """One file inside the update file, read like a download."""
+    def __init__(self, f, at: int, size: int):
+        self.f, self.left = f, size
+        f.seek(at)
+
+    def read(self, n: int) -> bytes:
+        b = self.f.read(min(n, self.left))
+        self.left -= len(b)
+        return b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+def _download(f: dict, dest: Path, label: str, done_before: int, total: int, file=None):
+    """Stream one file to dest, checking its size and SHA-256 on the way. From its url, or
+    (file) out of an open update file."""
     part = dest.with_name(dest.name + ".part")
     h, n, last = hashlib.sha256(), 0, 0.0
     req = urllib.request.Request(f["url"], headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as out:
+        with (_Part(file, f["at"], f["size"]) if file else urllib.request.urlopen(req, timeout=60)) as r, open(part, "wb") as out:
             while True:
                 chunk = r.read(1 << 20)
                 if not chunk:
@@ -328,7 +390,7 @@ def _download(f: dict, dest: Path, label: str, done_before: int, total: int):
         raise
     if n != f["size"] or h.hexdigest() != f["sha256"]:
         part.unlink(missing_ok=True)
-        raise UpdateError(f"{label}: checksum does not match the signed manifest; nothing was changed")
+        raise UpdateError(f"{label}: checksum does not match the signed manifest; nothing was changed", 8)
     os.replace(part, dest)
 
 
@@ -369,19 +431,28 @@ def _slots() -> tuple:
     return old, new
 
 
-def install(kernel: str = ""):
+def install(kernel: str = "", from_file: bool = False) -> int:
     """Root, run detached by svcctl: install the newest release, or (kernel) switch this
-    release to another kernel. Progress goes to STATUS."""
+    release to another kernel, or (from_file) install FILE. Progress goes to STATUS. 0, or
+    why it wasn't installed (UpdateError.code)."""
     RUN.mkdir(parents=True, exist_ok=True)
     lock = open(RUN / "lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        return   # one is already running
+        return 10   # one is already running
     try:
-        _install_kernel(kernel) if kernel else _install()
+        if kernel:
+            _install_kernel(kernel)
+        elif from_file:
+            with open(os.open(FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:   # its folder isn't root's
+                _install(f)
+        else:
+            _install()
     except Exception as e:   # noqa: BLE001  whatever it was, say so on the page
         _status("failed", message=str(e) if isinstance(e, UpdateError) else f"{type(e).__name__}: {e}")
+        return getattr(e, "code", 12)
+    return 0
 
 
 def _fetch_kernel(f: dict, done_before: int = 0, total: int = 0) -> Path:
@@ -481,12 +552,12 @@ def _install_kernel(name: str):
               "from_release": os.uname().release}, {"kernel": name})
 
 
-def _install():
+def _install(file=None):
     _status("checking")
     me = current()
-    m = fetch_manifest()
+    m = _file_manifest(file) if file else fetch_manifest()
     if not is_newer(m["version"], me["version"]):
-        raise UpdateError(f"{me['version']} is already the newest version")
+        raise UpdateError(f"{me['version']} is already the newest version", 6)
     files = m["files"]
     total = files["root.sqfs"]["size"] + files["boot.tar"]["size"]
     old, new = _slots()
@@ -500,7 +571,7 @@ def _install():
     stage = RUN / "boot"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
-    _download(files["boot.tar"], RUN / "boot.tar", "boot files", 0, total)
+    _download(files["boot.tar"], RUN / "boot.tar", "boot files", 0, total, file)
     with tarfile.open(RUN / "boot.tar") as t:
         t.extractall(stage, filter="data")
     (RUN / "boot.tar").unlink()
@@ -517,12 +588,17 @@ def _install():
         if free < need + (16 << 20):
             raise UpdateError(f"not enough room on the card's system partition "
                               f"({free >> 20} MB free, {need >> 20} MB needed)")
-        _download(files["root.sqfs"], slot_dir / "root.sqfs", "system", files["boot.tar"]["size"], total)
+        _download(files["root.sqfs"], slot_dir / "root.sqfs", "system", files["boot.tar"]["size"], total, file)
         (slot_dir / "root.sqfs.sha256").write_text(f"{files['root.sqfs']['sha256']}  root.sqfs\n")
         kstage = None
         if kfile:
-            kstage = _fetch_kernel(kfile, total - kfile["size"], total)
-            _put_kernel(kstage, slot_dir, slot_dir)
+            try:
+                kstage = _fetch_kernel(kfile, total - kfile["size"], total)
+                _put_kernel(kstage, slot_dir, slot_dir)
+            except UpdateError:
+                if not file:
+                    raise
+                kfile = None    # the file has the standard kernel only, and there is no internet: take that one
         os.sync()
 
     # 3. the boot files into the free slot on BOOT; the running slot is left alone
@@ -642,4 +718,5 @@ def finish():
         print(f"ode-update-commit: {e}; trying again at the next start", file=sys.stderr)
         return
     PENDING.unlink(missing_ok=True)
+    FILE.with_name(FILE.name + ".trial").unlink(missing_ok=True)   # ETA Player hears that it is kept
     _persist()

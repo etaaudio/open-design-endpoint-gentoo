@@ -135,6 +135,8 @@ The panel's header shows the name, ODE · Open Design Endpoint, in plain type un
 
 **Try beta versions** (off by default) offers new versions before their public release. Betas are signed and checked the same way. How releases and betas are made: [RELEASES.md](RELEASES.md).
 
+**From ETA Player, without internet on the Pi (Pi 4 and 5).** Download `ode-<board>-<version>.update` from the [releases](https://github.com/etaaudio/open-design-endpoint-gentoo/releases) (`rpi4` or `rpi5`) and drop it on ETA Player's window. It asks first, then the music stops, the file goes to the Pi, and the Pi restarts. ODE checks it exactly like an update from the internet: signature, board, version and checksums. It is tried once in the same way too. The file holds the standard kernel. With another one chosen under *System → Kernel*, the Pi fetches that from the internet, and goes on with the standard kernel if it can't. Switching off *Remote control* in ETA's settings switches this off as well.
+
 Over SSH: `sudo /usr/lib/rpi-audio-web/svcctl update-install` installs the newest version; progress is in `/run/ode-update/status.json`.
 
 The page's source is in `web/`. `build.sh` copies it into the overlay package at build time.
@@ -190,3 +192,31 @@ Notes:
 - `eta-tui` and `tune-bridge` are templates. The build fills their `CRATES` with pycargoebuild. OAAT doesn't commit a `Cargo.lock`, so one is generated at build time.
 - Roon publishes a single unversioned tarball, so its Manifest is regenerated on every build. Roon Bridge updates itself after install.
 - Lean root, add-on package sets and per-board CPU tuning: [LEAN.md](LEAN.md).
+
+## Add-on players
+
+Each one installs from the side menu, signed and checksummed like ODE's updates, and stays on the card across restarts and updates. *Remove* takes it off again.
+
+| | |
+|---|---|
+| ![AirPlay](screenshots/apps/airplay.png) | ![Roon](screenshots/apps/roon.png) |
+| **AirPlay 2**: speaker name and output. | **Roon**: a Roon Bridge; everything else is set in the Roon app. |
+| ![Lyrion](screenshots/apps/lyrion.png) | ![Music Assistant](screenshots/apps/music-assistant.png) |
+| **Lyrion**: a Squeezebox player, with sample-rate limit, native DSD and DAC release. | **Music Assistant**: a Sendspin player, with volume control and a delay to line rooms up. |
+| ![HQPlayer](screenshots/apps/hqplayer.png) | ![Tune](screenshots/apps/tune.png) |
+| **HQPlayer**: a Network Audio Adapter; pick it as the backend in HQPlayer. | **Tune**: a bridge for the Tune music server, with native DSD. |
+| ![UPnP](screenshots/apps/upnp.png) | |
+| **UPnP/DLNA**: a renderer, with OpenHome for Linn Kazoo, BubbleUPnP and Lumin. | |
+
+## The ETA system
+
+ODE is one part of a set. **ODE uses ETA's receiver**, from [eta-receiver](https://github.com/etaaudio/eta-receiver), linked here at the exact version it's built from. The sender goes on your computer; it isn't part of ODE.
+
+| Step | Project | What you download |
+|---|---|---|
+| Play and send | [ETA](https://github.com/etaaudio/ETA) | [ETA for Mac and Windows](https://github.com/etaaudio/ETA/releases/latest), with ETA Player |
+| Play and send, with tone controls | [BAE Sender](https://github.com/etaaudio/bae-sender) | [BAE for Mac](https://github.com/etaaudio/bae-sender/releases/latest), next to ETA |
+| Network | [The ETA protocol](https://github.com/etaaudio/ETA/blob/main/docs/SPEC.md) | nothing: it's what they all speak |
+| Receive, on your own Linux | [ETA](https://github.com/etaaudio/ETA) | [The receiver](https://github.com/etaaudio/ETA/releases/latest) |
+| Receive, a whole system | **ODE** (this one) | [An SD card image](https://github.com/etaaudio/open-design-endpoint-gentoo/releases): ETA, AirPlay and others, with a web page |
+| Receive, ETA only | [Lyte OS](https://github.com/etaaudio/lyte-os) (experimental) | [An SD card image](https://github.com/etaaudio/lyte-os/releases) for a Raspberry Pi 4 and a direct cable |
