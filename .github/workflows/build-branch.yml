@@ -61,7 +61,13 @@ jobs:
           export ODE_VERSION=v2.5.0-beta.1
           sudo --preserve-env=BOARD,ODE_VERSION STAGE=all timeout --kill-after=2m 330m bash ./build.sh
           ls -l out; git diff --exit-code rootfs/usr/share/rpi-audio/update-key.pem
-          unsquashfs -l "out/ode-$BOARD-root.sqfs" | grep features/betaos.py || true
+          # In the card's system partition (2), its root.sqfs must hold the page's βETA OS files exactly as in web/features/
+          t=$(mktemp -d); xz -dc out/ode-$BOARD-*.img.xz > "$t/card.img"
+          read -r start size < <(sfdisk -J "$t/card.img" | python3 -c 'import json, sys; p = json.load(sys.stdin)["partitiontable"]["partitions"][1]; print(p["start"], p["size"])')
+          dd if="$t/card.img" of="$t/system.img" bs=512 skip="$start" count="$size" status=none
+          debugfs -R "dump /a/root.sqfs $t/root.sqfs" "$t/system.img"
+          for f in betaos.py betaos.js; do unsquashfs -cat "$t/root.sqfs" "usr/lib/rpi-audio-web/features/$f" | cmp - "web/features/$f"; echo "in the image: features/$f"; done
+          rm -rf "$t"
           mkdir files; sudo mv out/ode-$BOARD-*.img.xz files/; cd files; sha256sum * | tee SHA256SUMS
 
       - uses: actions/upload-artifact@v4
