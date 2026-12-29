@@ -54,44 +54,15 @@ jobs:
       - name: Fetch the stored packages (read only)
         run: ./scripts/ci-store.sh fetch-packages "$BOARD" || echo "none stored, compiling everything"
 
-      - name: Build both stages, signed with a throwaway key
+      # TEST BRANCH, never to be merged. The card image for βETA OS to install: ODE's own public key stays in it, so that it takes
+      # ODE's real updates; nothing is signed here. It has the last release's number, so the next one is newer.
+      - name: Build the card image
         run: |
-          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/test-key.pem"
-          openssl pkey -in "$RUNNER_TEMP/test-key.pem" -pubout -out rootfs/usr/share/rpi-audio/update-key.pem
-          export UPDATE_SIGNING_KEY="$(cat "$RUNNER_TEMP/test-key.pem")" ODE_VERSION=v0.0.0
-          sudo --preserve-env=BOARD,UPDATE_SIGNING_KEY,ODE_VERSION STAGE=all timeout --kill-after=2m 330m bash ./build.sh
-          ls -l out
-
-      - name: Check the kernel packages and the manifest
-        run: |
-          U=out/ode-$BOARD
-          openssl pkeyutl -verify -pubin -inkey rootfs/usr/share/rpi-audio/update-key.pem -rawin \
-            -in "$U-update.json" -sigfile "$U-update.json.sig"
-          python3 - "$U-update.json" <<'EOF'
-          import json, sys
-          k = json.load(open(sys.argv[1])).get("kernels", {})
-          print("kernels in the manifest:", ", ".join(k))
-          assert not k or "standard" in k, k   # none: the standard kernel only
-          EOF
-          img=$([ "$BOARD" = rpi5 ] && echo kernel_2712.img || echo kernel8.img)
-          for t in out/ode-$BOARD-kernel-*.tar; do
-            echo "== $t"; tar -tf "$t" | grep -E "^\./(a/$img|a/initramfs8|kernel\.release|modules\.sqfs)$"
-            tar -xOf "$t" ./kernel.release
-            tar -tf "$t" | grep -q "^\./a/$img$"
-            case $t in *-standard.tar) ;; *) tar -tf "$t" | grep -qx './modules.sqfs' ;; esac
-          done
-          # the standard kernel is unchanged, and the choices' modules stay out of the system in RAM
-          tar -xOf "out/ode-$BOARD-kernel-standard.tar" ./kernel.release | grep -E -- '-ode-rt$'
-          if unsquashfs -l "out/ode-$BOARD-root.sqfs" | grep -E 'usr/lib/modules/[^/]+-ode-rt-'; then
-            echo "::error::root.sqfs holds a kernel choice's modules"; exit 1
-          fi
+          export ODE_VERSION=v2.5.0-beta.1
+          sudo --preserve-env=BOARD,ODE_VERSION STAGE=all timeout --kill-after=2m 330m bash ./build.sh
+          ls -l out; git diff --exit-code rootfs/usr/share/rpi-audio/update-key.pem
+          unsquashfs -l "out/ode-$BOARD-root.sqfs" | grep features/betaos.py || true
+          mkdir files; mv out/ode-$BOARD-*.img.xz files/; cd files; sha256sum * | tee SHA256SUMS
 
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: kernels-${{ matrix.board }}
-          path: |
-            out/ode-*-kernel-*.tar
-            out/ode-*-update.json*
-          retention-days: 7
-          compression-level: 0
+        with: { name: card, path: files/, retention-days: 7, compression-level: 0 }
