@@ -38,15 +38,25 @@ To refresh Gentoo's packages for the beta itself, run *Build ODE packages* with 
 
 ## A newer ETA receiver comes in by itself
 
-Once an hour *Update parts* looks at [eta-receiver](https://github.com/etaaudio/eta-receiver). A newer
-one is tested with ODE's changes (`ci.yml`). If every test passes, the branch named in the repository
-variable `UPDATE_BRANCH` moves to it: set it to `integrate`, so `main` stays what was last released.
-If a test fails, nothing changes. Then *Make a beta* (`beta.yml`) moves `beta` there too and builds the
-next beta, so whatever else is on `integrate` goes with it. Releasing it stays your decision (step 5).
+Once an hour, and as soon as [eta-receiver](https://github.com/etaaudio/eta-receiver) changes, *Update parts* looks
+for a newer one. It puts it on the branch `update-parts` and opens a pull request to the branch named in the repository
+variable `UPDATE_BRANCH`: set it to `integrate`, so `main` stays what was last released. The pull request runs ODE's
+tests (`ci.yml`).
 
-GitHub reads the schedule from `main`, so `update-parts.yml`, `ci.yml` and `beta.yml` have to be there. It
-also refuses a workflow's push that changes workflow files: after such a change, bring `beta` up to
-`integrate` by hand once.
+- **If every test passes**, it is merged by itself with a merge commit. Then *Make a beta* (`beta.yml`) moves `beta`
+  there too and builds the next beta, so whatever else is on `integrate` goes with it. Releasing it stays your decision
+  (step 5).
+- **If a test fails**, the pull request is closed and nothing changes. A newer eta-receiver is tried by itself. To try
+  the same one again, run *Update parts* by hand.
+- **To refuse an update**, close its pull request.
+
+The pull request is opened and merged by the GitHub App `etaaudio-parts`. It needs *Contents* and *Pull requests*, both
+*Read and write*. Without them the job *Land the parts* fails with "The permissions requested are not granted to this
+installation".
+
+GitHub reads the schedule from `main`, so `update-parts.yml` and `beta.yml` have to be there. The tests are those of
+`integrate`, so merge `main` into it when they change. GitHub also refuses a workflow's push that changes workflow files:
+after such a change, bring `beta` up to `integrate` by hand once.
 
 ## Security fixes don't wait for the month
 
