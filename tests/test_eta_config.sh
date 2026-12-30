@@ -73,4 +73,10 @@ echo '{}' > "$T/etc/rpi-audio/update-pending.json"; go "" 0; is "updates: on tri
 rm "$T/etc/rpi-audio/update-pending.json"
 echo dev-20261228 > "$S/version"; go "" 0; is "updates: not a development build" "$(up system)" ""
 echo v2.5.0 > "$S/version"; echo rpi3 > "$S/board-id"; go "" 0; is "updates: not a Pi 3" "$(up system)" ""
+# the linked receiver knows every setting that eta-config writes: it ignores the others, and only its log says so
+known=$(sed -n '/^ *\[K_/p' eta-receiver/linux/eta-rx/main.c | grep -o '{ "[a-z_]*"' | tr -d '{ "')
+is "the linked eta-receiver is here (git submodule update --init)" "$([ -n "$known" ]; echo $?)" 0
+for k in $(grep -o 'set_key [a-z_]*' rootfs/usr/lib/rpi-audio/eta-config | cut -d' ' -f2 | sort -u); do
+	is "the receiver knows $k" "$(echo "$known" | grep -cx "$k")" 1
+done
 exit $fail
