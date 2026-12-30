@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ inputs.ref }}' }
+        with: { submodules: true, ref: '${{ inputs.ref }}' }   # test_eta_config.sh reads the receiver's settings
       - name: Lint
         run: bash scripts/lint.sh
       - name: Control panel tests
